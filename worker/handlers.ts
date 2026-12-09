@@ -1,0 +1,53 @@
+import { loadAccessContext } from "../server/authz/access-context";
+import { withScope } from "../server/db/scope";
+import type { Database } from "../server/db/client";
+
+export interface LeasedEvent {
+  id: string;
+  organizationId: string;
+  eventType: string;
+  aggregateType: string;
+  aggregateId: string | null;
+  actorUserId: string | null;
+  payload: Record<string, unknown>;
+  attempts: number;
+  maxAttempts: number;
+}
+
+export type EventHandler = (event: LeasedEvent, database: Database) => Promise<void>;
+
+/**
+ * Handlers must be idempotent (an event can be delivered more than once) and
+ * must re-check authorization at handling time: they run inside withScope()
+ * with the event's own organization and actor, never with worker privileges.
+ */
+async function recheckActor(event: LeasedEvent, database: Database): Promise<boolean> {
+  if (!event.actorUserId) return true;
+  const actorUserId = event.actorUserId;
+  const context = await withScope(
+    { userId: actorUserId, organizationId: event.organizationId },
+    (tx) => loadAccessContext(tx, actorUserId, event.organizationId),
+    database,
+  );
+  return context !== null;
+}
+
+/** Phase 1 events only feed future notifications; handlers record and acknowledge them. */
+const acknowledge: EventHandler = async (event, database) => {
+  const actorStillMember = await recheckActor(event, database);
+  console.log(
+    JSON.stringify({
+      level: "info",
+      message: "outbox event handled",
+      eventId: event.id,
+      eventType: event.eventType,
+      actorStillMember,
+    }),
+  );
+};
+
+export const HANDLERS: Record<string, EventHandler> = {
+  "portfolio.property.created": acknowledge,
+  "identity.role_assignment.granted": acknowledge,
+  "identity.role_assignment.revoked": acknowledge,
+};
