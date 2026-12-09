@@ -43,6 +43,9 @@ export const PERMISSIONS = {
   "request.comment": { category: "maintenance", description: "Reply on maintenance requests" },
   "request.triage": { category: "maintenance", description: "Triage requests: priority, status and internal notes" },
 
+  "work_order.view": { category: "maintenance", description: "View work orders" },
+  "work_order.manage": { category: "maintenance", description: "Create, assign and progress work orders" },
+
   // Contractor directory (organization-wide)
   "contractor.view": { category: "contractors", description: "View the contractor directory" },
   "contractor.manage": { category: "contractors", description: "Add and edit contractors, contacts and compliance" },
@@ -80,7 +83,7 @@ export interface SystemRoleDefinition {
 }
 
 const PORTFOLIO_READ: PermissionCode[] = ["property.view", "unit.view", "occupancy.view", "party.view"];
-const REQUESTS_ALL: PermissionCode[] = ["request.view", "request.create", "request.comment", "request.triage"];
+const MAINTENANCE_ALL: PermissionCode[] = ["request.view", "request.create", "request.comment", "request.triage", "work_order.view", "work_order.manage"];
 const CONTRACTORS_ALL: PermissionCode[] = ["contractor.view", "contractor.manage"];
 
 const PORTFOLIO_WRITE: PermissionCode[] = [
@@ -114,7 +117,7 @@ export const SYSTEM_ROLES = [
       "audit.view",
       ...PORTFOLIO_READ,
       ...PORTFOLIO_WRITE,
-      ...REQUESTS_ALL,
+      ...MAINTENANCE_ALL,
       ...CONTRACTORS_ALL,
     ],
   },
@@ -131,7 +134,7 @@ export const SYSTEM_ROLES = [
       "membership.view",
       ...PORTFOLIO_READ,
       ...PORTFOLIO_WRITE,
-      ...REQUESTS_ALL,
+      ...MAINTENANCE_ALL,
       ...CONTRACTORS_ALL,
     ],
   },
@@ -142,7 +145,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", ...PORTFOLIO_READ, ...REQUESTS_ALL, ...CONTRACTORS_ALL],
+    permissions: ["portal.manager.access", "organization.view", ...PORTFOLIO_READ, ...MAINTENANCE_ALL, ...CONTRACTORS_ALL],
   },
   {
     key: "technician",
@@ -167,6 +170,7 @@ export const SYSTEM_ROLES = [
       "request.view",
       "request.create",
       "request.comment",
+      "work_order.view",
       "contractor.view",
     ],
   },
@@ -177,7 +181,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", "property.view", "unit.view", "contractor.view"],
+    permissions: ["portal.manager.access", "organization.view", "property.view", "unit.view", "work_order.view", "contractor.view"],
   },
   {
     key: "auditor",
@@ -186,7 +190,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", "audit.view", ...PORTFOLIO_READ, "request.view", "contractor.view"],
+    permissions: ["portal.manager.access", "organization.view", "audit.view", ...PORTFOLIO_READ, "request.view", "work_order.view", "contractor.view"],
   },
   {
     key: "landlord",

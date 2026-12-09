@@ -1,0 +1,193 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ClipboardList, HardHat, Link2, MessageSquare, SlidersHorizontal } from "lucide-react";
+import { PageHeader } from "@/components/shell/PageHeader";
+import { portalBase } from "@/components/shell/PortalLayout";
+import { PriorityBadge, RequestStatusBadge, WorkOrderStatusBadge } from "@/components/maintenance/RequestBadges";
+import { AssignForm, LinkRequestForm, WorkOrderControls, WorkOrderNoteForm } from "@/components/maintenance/WorkOrderActions";
+import { formatDay } from "@/components/maintenance/WorkOrderTable";
+import { Badge } from "@/components/ui/Badge";
+import { Card } from "@/components/ui/Card";
+import { inWorkspace, requirePortal } from "@/server/auth/workspace";
+import { holdsAsStaff } from "@/server/authz/policy";
+import { CATEGORY_LABELS, PRIORITY_LABELS, WORK_ORDER_STATUS_LABELS, label } from "@/modules/maintenance/labels";
+import type { RequestStatus } from "@/modules/maintenance/requests";
+import { ASSIGNABLE_STATUSES, OPEN_WORK_ORDER_STATUSES, getWorkOrder, linkableRequests, workOrderOptions, type WorkOrderEventView } from "@/modules/maintenance/work-orders";
+
+function eventTitle(event: WorkOrderEventView): string {
+  switch (event.eventType) {
+    case "created":
+      return "Created";
+    case "status_changed":
+      return label(WORK_ORDER_STATUS_LABELS, event.toValue ?? "");
+    case "priority_changed":
+      return `Priority ${label(PRIORITY_LABELS, event.toValue ?? "")}`;
+    case "assigned":
+      return event.toValue ? `Assigned to ${event.toValue}` : "Assigned";
+    case "request_linked":
+      return "Request Linked";
+    case "note":
+      return "Note";
+    default:
+      return "Updated";
+  }
+}
+
+export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: string; workOrderId: string }) {
+  const { context } = await requirePortal(slug, "manager");
+  if (!holdsAsStaff(context, "work_order.view")) notFound();
+  const data = await inWorkspace(context, async (tx) => {
+    const workOrder = await getWorkOrder(tx, context, workOrderId);
+    if (!workOrder) return null;
+    const options = workOrder.canManage ? await workOrderOptions(tx, context) : null;
+    const linkable = workOrder.canManage && OPEN_WORK_ORDER_STATUSES.includes(workOrder.status) ? await linkableRequests(tx, context, workOrder.id, workOrder.propertyId) : [];
+    return { workOrder, options, linkable };
+  });
+  if (!data) notFound();
+  const { workOrder, options, linkable } = data;
+
+  const base = portalBase(slug, "manager");
+  const dateTime = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: context.organization.timezone });
+  const target = { orgSlug: slug, workOrderId: workOrder.id };
+  const place = workOrder.unitNumber ? `${workOrder.propertyName}, Unit ${workOrder.unitNumber}` : workOrder.propertyName;
+  const canViewRequests = holdsAsStaff(context, "request.view");
+
+  return (
+    <>
+      <PageHeader
+        title={workOrder.title}
+        breadcrumbs={[{ label: "Dashboard", href: base }, { label: "Work Orders", href: `${base}/work-orders` }, { label: workOrder.reference }]}
+        actions={
+          <span className="dw-inline">
+            <PriorityBadge priority={workOrder.priority} />
+            <WorkOrderStatusBadge status={workOrder.status} />
+          </span>
+        }
+      />
+      <div className="dw-grid dw-grid--main-aside">
+        <div className="dw-stack">
+          <Card title="Details" icon={<ClipboardList size={16} aria-hidden="true" />}>
+            <div className="dw-stack">
+              <dl className="dw-details">
+                <div>
+                  <dt>Reference</dt>
+                  <dd>{workOrder.reference}</dd>
+                </div>
+                <div>
+                  <dt>Location</dt>
+                  <dd>{place}</dd>
+                </div>
+                <div>
+                  <dt>Category</dt>
+                  <dd>{label(CATEGORY_LABELS, workOrder.category)}</dd>
+                </div>
+                <div>
+                  <dt>Target Date</dt>
+                  <dd>
+                    {workOrder.targetDate ? formatDay(workOrder.targetDate) : "–"} {workOrder.overdue ? <Badge tone="danger">Overdue</Badge> : null}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Created</dt>
+                  <dd>{dateTime.format(workOrder.createdAt)}</dd>
+                </div>
+                {workOrder.authorizedAt ? (
+                  <div>
+                    <dt>Authorized</dt>
+                    <dd>{[workOrder.authorizedByName, dateTime.format(workOrder.authorizedAt)].filter(Boolean).join(" · ")}</dd>
+                  </div>
+                ) : null}
+                {workOrder.accessNotes ? (
+                  <div>
+                    <dt>Access Notes</dt>
+                    <dd>{workOrder.accessNotes}</dd>
+                  </div>
+                ) : null}
+              </dl>
+              <div className="dw-field">
+                <span className="dw-field__label">Description</span>
+                <div className="dw-text-block">{workOrder.description}</div>
+              </div>
+            </div>
+          </Card>
+
+          <Card title={`Requests (${workOrder.requests.length})`} icon={<Link2 size={16} aria-hidden="true" />}>
+            <div className="dw-stack">
+              {workOrder.requests.length > 0 ? (
+                <ul className="dw-list">
+                  {workOrder.requests.map((request) => (
+                    <li key={request.id} className="dw-between">
+                      {canViewRequests ? <Link href={`${base}/requests/${request.id}`}>{`${request.reference} · ${request.title}`}</Link> : <span>{`${request.reference} · ${request.title}`}</span>}
+                      <RequestStatusBadge status={request.status as RequestStatus} />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {workOrder.canManage && linkable.length > 0 ? <LinkRequestForm target={target} requests={linkable} /> : null}
+            </div>
+          </Card>
+
+          <Card title="Activity" icon={<MessageSquare size={16} aria-hidden="true" />}>
+            <div className="dw-stack">
+              <ol className="dw-timeline" aria-label="Activity">
+                {workOrder.events.map((event) => (
+                  <li key={event.id} className="dw-timeline__item">
+                    <span className="dw-timeline__marker" aria-hidden="true" />
+                    <div className="dw-timeline__content">
+                      <span className="dw-timeline__title">{eventTitle(event)}</span>
+                      <span className="dw-timeline__time">{[event.actorName, dateTime.format(event.createdAt)].filter(Boolean).join(" · ")}</span>
+                      {event.body ? <div className="dw-text-block dw-timeline__body">{event.body}</div> : null}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              {workOrder.canManage ? <WorkOrderNoteForm target={target} /> : null}
+            </div>
+          </Card>
+        </div>
+
+        <div className="dw-stack">
+          {workOrder.canManage ? (
+            <Card title="Status" icon={<SlidersHorizontal size={16} aria-hidden="true" />}>
+              <WorkOrderControls target={target} rowVersion={workOrder.rowVersion} status={workOrder.status} nextStatuses={workOrder.nextStatuses} priority={workOrder.priority} />
+            </Card>
+          ) : null}
+          <Card title="Contractor" icon={<HardHat size={16} aria-hidden="true" />}>
+            <div className="dw-stack">
+              {workOrder.contractorId ? (
+                <dl className="dw-details">
+                  <div>
+                    <dt>Company</dt>
+                    <dd>
+                      {holdsAsStaff(context, "contractor.view") ? <Link href={`${base}/contractors/${workOrder.contractorId}`}>{workOrder.contractorName}</Link> : workOrder.contractorName}{" "}
+                      {workOrder.contractorExpired > 0 ? <Badge tone="danger">Compliance Expired</Badge> : null}
+                    </dd>
+                  </div>
+                  {workOrder.contactName ? (
+                    <div>
+                      <dt>Contact</dt>
+                      <dd>{workOrder.contactName}</dd>
+                    </div>
+                  ) : null}
+                  {workOrder.contractorPhone ? (
+                    <div>
+                      <dt>Phone</dt>
+                      <dd>
+                        <a href={`tel:${workOrder.contractorPhone}`}>{workOrder.contractorPhone}</a>
+                      </dd>
+                    </div>
+                  ) : null}
+                </dl>
+              ) : (
+                <Badge tone="warning">Unassigned</Badge>
+              )}
+              {workOrder.canManage && options && ASSIGNABLE_STATUSES.includes(workOrder.status) ? (
+                <AssignForm key={workOrder.rowVersion} target={target} rowVersion={workOrder.rowVersion} contractors={options.contractors} contractorId={workOrder.contractorId} contactId={workOrder.contactId} />
+              ) : null}
+            </div>
+          </Card>
+        </div>
+      </div>
+    </>
+  );
+}

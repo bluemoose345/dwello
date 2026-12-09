@@ -1,5 +1,5 @@
 import type { BadgeTone } from "@/components/ui/Badge";
-import type { REQUEST_CATEGORIES, REQUEST_PRIORITIES, REQUEST_SOURCES, REQUEST_STATUSES } from "@/modules/maintenance/schema";
+import type { REQUEST_CATEGORIES, REQUEST_PRIORITIES, REQUEST_SOURCES, REQUEST_STATUSES, WORK_ORDER_STATUSES } from "@/modules/maintenance/schema";
 
 /** Title Case names for maintenance values, shared by every portal. */
 export const CATEGORY_LABELS: Record<(typeof REQUEST_CATEGORIES)[number], string> = {
@@ -69,3 +69,35 @@ export const SOURCE_LABELS: Record<(typeof REQUEST_SOURCES)[number], string> = {
 export function label<T extends string>(labels: Record<T, string>, value: string): string {
   return (labels as Record<string, string>)[value] ?? value;
 }
+
+export const WORK_ORDER_STATUS_LABELS: Record<(typeof WORK_ORDER_STATUSES)[number], string> = {
+  draft: "Draft",
+  awaiting_quote: "Awaiting Quote",
+  awaiting_authorization: "Awaiting Authorization",
+  authorized: "Authorized",
+  assigned: "Assigned",
+  scheduled: "Scheduled",
+  in_progress: "In Progress",
+  completed: "Completed",
+  verified: "Verified",
+  closed: "Closed",
+  on_hold: "On Hold",
+  cancelled: "Cancelled",
+  reopened: "Reopened",
+};
+
+export const WORK_ORDER_STATUS_TONES: Record<(typeof WORK_ORDER_STATUSES)[number], BadgeTone> = {
+  draft: "outline",
+  awaiting_quote: "info",
+  awaiting_authorization: "info",
+  authorized: "info",
+  assigned: "info",
+  scheduled: "info",
+  in_progress: "warning",
+  completed: "success",
+  verified: "success",
+  closed: "outline",
+  on_hold: "neutral",
+  cancelled: "outline",
+  reopened: "warning",
+};

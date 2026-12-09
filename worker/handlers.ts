@@ -32,7 +32,7 @@ async function recheckActor(event: LeasedEvent, database: Database): Promise<boo
   return context !== null;
 }
 
-/** Phase 1 events only feed future notifications; handlers record and acknowledge them. */
+/** Events only feed notifications, which arrive later; until then handlers record and acknowledge them. */
 const acknowledge: EventHandler = async (event, database) => {
   const actorStillMember = await recheckActor(event, database);
   console.log(
@@ -50,4 +50,11 @@ export const HANDLERS: Record<string, EventHandler> = {
   "portfolio.property.created": acknowledge,
   "identity.role_assignment.granted": acknowledge,
   "identity.role_assignment.revoked": acknowledge,
+  "maintenance.request.created": acknowledge,
+  "maintenance.request.emergency": acknowledge,
+  "maintenance.request.status_changed": acknowledge,
+  "maintenance.request.comment_added": acknowledge,
+  "maintenance.request.note_added": acknowledge,
+  "maintenance.work_order.created": acknowledge,
+  "maintenance.work_order.status_changed": acknowledge,
 };

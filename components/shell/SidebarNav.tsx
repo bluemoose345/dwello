@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, HardHat, House, LayoutDashboard, Users, Wrench, type LucideIcon } from "lucide-react";
+import { Building2, ClipboardList, HardHat, House, LayoutDashboard, Users, Wrench, type LucideIcon } from "lucide-react";
 
-export type NavIcon = "dashboard" | "properties" | "home" | "people" | "requests" | "contractors";
+export type NavIcon = "dashboard" | "properties" | "home" | "people" | "requests" | "work-orders" | "contractors";
 
 const ICONS: Record<NavIcon, LucideIcon> = {
   dashboard: LayoutDashboard,
@@ -12,6 +12,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   home: House,
   people: Users,
   requests: Wrench,
+  "work-orders": ClipboardList,
   contractors: HardHat,
 };
 
