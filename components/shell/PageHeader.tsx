@@ -6,17 +6,8 @@ export interface Crumb {
   href?: string;
 }
 
-export function PageHeader({
-  title,
-  subtitle,
-  breadcrumbs,
-  actions,
-}: {
-  title: string;
-  subtitle?: ReactNode;
-  breadcrumbs?: Crumb[];
-  actions?: ReactNode;
-}) {
+/** Page title, breadcrumbs and actions. No subtitle: screens carry no explanatory text (docs/ui-copy.md). */
+export function PageHeader({ title, breadcrumbs, actions }: { title: string; breadcrumbs?: Crumb[]; actions?: ReactNode }) {
   return (
     <header className="dw-page-header">
       <div className="dw-page-header__content">
@@ -31,7 +22,6 @@ export function PageHeader({
           </nav>
         ) : null}
         <h1 className="dw-page-title">{title}</h1>
-        {subtitle ? <p className="dw-page-subtitle">{subtitle}</p> : null}
       </div>
       {actions ? <div className="dw-page-header__actions">{actions}</div> : null}
     </header>

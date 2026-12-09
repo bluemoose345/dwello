@@ -8,7 +8,7 @@ interface CardProps {
   highlight?: boolean;
   /** Set false when the body is a full-bleed table. */
   padded?: boolean;
-  children: ReactNode;
+  children?: ReactNode;
   as?: "section" | "article" | "div";
   labelledBy?: string;
 }
@@ -30,7 +30,7 @@ export function Card({ title, icon, actions, footer, highlight, padded = true, c
           {actions}
         </header>
       ) : null}
-      {padded ? <div className="dw-card__body">{children}</div> : children}
+      {children == null ? null : padded ? <div className="dw-card__body">{children}</div> : children}
       {footer ? <footer className="dw-card__footer">{footer}</footer> : null}
     </Tag>
   );

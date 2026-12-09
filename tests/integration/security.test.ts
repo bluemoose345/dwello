@@ -281,6 +281,14 @@ describeDb("database security (row level security, constraints, scoped access)",
       expect(summary.occupiedUnits).toBe(1);
     });
 
+    it("marks occupied units as occupied on the property page", async () => {
+      const context = await requireContext(ids.landlordA, ids.orgA);
+      const unitList = await withScope({ userId: ids.landlordA, organizationId: ids.orgA }, (tx) => listUnits(tx, context, ids.propA1), db);
+      const occupied = (unitList ?? []).filter((unit) => "occupied" in unit && unit.occupied).length;
+      expect(unitList?.length).toBe(2);
+      expect(occupied).toBe(1);
+    });
+
     it("shows a tenant only their own unit and a reduced property view", async () => {
       const context = await requireContext(ids.tenantA, ids.orgA);
       const { property, unitList, other } = await withScope(

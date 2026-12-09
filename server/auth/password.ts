@@ -9,7 +9,7 @@ export const PASSWORD_MAX_BYTES = 72;
 
 export function passwordProblem(password: string, email?: string): string | null {
   if (password.length < PASSWORD_MIN_LENGTH) {
-    return `Use at least ${PASSWORD_MIN_LENGTH} characters. A few unrelated words make a strong, memorable password.`;
+    return `Use at least ${PASSWORD_MIN_LENGTH} characters.`;
   }
   if (new TextEncoder().encode(password).length > PASSWORD_MAX_BYTES) {
     return `Use at most ${PASSWORD_MAX_BYTES} characters.`;

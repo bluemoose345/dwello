@@ -31,7 +31,7 @@ export function AppShell({ userName, roleLabel, workspaceName, portalLabel, nav,
   return (
     <div className="dw-app">
       <a className="dw-skip-link" href="#main-content">
-        Skip to main content
+        Skip to Content
       </a>
       <div className="dw-shell">
         <aside className="dw-sidebar">
@@ -45,20 +45,20 @@ export function AppShell({ userName, roleLabel, workspaceName, portalLabel, nav,
               <span className="dw-user__role">{roleLabel}</span>
             </span>
           </div>
-          <SidebarNav items={nav} label={`${portalLabel} navigation`} />
+          <SidebarNav items={nav} label={`${portalLabel} Navigation`} />
           <div className="dw-sidebar__footer dw-nav">
             <Link href="/workspaces" className="dw-nav__link">
               <span className="dw-nav__icon" aria-hidden="true">
                 <ArrowLeftRight size={18} />
               </span>
-              <span className="dw-nav__label">Switch workspace</span>
+              <span className="dw-nav__label">Switch Workspace</span>
             </Link>
             <form action={signOut}>
               <button type="submit" className="dw-nav__link dw-nav__link--button">
                 <span className="dw-nav__icon" aria-hidden="true">
                   <LogOut size={18} />
                 </span>
-                <span className="dw-nav__label">Sign out</span>
+                <span className="dw-nav__label">Sign Out</span>
               </button>
             </form>
           </div>
@@ -67,12 +67,12 @@ export function AppShell({ userName, roleLabel, workspaceName, portalLabel, nav,
           <div className="dw-topbar">
             <div className="dw-workspace-label">
               <span className="dw-workspace-label__name">{workspaceName}</span>
-              <span className="dw-workspace-label__portal">{portalLabel} portal</span>
+              <span className="dw-workspace-label__portal">{portalLabel} Portal</span>
             </div>
             <div className="dw-topbar__actions">
               <Link href="/workspaces" className="dw-button dw-button--secondary dw-button--small">
                 <ArrowLeftRight size={14} aria-hidden="true" />
-                Switch workspace
+                Switch Workspace
               </Link>
             </div>
           </div>

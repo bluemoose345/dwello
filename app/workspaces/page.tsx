@@ -10,7 +10,7 @@ import { requireUser } from "@/server/auth/current-user";
 import { listWorkspaces } from "@/server/auth/workspace";
 import { PORTALS } from "@/server/authz/catalog";
 
-export const metadata: Metadata = { title: "Choose a workspace" };
+export const metadata: Metadata = { title: "Workspaces" };
 export const dynamic = "force-dynamic";
 
 /**
@@ -30,26 +30,24 @@ export default async function WorkspacesPage() {
       <div className="dw-auth__panel dw-auth__panel--wide">
         <Brand className="dw-brand dw-auth__brand" />
         <Card
-          title="Choose a workspace"
+          title="Workspaces"
           icon={<Building2 size={16} aria-hidden="true" />}
           labelledBy="workspaces-title"
           padded={entries.length === 0}
           footer={
             <form action={signOut}>
               <button type="submit" className="dw-button dw-button--quiet dw-button--small">
-                Sign out
+                Sign Out
               </button>
             </form>
           }
         >
           {entries.length === 0 ? (
-            <EmptyState title="No workspaces yet">
-              Your account is not an active member of any organization. Ask your property manager for an invitation.
-            </EmptyState>
+            <EmptyState title="No Workspaces" />
           ) : (
             <div className="dw-table-wrap">
               <table className="dw-table">
-                <caption className="dw-visually-hidden">Workspaces and portals you can open</caption>
+                <caption className="dw-visually-hidden">Workspaces</caption>
                 <thead>
                   <tr>
                     <th scope="col">Organization</th>
@@ -67,8 +65,8 @@ export default async function WorkspacesPage() {
                       </td>
                       <td>{PORTALS[portal].label}</td>
                       <td className="dw-text-right">
-                        <Link href={href} className="dw-button dw-button--secondary dw-button--small">
-                          Open {PORTALS[portal].label.toLowerCase()} portal
+                        <Link href={href} aria-label={`Open ${workspace.name} ${PORTALS[portal].label} Portal`} className="dw-button dw-button--secondary dw-button--small">
+                          Open
                           <ChevronRight size={14} aria-hidden="true" />
                         </Link>
                       </td>

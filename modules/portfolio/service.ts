@@ -271,9 +271,11 @@ export async function listUnits(
   const filter = unitFilter(context, "unit.view", propertyId);
   if (!filter.all && filter.unitIds.size === 0) return [];
 
+  // Drizzle renders ${units.id} as a bare "id" inside a select list, which in
+  // this subquery would mean the occupancy's own id. Name the column in full.
   const currentOccupancy = sql<boolean>`exists (
     select 1 from ${occupancies} o
-    where o.unit_id = ${units.id}
+    where o.unit_id = "portfolio"."units"."id"
       and o.status = 'active'
       and o.starts_on <= ${today(context)}
       and (o.ends_on is null or o.ends_on > ${today(context)})

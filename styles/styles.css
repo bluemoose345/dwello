@@ -634,6 +634,38 @@ svg {
   font-size: 13px;
 }
 
+/* Password input with a show/hide toggle */
+
+.dw-password {
+  position: relative;
+}
+
+.dw-password .dw-input {
+  padding-right: 44px;
+}
+
+.dw-password__toggle {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dwello-radius-sm);
+  background: transparent;
+  color: var(--dwello-muted);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.dw-password__toggle:hover {
+  color: var(--dwello-navy-950);
+}
+
 /* Status, priority and metadata */
 
 .dw-badge {

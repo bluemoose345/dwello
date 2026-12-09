@@ -10,15 +10,13 @@ export default function NotFound() {
         <Brand className="dw-brand dw-auth__brand" />
         <Card>
           <EmptyState
-            title="Page not found"
+            title="Page Not Found"
             action={
               <Link href="/workspaces" className="dw-button dw-button--secondary">
-                Back to your workspaces
+                Workspaces
               </Link>
             }
-          >
-            The page does not exist, or your account does not have access to it.
-          </EmptyState>
+          />
         </Card>
       </div>
     </div>

@@ -8,18 +8,10 @@ import { Field } from "@/components/ui/Field";
 import { SelectField } from "@/components/ui/SelectField";
 import type { InvitationOptions } from "@/modules/identity/invitations";
 
-/** Shows a freshly issued link once, with what the administrator needs to do next. */
+/** A freshly issued link. It is shown once, here; Dwello never sends it. */
 export function InvitationLinkNotice({ state }: { state: InvitationLinkState }) {
   if (!state.link) return null;
-  return (
-    <div className="dw-stack">
-      <Alert tone="success" title="Link ready.">
-        Copy it and send it to {state.email} yourself, by email or text. Dwello doesn’t send it. It works once, until{" "}
-        {state.expiresOn}. This is the only time it’s shown; if it gets lost, create a new link.
-      </Alert>
-      <CopyField label={`Invitation link for ${state.email}`} value={state.link} />
-    </div>
-  );
+  return <CopyField label="Invitation Link" value={state.link} />;
 }
 
 function InviteFields({ orgSlug, options, initial }: { orgSlug: string; options: InvitationOptions; initial?: InviteFormValues }) {
@@ -36,10 +28,10 @@ function InviteFields({ orgSlug, options, initial }: { orgSlug: string; options:
   const relationshipRoles = options.roles.filter((candidate) => candidate.relationship !== null);
   const places = role
     ? [
-        ...(role.organizationScope ? [{ value: "organization", label: "All properties, including ones added later" }] : []),
+        ...(role.organizationScope ? [{ value: "organization", label: "All Properties" }] : []),
         ...options.properties
           .filter((property) => role.propertyIds.includes(property.id))
-          .map((property) => ({ value: property.id, label: `${property.name} only` })),
+          .map((property) => ({ value: property.id, label: property.name })),
       ]
     : [];
   const whereValue = places.some((place) => place.value === where) ? where : (places[0]?.value ?? "");
@@ -60,14 +52,13 @@ function InviteFields({ orgSlug, options, initial }: { orgSlug: string; options:
       <SelectField
         id="invite-role"
         name="roleKey"
-        label="Access"
+        label="Role"
         value={roleKey}
         onChange={(event) => setRoleKey(event.target.value)}
-        hint={role?.description}
         required
       >
         {staffRoles.length > 0 ? (
-          <optgroup label="Your team (manager portal)">
+          <optgroup label="Staff">
             {staffRoles.map((candidate) => (
               <option key={candidate.key} value={candidate.key}>
                 {candidate.name}
@@ -76,7 +67,7 @@ function InviteFields({ orgSlug, options, initial }: { orgSlug: string; options:
           </optgroup>
         ) : null}
         {relationshipRoles.length > 0 ? (
-          <optgroup label="Owners and tenants">
+          <optgroup label="Owners and Tenants">
             {relationshipRoles.map((candidate) => (
               <option key={candidate.key} value={candidate.key}>
                 {candidate.name}
@@ -88,7 +79,7 @@ function InviteFields({ orgSlug, options, initial }: { orgSlug: string; options:
 
       {role && !role.relationship ? (
         <>
-          <SelectField id="invite-where" name="where" label="For" value={whereValue} onChange={(event) => setWhere(event.target.value)}>
+          <SelectField id="invite-where" name="where" label="Properties" value={whereValue} onChange={(event) => setWhere(event.target.value)}>
             {places.map((place) => (
               <option key={place.value} value={place.value}>
                 {place.label}
@@ -110,14 +101,9 @@ function InviteFields({ orgSlug, options, initial }: { orgSlug: string; options:
               label={role.relationship === "ownership" ? "Owner" : "Tenant"}
               value={partyId}
               onChange={(event) => chooseParty(event.target.value)}
-              hint={
-                role.relationship === "ownership"
-                  ? "They will see the properties this owner owns, and nothing else."
-                  : "They will see their own home, and nothing else."
-              }
               required
             >
-              <option value="">Choose…</option>
+              <option value="">Select…</option>
               {parties.map((party) => (
                 <option key={party.id} value={party.id}>
                   {party.displayName}
@@ -125,11 +111,7 @@ function InviteFields({ orgSlug, options, initial }: { orgSlug: string; options:
               ))}
             </SelectField>
           ) : (
-            <Alert tone="info">
-              {role.relationship === "ownership"
-                ? "Every owner recorded in this workspace already has a login or a waiting invitation."
-                : "Every current tenant recorded in this workspace already has a login or a waiting invitation."}
-            </Alert>
+            <Alert tone="info">{role.relationship === "ownership" ? "No owners to invite." : "No tenants to invite."}</Alert>
           )}
         </>
       ) : null}
@@ -138,23 +120,21 @@ function InviteFields({ orgSlug, options, initial }: { orgSlug: string; options:
         id="invite-email"
         name="email"
         type="email"
-        label="Their email address"
+        label="Email Address"
         autoComplete="off"
         required
         maxLength={320}
         value={email}
         onChange={(event) => setEmail(event.target.value)}
-        hint="This becomes their sign-in address. Only this address can accept the link."
       />
       <Field
         id="invite-name"
         name="displayName"
-        label="Their name (optional)"
+        label="Name"
         autoComplete="off"
         maxLength={200}
         value={displayName}
         onChange={(event) => setDisplayName(event.target.value)}
-        hint="Shown here until they accept. They confirm their own name when they do."
       />
     </>
   );
@@ -163,11 +143,11 @@ function InviteFields({ orgSlug, options, initial }: { orgSlug: string; options:
 export function InviteForm({ orgSlug, options }: { orgSlug: string; options: InvitationOptions }) {
   const [state, formAction, pending] = useActionState<InvitationLinkState, FormData>(createInvitationAction, {});
   if (options.roles.length === 0) {
-    return <Alert tone="info">There is no access you can give in this workspace.</Alert>;
+    return <Alert tone="info">No roles to give.</Alert>;
   }
 
   // Submitted through onSubmit rather than <form action>: React resets a form
-  // after its action runs, which would leave the controlled "Access" list
+  // after its action runs, which would leave the controlled "Role" list
   // showing a different role from the one held in state. The fields clear
   // after a successful invitation by remounting (key) instead.
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -183,7 +163,7 @@ export function InviteForm({ orgSlug, options }: { orgSlug: string; options: Inv
         {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
         <InviteFields key={state.invitationId ?? "new"} orgSlug={orgSlug} options={options} initial={state.values} />
         <button type="submit" className="dw-button dw-auth__submit" disabled={pending} aria-disabled={pending}>
-          {pending ? "Creating link…" : "Create invitation link"}
+          {pending ? "Creating…" : "Create Link"}
         </button>
       </form>
     </div>

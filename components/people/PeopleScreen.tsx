@@ -7,7 +7,6 @@ import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { DataTable } from "@/components/ui/DataTable";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { getAuthMode } from "@/server/auth/provider";
 import { canCreateInvitedAccounts } from "@/server/auth/supabase-admin";
 import { notFound } from "next/navigation";
@@ -24,11 +23,16 @@ const STATUS_LABELS: Record<string, { label: string; tone: "success" | "warning"
 };
 
 function memberStatus(member: MemberView) {
-  if (member.accountStatus !== "active") return { label: "Account paused", tone: "warning" as const };
+  if (member.accountStatus !== "active") return { label: "Paused", tone: "warning" as const };
   return STATUS_LABELS[member.membershipStatus] ?? { label: member.membershipStatus, tone: "neutral" as const };
 }
 
-/** Members of the workspace, invitations waiting to be accepted, and the invite form. */
+/** Role, plus the property it is limited to when it is limited to one. */
+function accessText(roleName: string, scopeLabel: string | null): string {
+  return scopeLabel ? `${roleName}, ${scopeLabel}` : roleName;
+}
+
+/** Members of the workspace, pending invitations, and the invite form. */
 export async function PeopleScreen({ slug }: { slug: string }) {
   const { context } = await requirePortal(slug, "manager");
   if (!can(context, "membership.view")) notFound();
@@ -46,57 +50,42 @@ export async function PeopleScreen({ slug }: { slug: string }) {
 
   return (
     <>
-      <PageHeader
-        title="People"
-        subtitle="Who can sign in to this workspace, what they can see, and invitations waiting to be accepted."
-        breadcrumbs={[{ label: "Dashboard", href: base }, { label: "People" }]}
-      />
+      <PageHeader title="People" breadcrumbs={[{ label: "Dashboard", href: base }, { label: "People" }]} />
       <div className="dw-grid dw-grid--main-aside">
         <div className="dw-stack">
-          {mayInvite ? (
-            <Card
-              title={`${pending.length} waiting to be accepted`}
-              icon={<MailPlus size={16} aria-hidden="true" />}
-              padded={pending.length === 0}
-            >
-              {pending.length === 0 ? (
-                <EmptyState title="No invitations waiting">New invitations appear here until they are accepted.</EmptyState>
-              ) : (
+          {mayInvite && pending.length > 0 ? (
+            <Card title={`Pending Invitations (${pending.length})`} icon={<MailPlus size={16} aria-hidden="true" />} padded={false}>
                 <DataTable
-                  caption="Invitations waiting to be accepted"
+                  caption="Pending Invitations"
                   rows={pending}
                   rowKey={(row) => row.id}
                   columns={[
                     {
                       key: "person",
                       header: "Person",
-                      render: (row) => (
-                        <>
-                          <span className="dw-table__primary">{row.displayName ?? row.partyName ?? row.email}</span>
-                          <span className="dw-table__secondary">{row.email}</span>
-                        </>
-                      ),
+                      render: (row) => {
+                        const name = row.displayName ?? row.partyName;
+                        return (
+                          <>
+                            <span className="dw-table__primary">{name ?? row.email}</span>
+                            {name ? <span className="dw-table__secondary">{row.email}</span> : null}
+                          </>
+                        );
+                      },
                     },
                     {
                       key: "access",
-                      header: "Access",
-                      render: (row) => (
-                        <>
-                          <span className="dw-table__primary">{row.roleName}</span>
-                          <span className="dw-table__secondary">
-                            {row.partyName ? `${row.scopeLabel} (${row.partyName})` : row.scopeLabel}
-                          </span>
-                        </>
-                      ),
+                      header: "Role",
+                      render: (row) => accessText(row.roleName, row.scopeLabel),
                     },
                     {
                       key: "expires",
-                      header: "Link",
+                      header: "Expires",
                       render: (row) =>
                         row.expired ? (
                           <Badge tone="warning">Expired</Badge>
                         ) : (
-                          <span className="dw-nowrap">Until {dateFormat.format(row.expiresAt)}</span>
+                          <span className="dw-nowrap">{dateFormat.format(row.expiresAt)}</span>
                         ),
                     },
                     {
@@ -106,11 +95,10 @@ export async function PeopleScreen({ slug }: { slug: string }) {
                     },
                   ]}
                 />
-              )}
             </Card>
           ) : null}
 
-          <Card title={`${members.length} ${members.length === 1 ? "member" : "members"}`} icon={<Users size={16} aria-hidden="true" />} padded={false}>
+          <Card title={`Members (${members.length})`} icon={<Users size={16} aria-hidden="true" />} padded={false}>
             <DataTable
               caption="Members"
               rows={members}
@@ -121,32 +109,29 @@ export async function PeopleScreen({ slug }: { slug: string }) {
                   header: "Name",
                   render: (member) => (
                     <>
-                      <span className="dw-table__primary">
-                        {member.displayName}
-                        {member.isYou ? " (you)" : ""}
-                      </span>
+                      <span className="dw-table__primary">{member.displayName}</span>
                       <span className="dw-table__secondary">{member.email}</span>
                     </>
                   ),
                 },
                 {
                   key: "access",
-                  header: "Access",
+                  header: "Role",
                   render: (member) =>
                     member.access.length === 0 ? (
-                      <span className="dw-muted">No access right now</span>
+                      <span className="dw-muted">None</span>
                     ) : (
                       member.access.map((access, index) => (
-                        <span key={`${access.roleKey}-${index}`} className="dw-table__secondary">
-                          <strong>{access.roleName}</strong>: {access.scopeLabel}
-                          {access.temporaryUntil ? `, until ${dateFormat.format(access.temporaryUntil)}` : ""}
-                        </span>
+                        <div key={`${access.roleKey}-${index}`}>
+                          {accessText(access.roleName, access.scopeLabel)}
+                          {access.temporaryUntil ? ` (Until ${dateFormat.format(access.temporaryUntil)})` : ""}
+                        </div>
                       ))
                     ),
                 },
                 {
                   key: "signin",
-                  header: "Last sign-in",
+                  header: "Last Sign-In",
                   render: (member) => (
                     <span className="dw-nowrap">{member.lastSignInAt ? dateFormat.format(member.lastSignInAt) : "Never"}</span>
                   ),
@@ -165,16 +150,10 @@ export async function PeopleScreen({ slug }: { slug: string }) {
         </div>
 
         {mayInvite && options ? (
-          <Card title="Invite someone" icon={<UserRound size={16} aria-hidden="true" />}>
+          <Card title="Invite" icon={<UserRound size={16} aria-hidden="true" />}>
             <div className="dw-stack">
-              <p className="dw-mt-0 dw-mb-0 dw-small">
-                Dwello creates a private link for you to send yourself. It never emails anyone.
-              </p>
               {getAuthMode() === "supabase" && !newLoginsReady ? (
-                <Alert tone="warning" title="One setup step left.">
-                  People who are new to Dwello can’t accept yet: the site needs its Supabase secret key
-                  (SUPABASE_SECRET_KEY in Vercel). People who already have a Dwello login can accept now.
-                </Alert>
+                <Alert tone="warning">SUPABASE_SECRET_KEY is missing.</Alert>
               ) : null}
               <InviteForm orgSlug={slug} options={options} />
             </div>
