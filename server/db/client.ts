@@ -1,0 +1,34 @@
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
+import { requireEnv } from "@/server/config/env";
+import * as schema from "@/server/db/schema";
+
+export type Database = NodePgDatabase<typeof schema>;
+
+let pool: Pool | undefined;
+let database: Database | undefined;
+
+/**
+ * Lazily created connection pool. DATABASE_URL should point at the Supabase
+ * transaction pooler with the runtime login (see docs/runbooks/database.md).
+ * Code must not query through this directly: use withScope() / withSystemScope()
+ * from server/db/scope.ts so row level security always applies.
+ */
+export function getDatabase(): Database {
+  if (!database) {
+    pool = new Pool({
+      connectionString: requireEnv("DATABASE_URL"),
+      max: Number(process.env.DATABASE_POOL_MAX ?? 5),
+      idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 10_000,
+    });
+    database = drizzle(pool, { schema });
+  }
+  return database;
+}
+
+export async function closeDatabase(): Promise<void> {
+  await pool?.end();
+  pool = undefined;
+  database = undefined;
+}
