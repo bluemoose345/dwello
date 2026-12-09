@@ -1237,6 +1237,22 @@ svg {
   width: min(880px, 100%);
 }
 
+.dw-auth__submit {
+  width: 100%;
+}
+
+.dw-auth__submit:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.dw-auth__link {
+  align-self: center;
+  color: var(--dwello-blue-600);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 /* Definition list for record details */
 
 .dw-details {

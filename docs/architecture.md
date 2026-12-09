@@ -6,8 +6,10 @@ logical model. The specification remains the source of truth.
 ## Request path
 
 1. **Identity provider** (`server/auth/provider.ts`) proves who the person is and returns a stable subject id.
-   Supabase Auth was chosen (2026-12-09) and is wired in the next pull request. Until then only the local-only
-   development provider exists; it is disabled in production builds.
+   Production uses Supabase Auth (`server/auth/supabase.ts`): the session lives in httpOnly cookies, `proxy.ts`
+   refreshes it on each request, and every server read verifies the token signature with `getClaims()` (never the
+   unverified `getSession()`). Anonymous Supabase sessions are rejected. The local-only development provider
+   (`AUTH_PROVIDER=dev`) is disabled in production builds. With neither configured, nobody can sign in.
 2. **Dwello identity** (`identity.users`) maps the provider subject to one global user. A SECURITY DEFINER function,
    `identity.resolve_auth_subject`, is the only lookup that runs without a user context. Only `active` users proceed.
 3. **Workspace** (`server/auth/workspace.ts`): the URL names one organization. The user must hold an active, in-period
@@ -23,6 +25,20 @@ logical model. The specification remains the source of truth.
    (staff, owner or occupant), write the audit entry and outbox event in the same transaction.
 7. **Worker** (`worker/`) leases committed outbox events with `FOR UPDATE SKIP LOCKED`, retries with backoff,
    dead-letters after `max_attempts`, and handlers re-check the actor's access before acting.
+
+## Sign-in and password reset
+
+- **Sign-in** (`app/sign-in/actions.ts`): Supabase checks the password; Dwello then requires an `active`
+  `identity.users` row for that Supabase user id, otherwise the Supabase session is ended at once. Errors never say
+  whether an email has an account. `identity.record_sign_in` (SECURITY DEFINER, `dwello_app` only) stamps
+  `last_sign_in_at`.
+- **Reset**: `/forgot-password` always answers "if an account exists, we sent a link". The emailed link lands on
+  `/auth/confirm`, which only accepts `type=recovery` and only redirects to same-site paths. `/reset-password` only
+  works within 15 minutes of that link being used (the token's `amr` claim), requires 12+ characters, and signs out
+  every other session afterwards.
+- **Deactivation** takes effect on the next request: every page re-reads the user's status and memberships.
+- Public sign-up is off in Supabase; accounts come from administrators (invitations, next pull request).
+- Still to do from the spec: multi-factor sign-in for privileged roles.
 
 ## Authorization model
 
@@ -64,7 +80,7 @@ logical model. The specification remains the source of truth.
 | `roles` per organization (role editor) | System roles only; organization-defined roles are a later expansion. |
 | `organization_settings`, `user_preferences`, `approval_authorities` | Deferred to the phases that use them. |
 | `party_contacts`, `locations`, `property_utilities`, `emergency_contacts`, `access_devices` | Deferred; `locations` arrives with maintenance requests in Phase 2. |
-| Invitations | Table and constraints exist (hashed single-use tokens, expiry, revocation); the flow ships with Supabase Auth. |
+| Invitations | Table and constraints exist (hashed single-use tokens, expiry, revocation); the flow is the next pull request. Until then the first administrator is created by hand (see the database runbook). |
 | Idempotency keys on mutations | Not yet; planned with the first tenant-facing mutations in Phase 2. |
 | Backups and PITR | Not available on the Supabase free plan; required before real tenant data (see the hosting notes). |
 

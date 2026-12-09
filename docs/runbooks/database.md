@@ -55,12 +55,73 @@ Rules:
 
 Set in Vercel > Project > Settings > Environment Variables (Production and Preview):
 
-- `DATABASE_URL`: transaction pooler (port 6543) with the `dwello_web` login, e.g.
-  `postgres://dwello_web.<project-ref>:<password>@<pooler-host>:6543/postgres`
-- `SESSION_SECRET`: a long random value
-- `AUTH_PROVIDER`: `supabase` once Supabase Auth is connected (next pull request)
+| Name | Value | Secret? |
+|---|---|---|
+| `AUTH_PROVIDER` | `supabase` | No |
+| `NEXT_PUBLIC_SUPABASE_URL` | `https://<project-ref>.supabase.co` | No (sent to browsers) |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase > Project Settings > API keys > publishable key | No (sent to browsers) |
+| `DATABASE_URL` | transaction pooler (port 6543) with the `dwello_web` login, e.g. `postgres://dwello_web.<project-ref>:<password>@<pooler-host>:6543/postgres` | **Yes**: mark it Sensitive |
+| `NEXT_PUBLIC_APP_URL` | optional; the production URL once a custom domain exists | No |
+
+Do not install the Supabase "Vercel integration": it copies the `postgres` owner password and the secret key into
+every Vercel environment, which the runtime does not need. `SESSION_SECRET` is only for the local demo sign-in and is
+not needed on Vercel.
 
 `next build` needs no database variables; pages read the database only at request time.
+
+## Supabase Auth settings (one time, Supabase dashboard)
+
+Supabase Auth only proves who someone is. Whether they can use Dwello is decided by `identity.users` and their
+memberships, so an account that exists only in Supabase Auth still cannot get in.
+
+1. **Authentication > Sign In / Providers**: turn **Allow new users to sign up** off (Dwello is invite-only; accounts
+   are created by administrators). Under **Email**, keep it enabled with **Confirm email** on and set the minimum
+   password length to 12 (Dwello also enforces this).
+2. **Authentication > URL Configuration**: Site URL = the production URL (e.g. `https://dwello-lyart.vercel.app`).
+   Redirect URLs: `https://dwello-lyart.vercel.app/**`, `https://*-dwello5.vercel.app/**` (previews) and
+   `http://localhost:3000/**` (local work).
+3. **Authentication > Emails > Reset Password** (recommended): replace the link with
+   `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password` so the link also works
+   when opened in a different browser from the one that asked for it. The default link works too, but only in the
+   same browser.
+4. Leaked-password protection (Authentication > Attack Protection) needs the Pro plan; turn it on after upgrading.
+
+Email: until a custom SMTP provider is configured, Supabase's built-in sender only delivers to members of the
+Supabase organization and is heavily rate limited. That is enough for testing; set up an email provider before
+inviting real users.
+
+## First administrator (one time)
+
+1. In Supabase > Authentication > Users > **Add user > Create new user**, enter your email and a password and tick
+   **Auto Confirm User**. Copy the new user's **UID**.
+2. Link it to Dwello as the first organization administrator (owner login, SQL editor). Replace the four values:
+
+```sql
+with u as (
+  insert into identity.users (email, email_verified_at, status, auth_provider, auth_subject)
+  values (lower('<email>'), now(), 'active', 'supabase', '<supabase user UID>')
+  returning id
+), p as (
+  insert into identity.user_profiles (user_id, display_name) select id, '<your name>' from u
+), o as (
+  insert into identity.organizations (name, slug) values ('<organization name>', '<organization-slug>')
+  returning id
+), m as (
+  insert into identity.organization_memberships (organization_id, user_id, status)
+  select o.id, u.id, 'active' from o, u
+  returning id, organization_id
+), r as (
+  insert into identity.role_assignments (organization_id, membership_id, role_id, scope_type, reason)
+  select m.organization_id, m.id, roles.id, 'organization', 'First administrator (bootstrap)'
+  from m, identity.roles where roles.key = 'org_admin'
+)
+insert into audit.audit_logs (organization_id, actor_user_id, action, resource_type, resource_id, outcome, details)
+select m.organization_id, u.id, 'organization.bootstrapped', 'organization', m.organization_id, 'success',
+       '{"via": "runbook"}'::jsonb
+from m, u;
+```
+
+Everyone after that is invited from inside Dwello.
 
 ## Free plan limits
 
