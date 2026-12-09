@@ -1,8 +1,9 @@
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, boolean, check, foreignKey, index, pgSchema, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, boolean, check, date, foreignKey, index, pgSchema, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { actorColumns, timestamps } from "@/server/db/columns";
 import { organizations, parties, users } from "@/modules/identity/schema";
 import { occupancies, properties, units } from "@/modules/portfolio/schema";
+import { contractorContacts, contractors } from "@/modules/contractors/schema";
 
 /**
  * Maintenance (spec 5, 7, 9): a request is the original issue as reported.
@@ -146,5 +147,158 @@ export const requestEvents = maintenance.table(
     check("request_events_visibility_check", sql`${t.visibility} in (${inList(REQUEST_EVENT_VISIBILITIES)})`),
     check("request_events_body_length", sql`${t.body} is null or char_length(${t.body}) <= 4000`),
     index("request_events_request_idx").on(t.organizationId, t.requestId, t.createdAt),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Work orders (spec 5): the repair assignment. Its operational status is
+// separate from the request's; many requests may share one work order and
+// one request may need several.
+// ---------------------------------------------------------------------------
+
+export const WORK_ORDER_STATUSES = [
+  "draft",
+  "awaiting_quote",
+  "awaiting_authorization",
+  "authorized",
+  "assigned",
+  "scheduled",
+  "in_progress",
+  "completed",
+  "verified",
+  "closed",
+  "on_hold",
+  "cancelled",
+  "reopened",
+] as const;
+export const WORK_ORDER_EVENT_TYPES = ["created", "status_changed", "priority_changed", "assigned", "request_linked", "note", "updated"] as const;
+
+export const workOrders = maintenance.table(
+  "work_orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    reference: text("reference").notNull(),
+    propertyId: uuid("property_id").notNull(),
+    unitId: uuid("unit_id"),
+    category: text("category").notNull(),
+    title: text("title").notNull(),
+    /** Scope of work, for staff and the contractor. */
+    description: text("description").notNull(),
+    priority: text("priority").notNull(),
+    status: text("status").notNull().default("draft"),
+    contractorId: uuid("contractor_id"),
+    contractorContactId: uuid("contractor_contact_id"),
+    targetDate: date("target_date"),
+    accessNotes: text("access_notes"),
+    authorizedAt: timestamp("authorized_at", { withTimezone: true }),
+    authorizedBy: uuid("authorized_by").references(() => users.id),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    verifiedBy: uuid("verified_by").references(() => users.id),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    ...timestamps(),
+    ...actorColumns(),
+  },
+  (t) => [
+    unique("work_orders_org_id_key").on(t.organizationId, t.id),
+    unique("work_orders_org_reference_key").on(t.organizationId, t.reference),
+    foreignKey({
+      name: "work_orders_property_fk",
+      columns: [t.organizationId, t.propertyId],
+      foreignColumns: [properties.organizationId, properties.id],
+    }),
+    foreignKey({
+      name: "work_orders_unit_fk",
+      columns: [t.organizationId, t.unitId],
+      foreignColumns: [units.organizationId, units.id],
+    }),
+    foreignKey({
+      name: "work_orders_contractor_fk",
+      columns: [t.organizationId, t.contractorId],
+      foreignColumns: [contractors.organizationId, contractors.id],
+    }),
+    foreignKey({
+      name: "work_orders_contact_fk",
+      columns: [t.organizationId, t.contractorContactId],
+      foreignColumns: [contractorContacts.organizationId, contractorContacts.id],
+    }),
+    ...actorForeignKeys("work_orders", t),
+    check("work_orders_category_check", sql`${t.category} in (${inList(REQUEST_CATEGORIES)})`),
+    check("work_orders_priority_check", sql`${t.priority} in (${inList(REQUEST_PRIORITIES)})`),
+    check("work_orders_status_check", sql`${t.status} in (${inList(WORK_ORDER_STATUSES)})`),
+    check("work_orders_title_length", sql`char_length(btrim(${t.title})) between 1 and 120`),
+    check("work_orders_description_length", sql`char_length(btrim(${t.description})) between 1 and 4000`),
+    check("work_orders_access_notes_length", sql`${t.accessNotes} is null or char_length(${t.accessNotes}) <= 1000`),
+    check("work_orders_contact_needs_contractor", sql`${t.contractorContactId} is null or ${t.contractorId} is not null`),
+    check(
+      "work_orders_assigned_has_contractor",
+      sql`${t.status} not in ('assigned', 'scheduled', 'in_progress', 'completed', 'verified') or ${t.contractorId} is not null`,
+    ),
+    index("work_orders_org_status_idx").on(t.organizationId, t.status, t.createdAt),
+    index("work_orders_property_idx").on(t.organizationId, t.propertyId, t.createdAt),
+    index("work_orders_contractor_idx").on(t.organizationId, t.contractorId),
+  ],
+);
+
+/** Which requests a work order addresses (many to many). */
+export const workOrderRequests = maintenance.table(
+  "work_order_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    workOrderId: uuid("work_order_id").notNull(),
+    requestId: uuid("request_id").notNull(),
+    linkedBy: uuid("linked_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("work_order_requests_org_id_key").on(t.organizationId, t.id),
+    unique("work_order_requests_pair_key").on(t.organizationId, t.workOrderId, t.requestId),
+    foreignKey({
+      name: "work_order_requests_work_order_fk",
+      columns: [t.organizationId, t.workOrderId],
+      foreignColumns: [workOrders.organizationId, workOrders.id],
+    }),
+    foreignKey({
+      name: "work_order_requests_request_fk",
+      columns: [t.organizationId, t.requestId],
+      foreignColumns: [requests.organizationId, requests.id],
+    }),
+    index("work_order_requests_request_idx").on(t.organizationId, t.requestId),
+  ],
+);
+
+/** Work order history and internal notes (staff only). */
+export const workOrderEvents = maintenance.table(
+  "work_order_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    workOrderId: uuid("work_order_id").notNull(),
+    eventType: text("event_type").notNull(),
+    body: text("body"),
+    fromValue: text("from_value"),
+    toValue: text("to_value"),
+    actorUserId: uuid("actor_user_id").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("work_order_events_org_id_key").on(t.organizationId, t.id),
+    foreignKey({
+      name: "work_order_events_work_order_fk",
+      columns: [t.organizationId, t.workOrderId],
+      foreignColumns: [workOrders.organizationId, workOrders.id],
+    }),
+    check("work_order_events_type_check", sql`${t.eventType} in (${inList(WORK_ORDER_EVENT_TYPES)})`),
+    check("work_order_events_body_length", sql`${t.body} is null or char_length(${t.body}) <= 4000`),
+    check("work_order_events_value_length", sql`coalesce(char_length(${t.fromValue}), 0) <= 200 and coalesce(char_length(${t.toValue}), 0) <= 200`),
+    index("work_order_events_work_order_idx").on(t.organizationId, t.workOrderId, t.createdAt),
   ],
 );

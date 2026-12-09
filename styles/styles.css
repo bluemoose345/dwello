@@ -392,6 +392,24 @@ svg {
   gap: 12px;
 }
 
+/* Plain divided list: one row per item, e.g. linked records. */
+.dw-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dw-list > li {
+  padding: var(--dwello-space-2) 0;
+  border-bottom: 1px solid var(--dwello-border);
+  font-size: 14px;
+}
+
+.dw-list > li:last-child {
+  border-bottom: 0;
+}
+
 .dw-span-2 {
   grid-column: span 2;
 }

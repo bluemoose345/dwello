@@ -485,6 +485,7 @@ export async function createRequest(
   if (!created) throw new Error("Request insert returned no row");
 
   await tx.insert(requestEvents).values({
+    createdAt: sql`clock_timestamp()`,
     organizationId,
     requestId: created.id,
     eventType: "created",
@@ -583,6 +584,7 @@ export async function changeRequestStatus(tx: Transaction, context: AccessContex
       updated_by = ${context.userId}::uuid
     where id = ${request.id}::uuid`);
   await tx.insert(requestEvents).values({
+    createdAt: sql`clock_timestamp()`,
     organizationId: context.organization.id,
     requestId: request.id,
     eventType: "status_changed",
@@ -626,6 +628,7 @@ export async function setRequestPriority(tx: Transaction, context: AccessContext
     update maintenance.requests set priority = ${input.priority}, updated_by = ${context.userId}::uuid
     where id = ${request.id}::uuid`);
   await tx.insert(requestEvents).values({
+    createdAt: sql`clock_timestamp()`,
     organizationId: context.organization.id,
     requestId: request.id,
     eventType: "priority_changed",
@@ -663,6 +666,7 @@ export async function addRequestComment(tx: Transaction, context: AccessContext,
     }
   }
   await tx.insert(requestEvents).values({
+    createdAt: sql`clock_timestamp()`,
     organizationId: context.organization.id,
     requestId: request.id,
     eventType: "comment",
@@ -693,6 +697,7 @@ export async function cancelOwnRequest(tx: Transaction, context: AccessContext, 
     update maintenance.requests set status = 'cancelled', closed_at = now(), updated_by = ${context.userId}::uuid
     where id = ${request.id}::uuid`);
   await tx.insert(requestEvents).values({
+    createdAt: sql`clock_timestamp()`,
     organizationId: context.organization.id,
     requestId: request.id,
     eventType: "status_changed",

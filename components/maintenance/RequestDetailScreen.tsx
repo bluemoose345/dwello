@@ -1,15 +1,19 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ClipboardList, MessageSquare, SlidersHorizontal } from "lucide-react";
+import { ClipboardList, HardHat, MessageSquare, SlidersHorizontal } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { portalBase } from "@/components/shell/PortalLayout";
-import { PriorityBadge, RequestStatusBadge } from "@/components/maintenance/RequestBadges";
+import { PriorityBadge, RequestStatusBadge, WorkOrderStatusBadge } from "@/components/maintenance/RequestBadges";
 import { CancelRequestForm, CommentForm, TriageForms } from "@/components/maintenance/RequestActions";
 import { Badge } from "@/components/ui/Badge";
+import { ButtonLink } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
+import { accessBasis } from "@/server/authz/policy";
 import type { Portal } from "@/server/authz/catalog";
 import { CATEGORY_LABELS, PRIORITY_LABELS, SOURCE_LABELS, STATUS_LABELS, label } from "@/modules/maintenance/labels";
-import { getRequest, type RequestEventView } from "@/modules/maintenance/requests";
+import { getRequest, isOpenStatus, type RequestEventView } from "@/modules/maintenance/requests";
+import { workOrdersForRequest } from "@/modules/maintenance/work-orders";
 
 function eventTitle(event: RequestEventView): string {
   switch (event.eventType) {
@@ -31,14 +35,24 @@ const yesNo = (value: boolean) => (value ? "Yes" : "No");
 /** One request with its timeline, shared by every portal. What each person sees is decided by the service. */
 export async function RequestDetailScreen({ slug, portal, requestId }: { slug: string; portal: Portal; requestId: string }) {
   const { context } = await requirePortal(slug, portal);
-  const request = await inWorkspace(context, (tx) => getRequest(tx, context, requestId));
-  if (!request) notFound();
+  const data = await inWorkspace(context, async (tx) => {
+    const request = await getRequest(tx, context, requestId);
+    if (!request) return null;
+    const workOrders = await workOrdersForRequest(tx, context, { id: request.id, propertyId: request.propertyId, basis: request.basis });
+    return { request, workOrders };
+  });
+  if (!data) notFound();
+  const { request, workOrders } = data;
 
   const base = portalBase(slug, portal);
   const timezone = context.organization.timezone;
   const dateTime = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: timezone });
   const staff = request.basis === "staff";
   const target = { orgSlug: slug, portal, requestId: request.id };
+  const staffOn = (permission: "work_order.view" | "work_order.manage") =>
+    staff && portal === "manager" && accessBasis(context, permission, { kind: "property", propertyId: request.propertyId }) === "staff";
+  const showWorkOrders = staffOn("work_order.view");
+  const canCreateWorkOrder = staffOn("work_order.manage") && isOpenStatus(request.status);
   const place = request.unitNumber ? `${request.propertyName}, Unit ${request.unitNumber}` : request.propertyName;
 
   return (
@@ -147,6 +161,38 @@ export async function RequestDetailScreen({ slug, portal, requestId }: { slug: s
                 nextStatuses={request.nextStatuses}
                 priority={request.priority}
               />
+            </Card>
+          ) : null}
+          {showWorkOrders ? (
+            <Card
+              title={`Work Orders (${workOrders.length})`}
+              icon={<HardHat size={16} aria-hidden="true" />}
+              actions={canCreateWorkOrder ? <ButtonLink href={`${base}/work-orders/new?request=${request.id}`} variant="secondary" size="small">Create Work Order</ButtonLink> : undefined}
+            >
+              {workOrders.length > 0 ? (
+                <ul className="dw-list">
+                  {workOrders.map((order) => (
+                    <li key={order.id ?? order.reference} className="dw-between">
+                      <span>
+                        <Link href={`${base}/work-orders/${order.id}`}>{order.reference}</Link> · {order.contractorName ?? "Unassigned"}
+                      </span>
+                      <WorkOrderStatusBadge status={order.status} />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </Card>
+          ) : null}
+          {!staff && workOrders.length > 0 ? (
+            <Card title="Contractor" icon={<HardHat size={16} aria-hidden="true" />}>
+              <ul className="dw-list">
+                {workOrders.map((order, index) => (
+                  <li key={index} className="dw-between">
+                    <span>{order.contractorName}</span>
+                    {order.contractorPhone ? <a href={`tel:${order.contractorPhone}`}>{order.contractorPhone}</a> : null}
+                  </li>
+                ))}
+              </ul>
             </Card>
           ) : null}
           {request.canCancel ? (
