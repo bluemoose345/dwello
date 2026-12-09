@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # Mirrors Supabase: migrations run as a non-superuser owner with CREATEROLE and BYPASSRLS.
+      MIGRATION_DATABASE_URL: postgres://dwello_owner:ci-owner-password@localhost:5432/dwello_test
+      TEST_DATABASE_URL: postgres://dwello_owner:ci-owner-password@localhost:5432/dwello_test
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Migrations are in sync with the schema
+        run: |
+          npx drizzle-kit generate --name ci-drift-check
+          if [ -n "$(git status --porcelain database/migrations)" ]; then
+            echo "Schema changes without a committed migration:"; git status --porcelain database/migrations; exit 1
+          fi
+      - name: Create Supabase-like owner role and database
+        env:
+          PGPASSWORD: ci-only-password
+        run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 \
+            -c "create role dwello_owner login createrole bypassrls nosuperuser password 'ci-owner-password'" \
+            -c "create database dwello_test owner dwello_owner"
+      - name: Migrate (fresh install) and seed reference data
+        run: npm run db:migrate && npm run db:seed && npm run db:migrate
+      - name: Unit and integration tests
+        run: npm test
+      - name: Build
+        run: npm run build
