@@ -48,6 +48,9 @@ DATABASE_URL=$MIGRATION_DATABASE_URL AUTH_PROVIDER=dev SESSION_SECRET=$(openssl 
 Demo accounts (local only): Alex (organization admin at Greenwood, landlord at Harbor Homes), Pat (manager for one
 property), Jordan (landlord), Emma (tenant) and Sam (admin of a second organization).
 
+Deployed environments sign in with Supabase Auth (`AUTH_PROVIDER=supabase`). The Vercel variables, Supabase Auth
+settings and first-administrator steps are in [docs/runbooks/database.md](docs/runbooks/database.md).
+
 ## Checks
 
 ```bash

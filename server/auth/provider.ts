@@ -1,6 +1,8 @@
 import "server-only";
 import { optionalEnv } from "@/server/config/env";
+import { isSupabaseAuthConfigured } from "@/server/config/supabase";
 import { devIdentityProvider } from "@/server/auth/dev-provider";
+import { supabaseIdentityProvider } from "@/server/auth/supabase";
 
 /**
  * Identity provider seam. The provider only proves who someone is (a stable
@@ -8,8 +10,8 @@ import { devIdentityProvider } from "@/server/auth/dev-provider";
  * decide what they may do, so the provider can change without touching
  * authorization.
  *
- * Supabase Auth (chosen 2026-12-09) plugs in here as provider "supabase",
- * with auth_subject = the Supabase auth user id.
+ * Supabase Auth (chosen 2026-12-09) is provider "supabase", with
+ * auth_subject = the Supabase auth user id.
  */
 export interface AuthenticatedSubject {
   provider: string;
@@ -22,7 +24,7 @@ export interface IdentityProvider {
   getSubject(): Promise<AuthenticatedSubject | null>;
 }
 
-export type AuthMode = "dev" | "unconfigured";
+export type AuthMode = "supabase" | "dev" | "unconfigured";
 
 /** Development sign-in is impossible in production builds, whatever the env says. */
 export function isDevAuthEnabled(): boolean {
@@ -30,9 +32,18 @@ export function isDevAuthEnabled(): boolean {
 }
 
 export function getAuthMode(): AuthMode {
-  return isDevAuthEnabled() ? "dev" : "unconfigured";
+  if (isDevAuthEnabled()) return "dev";
+  if (isSupabaseAuthConfigured()) return "supabase";
+  return "unconfigured";
 }
 
 export function getIdentityProvider(): IdentityProvider | null {
-  return isDevAuthEnabled() ? devIdentityProvider : null;
+  switch (getAuthMode()) {
+    case "dev":
+      return devIdentityProvider;
+    case "supabase":
+      return supabaseIdentityProvider;
+    default:
+      return null;
+  }
 }
