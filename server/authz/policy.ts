@@ -39,6 +39,10 @@ export interface AccessContext {
   ownedPropertyIds: ReadonlySet<string>;
   /** Units (unit id -> property id) in the user's current occupancies. */
   occupiedUnits: ReadonlyMap<string, string>;
+  /** The user's current occupancies (occupancy id -> unit id). Tenants see only these occupancies' requests. */
+  occupancies: ReadonlyMap<string, string>;
+  /** The party (person or company record) linked to this login, if any. */
+  partyId: string | null;
 }
 
 export type Target =

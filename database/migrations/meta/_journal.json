@@ -36,6 +36,20 @@
       "when": 1796843752620,
       "tag": "0004_invitation_links",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796854247811,
+      "tag": "0005_maintenance_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796854257809,
+      "tag": "0006_maintenance_security",
+      "breakpoints": true
     }
   ]
 }
