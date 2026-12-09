@@ -445,6 +445,32 @@ async function recordAuthorization(tx: Transaction, context: AccessContext, work
   if (result.rows.length > 0) await audit(tx, context, "work_order.authorized", workOrderId, { basis: "delegated" });
 }
 
+/**
+ * Cancels the work order's scheduled visits (all, or only those booked with
+ * contractors other than keepContractorId). Returns how many were cancelled.
+ */
+async function cancelOpenVisits(tx: Transaction, context: AccessContext, workOrderId: string, keepContractorId: string | null): Promise<number> {
+  const cancelled = await tx.execute<{ id: string }>(sql`
+    update maintenance.appointments set status = 'cancelled', updated_by = ${context.userId}::uuid
+    where work_order_id = ${workOrderId}::uuid and status = 'scheduled'
+      ${keepContractorId ? sql`and contractor_id <> ${keepContractorId}::uuid` : sql``}
+    returning id`);
+  for (const row of cancelled.rows) {
+    await tx.execute(sql`
+      insert into maintenance.appointment_events (organization_id, appointment_id, event_type, actor_user_id, created_at)
+      values (${context.organization.id}::uuid, ${row.id}::uuid, 'cancelled', ${context.userId}::uuid, clock_timestamp())`);
+    await enqueueEvent(tx, {
+      organizationId: context.organization.id,
+      eventType: "maintenance.appointment.cancelled",
+      aggregateType: "appointment",
+      aggregateId: row.id,
+      actorUserId: context.userId,
+      payload: { workOrderId },
+    });
+  }
+  return cancelled.rows.length;
+}
+
 /** Moves linked requests along with the job: open requests go In Progress; finished jobs complete them. */
 async function syncRequests(tx: Transaction, context: AccessContext, workOrderId: string, workOrderStatus: WorkOrderStatus): Promise<void> {
   let from: string[];
@@ -553,9 +579,10 @@ export async function createWorkOrder(tx: Transaction, context: AccessContext, r
   return { id: created.id, reference };
 }
 
-type Locked = { id: string; propertyId: string; status: WorkOrderStatus; priority: string; contractorId: string | null; rowVersion: number };
+export type LockedWorkOrder = { id: string; propertyId: string; status: WorkOrderStatus; priority: string; contractorId: string | null; rowVersion: number };
 
-async function lockForManage(tx: Transaction, context: AccessContext, workOrderId: string, rowVersion?: number): Promise<Locked> {
+/** Locks a work order the caller may manage (not found when they may not even see it). */
+export async function lockForManage(tx: Transaction, context: AccessContext, workOrderId: string, rowVersion?: number): Promise<LockedWorkOrder> {
   if (!z.uuid().safeParse(workOrderId).success) throw notFoundError();
   const result = await tx.execute<{ id: string; property_id: string; status: WorkOrderStatus; priority: string; contractor_id: string | null; row_version: number }>(sql`
     select w.id, w.property_id, w.status, w.priority, w.contractor_id, w.row_version from maintenance.work_orders w where w.id = ${workOrderId}::uuid for update`);
@@ -577,7 +604,15 @@ export async function changeWorkOrderStatus(tx: Transaction, context: AccessCont
   if (!WORK_ORDER_TRANSITIONS[current.status].includes(input.status)) throw new AppError("conflict", "That status change isn't allowed.");
   if (NEEDS_CONTRACTOR.includes(input.status) && !current.contractorId) throw new AppError("conflict", "Assign a contractor first.");
 
-  const to = input.status;
+  await applyWorkOrderStatus(tx, context, current, input.status, input.note || null);
+}
+
+/**
+ * Moves a locked work order to a new status (already checked against the
+ * rules): timestamps, history, audit, linked requests, open visits and the
+ * outbox, in the caller's transaction.
+ */
+export async function applyWorkOrderStatus(tx: Transaction, context: AccessContext, current: LockedWorkOrder, to: WorkOrderStatus, note: string | null = null): Promise<void> {
   await tx.execute(sql`
     update maintenance.work_orders set
       status = ${to},
@@ -588,9 +623,10 @@ export async function changeWorkOrderStatus(tx: Transaction, context: AccessCont
       updated_by = ${context.userId}::uuid
     where id = ${current.id}::uuid`);
   if (to === "authorized" || to === "assigned") await recordAuthorization(tx, context, current.id);
-  await event(tx, context, current.id, { eventType: "status_changed", fromValue: current.status, toValue: to, body: input.note || null });
+  await event(tx, context, current.id, { eventType: "status_changed", fromValue: current.status, toValue: to, body: note });
   await audit(tx, context, "work_order.status_changed", current.id, { from: current.status, to });
   await syncRequests(tx, context, current.id, to);
+  if (to === "cancelled" || to === "closed") await cancelOpenVisits(tx, context, current.id, null);
   await enqueueEvent(tx, {
     organizationId: context.organization.id,
     eventType: "maintenance.work_order.status_changed",
@@ -612,7 +648,13 @@ export async function assignContractor(tx: Transaction, context: AccessContext, 
   const current = await lockForManage(tx, context, input.workOrderId, input.rowVersion);
   if (!ASSIGNABLE_STATUSES.includes(current.status)) throw new AppError("conflict", "This work order can't be reassigned now.");
   const name = await checkContractor(tx, input.contractorId, input.contractorContactId);
-  const nextStatus: WorkOrderStatus = ["draft", "awaiting_quote", "awaiting_authorization", "authorized", "reopened"].includes(current.status) ? "assigned" : current.status;
+  // A new contractor doesn't inherit the old one's visits.
+  const dropped = current.contractorId && current.contractorId !== input.contractorId ? await cancelOpenVisits(tx, context, current.id, input.contractorId) : 0;
+  const nextStatus: WorkOrderStatus = ["draft", "awaiting_quote", "awaiting_authorization", "authorized", "reopened"].includes(current.status)
+    ? "assigned"
+    : current.status === "scheduled" && dropped > 0
+      ? "assigned"
+      : current.status;
   await tx.execute(sql`
     update maintenance.work_orders set contractor_id = ${input.contractorId}::uuid, contractor_contact_id = ${input.contractorContactId}::uuid,
       status = ${nextStatus}, updated_by = ${context.userId}::uuid

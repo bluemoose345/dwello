@@ -13,6 +13,7 @@ import {
   createRequest,
   setRequestPriority,
 } from "@/modules/maintenance/requests";
+import { respondToAppointment } from "@/modules/maintenance/appointments";
 
 /**
  * Maintenance request actions, shared by every portal. The portal named in
@@ -139,6 +140,26 @@ export async function cancelRequestAction(_previous: RequestActionState, formDat
     await inWorkspace(context, (tx) => cancelOwnRequest(tx, context, text(formData, "requestId", 64)));
   } catch (error) {
     return failure(error);
+  }
+  refresh();
+  return {};
+}
+
+/** A tenant confirms a visit or asks for another time. */
+export async function respondToAppointmentAction(_previous: RequestActionState, formData: FormData): Promise<RequestActionState> {
+  const { context } = await portalAccess(formData);
+  const note = text(formData, "note", 1000);
+  try {
+    await inWorkspace(context, (tx) =>
+      respondToAppointment(tx, context, {
+        requestId: text(formData, "requestId", 64),
+        appointmentId: text(formData, "appointmentId", 64),
+        response: text(formData, "response", 30),
+        note: note || undefined,
+      }),
+    );
+  } catch (error) {
+    return failure(error, { note });
   }
   refresh();
   return {};

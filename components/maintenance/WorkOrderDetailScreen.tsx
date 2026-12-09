@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ClipboardList, HardHat, Link2, MessageSquare, SlidersHorizontal } from "lucide-react";
+import { CalendarDays, ClipboardList, HardHat, Link2, MessageSquare, SlidersHorizontal } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { portalBase } from "@/components/shell/PortalLayout";
-import { PriorityBadge, RequestStatusBadge, WorkOrderStatusBadge } from "@/components/maintenance/RequestBadges";
+import { AppointmentResponseBadge, AppointmentStatusBadge, PriorityBadge, RequestStatusBadge, WorkOrderStatusBadge } from "@/components/maintenance/RequestBadges";
+import { ScheduleVisitForm, VisitControls } from "@/components/maintenance/AppointmentActions";
+import { formatWindow } from "@/components/maintenance/format";
 import { AssignForm, LinkRequestForm, WorkOrderControls, WorkOrderNoteForm } from "@/components/maintenance/WorkOrderActions";
 import { formatDay } from "@/components/maintenance/WorkOrderTable";
 import { Badge } from "@/components/ui/Badge";
@@ -12,6 +14,7 @@ import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { holdsAsStaff } from "@/server/authz/policy";
 import { CATEGORY_LABELS, PRIORITY_LABELS, WORK_ORDER_STATUS_LABELS, label } from "@/modules/maintenance/labels";
 import type { RequestStatus } from "@/modules/maintenance/requests";
+import { SCHEDULABLE_STATUSES, appointmentsForWorkOrder } from "@/modules/maintenance/appointments";
 import { ASSIGNABLE_STATUSES, OPEN_WORK_ORDER_STATUSES, getWorkOrder, linkableRequests, workOrderOptions, type WorkOrderEventView } from "@/modules/maintenance/work-orders";
 
 function eventTitle(event: WorkOrderEventView): string {
@@ -41,13 +44,16 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
     if (!workOrder) return null;
     const options = workOrder.canManage ? await workOrderOptions(tx, context) : null;
     const linkable = workOrder.canManage && OPEN_WORK_ORDER_STATUSES.includes(workOrder.status) ? await linkableRequests(tx, context, workOrder.id, workOrder.propertyId) : [];
-    return { workOrder, options, linkable };
+    const visits = await appointmentsForWorkOrder(tx, context, workOrder);
+    return { workOrder, options, linkable, visits };
   });
   if (!data) notFound();
-  const { workOrder, options, linkable } = data;
+  const { workOrder, options, linkable, visits } = data;
+  const timezone = context.organization.timezone;
+  const canSchedule = workOrder.canManage && Boolean(workOrder.contractorId) && SCHEDULABLE_STATUSES.includes(workOrder.status);
 
   const base = portalBase(slug, "manager");
-  const dateTime = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: context.organization.timezone });
+  const dateTime = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: timezone });
   const target = { orgSlug: slug, workOrderId: workOrder.id };
   const place = workOrder.unitNumber ? `${workOrder.propertyName}, Unit ${workOrder.unitNumber}` : workOrder.propertyName;
   const canViewRequests = holdsAsStaff(context, "request.view");
@@ -126,6 +132,37 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
               {workOrder.canManage && linkable.length > 0 ? <LinkRequestForm target={target} requests={linkable} /> : null}
             </div>
           </Card>
+
+          {visits.length > 0 || canSchedule ? (
+            <Card title={`Visits (${visits.length})`} icon={<CalendarDays size={16} aria-hidden="true" />}>
+              <div className="dw-stack">
+                {visits.length > 0 ? (
+                  <ul className="dw-list">
+                    {visits.map((visit) => (
+                      <li key={visit.id} className="dw-stack-sm">
+                        <div className="dw-between">
+                          <span className={visit.status === "cancelled" ? "dw-muted" : undefined}>{formatWindow(visit.startsAt, visit.endsAt, timezone)}</span>
+                          {visit.status === "scheduled" ? <AppointmentResponseBadge response={visit.tenantResponse} /> : <AppointmentStatusBadge status={visit.status} />}
+                        </div>
+                        {visit.contractorName !== workOrder.contractorName ? <span className="dw-muted">{visit.contractorName}</span> : null}
+                        {visit.tenantNote ? <div className="dw-text-block">{visit.tenantNote}</div> : null}
+                        {workOrder.canManage && visit.status === "scheduled" ? (
+                          <VisitControls
+                            key={visit.rowVersion}
+                            target={target}
+                            appointmentId={visit.id}
+                            rowVersion={visit.rowVersion}
+                            window={{ date: visit.localDate, startTime: visit.localStart, endTime: visit.localEnd }}
+                          />
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {canSchedule ? <ScheduleVisitForm key={visits.length} target={target} /> : null}
+              </div>
+            </Card>
+          ) : null}
 
           <Card title="Activity" icon={<MessageSquare size={16} aria-hidden="true" />}>
             <div className="dw-stack">

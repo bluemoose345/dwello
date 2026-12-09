@@ -5,6 +5,7 @@ import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { PORTALS, type Portal } from "@/server/authz/catalog";
 import { can, holdsAnywhere, holdsAsStaff, type AccessContext } from "@/server/authz/policy";
 import { requestSummary } from "@/modules/maintenance/requests";
+import { rescheduleRequestCount } from "@/modules/maintenance/appointments";
 
 export function portalBase(slug: string, portal: Portal): string {
   return `/o/${slug}/${PORTALS[portal].path}`;
@@ -25,13 +26,18 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
   const requests: NavItem[] = seesRequests
     ? [{ href: `${base}/requests`, label: "Requests", icon: "requests", matchPrefix: true, count: waiting, countLabel: `${waiting} New` }]
     : [];
+  const moveRequests =
+    portal === "manager" && holdsAsStaff(context, "work_order.view") ? await inWorkspace(context, (tx) => rescheduleRequestCount(tx, context)) : 0;
   switch (portal) {
     case "manager":
       return [
         { href: base, label: "Dashboard", icon: "dashboard" },
         ...requests,
         ...(holdsAsStaff(context, "work_order.view")
-          ? [{ href: `${base}/work-orders`, label: "Work Orders", icon: "work-orders" as const, matchPrefix: true }]
+          ? [
+              { href: `${base}/work-orders`, label: "Work Orders", icon: "work-orders" as const, matchPrefix: true },
+              { href: `${base}/schedule`, label: "Schedule", icon: "schedule" as const, count: moveRequests, countLabel: `${moveRequests} New Time Requested` },
+            ]
           : []),
         ...(holdsAsStaff(context, "contractor.view")
           ? [{ href: `${base}/contractors`, label: "Contractors", icon: "contractors" as const, matchPrefix: true }]

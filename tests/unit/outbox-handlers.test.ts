@@ -20,6 +20,9 @@ describe("outbox handlers", () => {
     for (const file of [...sources(join(ROOT, "modules")), ...sources(join(ROOT, "server"))]) {
       const text = readFileSync(file, "utf8");
       for (const match of text.matchAll(/enqueueEvent\(tx,\s*\{[^}]*?eventType:\s*"([^"]+)"/g)) types.add(match[1]!);
+      // Helpers that wrap enqueueEvent take the type as a literal argument or a named constant.
+      for (const match of text.matchAll(/outbox\(tx,\s*context,\s*"([^"]+)"/g)) types.add(match[1]!);
+      for (const match of text.matchAll(/"(maintenance\.appointment\.[a-z_]+)"/g)) types.add(match[1]!);
     }
     expect(types.size).toBeGreaterThan(0);
     const missing = [...types].filter((type) => !HANDLERS[type]);

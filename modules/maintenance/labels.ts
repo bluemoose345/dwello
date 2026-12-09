@@ -1,5 +1,13 @@
 import type { BadgeTone } from "@/components/ui/Badge";
-import type { REQUEST_CATEGORIES, REQUEST_PRIORITIES, REQUEST_SOURCES, REQUEST_STATUSES, WORK_ORDER_STATUSES } from "@/modules/maintenance/schema";
+import type {
+  APPOINTMENT_RESPONSES,
+  APPOINTMENT_STATUSES,
+  REQUEST_CATEGORIES,
+  REQUEST_PRIORITIES,
+  REQUEST_SOURCES,
+  REQUEST_STATUSES,
+  WORK_ORDER_STATUSES,
+} from "@/modules/maintenance/schema";
 
 /** Title Case names for maintenance values, shared by every portal. */
 export const CATEGORY_LABELS: Record<(typeof REQUEST_CATEGORIES)[number], string> = {
@@ -100,4 +108,30 @@ export const WORK_ORDER_STATUS_TONES: Record<(typeof WORK_ORDER_STATUSES)[number
   on_hold: "neutral",
   cancelled: "outline",
   reopened: "warning",
+};
+
+export const APPOINTMENT_STATUS_LABELS: Record<(typeof APPOINTMENT_STATUSES)[number], string> = {
+  scheduled: "Scheduled",
+  completed: "Done",
+  missed: "Missed",
+  cancelled: "Cancelled",
+};
+
+export const APPOINTMENT_STATUS_TONES: Record<(typeof APPOINTMENT_STATUSES)[number], BadgeTone> = {
+  scheduled: "info",
+  completed: "success",
+  missed: "danger",
+  cancelled: "outline",
+};
+
+export const APPOINTMENT_RESPONSE_LABELS: Record<(typeof APPOINTMENT_RESPONSES)[number], string> = {
+  pending: "Unconfirmed",
+  confirmed: "Confirmed",
+  reschedule_requested: "New Time Requested",
+};
+
+export const APPOINTMENT_RESPONSE_TONES: Record<(typeof APPOINTMENT_RESPONSES)[number], BadgeTone> = {
+  pending: "neutral",
+  confirmed: "success",
+  reschedule_requested: "warning",
 };

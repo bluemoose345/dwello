@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ClipboardList, HardHat, MessageSquare, SlidersHorizontal } from "lucide-react";
+import { CalendarDays, ClipboardList, HardHat, MessageSquare, SlidersHorizontal } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { portalBase } from "@/components/shell/PortalLayout";
-import { PriorityBadge, RequestStatusBadge, WorkOrderStatusBadge } from "@/components/maintenance/RequestBadges";
+import { AppointmentResponseBadge, PriorityBadge, RequestStatusBadge, WorkOrderStatusBadge } from "@/components/maintenance/RequestBadges";
+import { VisitResponseForm } from "@/components/maintenance/AppointmentActions";
+import { formatWindow } from "@/components/maintenance/format";
 import { CancelRequestForm, CommentForm, TriageForms } from "@/components/maintenance/RequestActions";
 import { Badge } from "@/components/ui/Badge";
 import { ButtonLink } from "@/components/ui/Button";
@@ -14,6 +16,7 @@ import type { Portal } from "@/server/authz/catalog";
 import { CATEGORY_LABELS, PRIORITY_LABELS, SOURCE_LABELS, STATUS_LABELS, label } from "@/modules/maintenance/labels";
 import { getRequest, isOpenStatus, type RequestEventView } from "@/modules/maintenance/requests";
 import { workOrdersForRequest } from "@/modules/maintenance/work-orders";
+import { appointmentsForRequest } from "@/modules/maintenance/appointments";
 
 function eventTitle(event: RequestEventView): string {
   switch (event.eventType) {
@@ -39,10 +42,11 @@ export async function RequestDetailScreen({ slug, portal, requestId }: { slug: s
     const request = await getRequest(tx, context, requestId);
     if (!request) return null;
     const workOrders = await workOrdersForRequest(tx, context, { id: request.id, propertyId: request.propertyId, basis: request.basis });
-    return { request, workOrders };
+    const visits = request.basis === "staff" ? [] : await appointmentsForRequest(tx, context, request.id);
+    return { request, workOrders, visits };
   });
   if (!data) notFound();
-  const { request, workOrders } = data;
+  const { request, workOrders, visits } = data;
 
   const base = portalBase(slug, portal);
   const timezone = context.organization.timezone;
@@ -181,6 +185,30 @@ export async function RequestDetailScreen({ slug, portal, requestId }: { slug: s
                   ))}
                 </ul>
               ) : null}
+            </Card>
+          ) : null}
+          {visits.length > 0 ? (
+            <Card title={visits.length === 1 ? "Visit" : `Visits (${visits.length})`} icon={<CalendarDays size={16} aria-hidden="true" />}>
+              <ul className="dw-list">
+                {visits.map((visit) => (
+                  <li key={visit.id} className="dw-stack-sm">
+                    <div className="dw-between">
+                      <strong>{formatWindow(visit.startsAt, visit.endsAt, timezone)}</strong>
+                      <AppointmentResponseBadge response={visit.tenantResponse} />
+                    </div>
+                    {visit.canRespond ? (
+                      <VisitResponseForm
+                        key={visit.tenantResponse}
+                        orgSlug={slug}
+                        portal={portal}
+                        requestId={request.id}
+                        appointmentId={visit.id}
+                        confirmed={visit.tenantResponse === "confirmed"}
+                      />
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
             </Card>
           ) : null}
           {!staff && workOrders.length > 0 ? (
