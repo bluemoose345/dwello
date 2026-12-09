@@ -5,3 +5,4 @@ export * from "@/server/audit/schema";
 export * from "@/server/outbox/schema";
 export * from "@/server/reference/schema";
 export * from "@/modules/maintenance/schema";
+export * from "@/modules/contractors/schema";

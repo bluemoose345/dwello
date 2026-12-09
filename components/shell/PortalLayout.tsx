@@ -3,7 +3,7 @@ import { AppShell } from "@/components/shell/AppShell";
 import type { NavItem } from "@/components/shell/SidebarNav";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { PORTALS, type Portal } from "@/server/authz/catalog";
-import { can, holdsAnywhere, type AccessContext } from "@/server/authz/policy";
+import { can, holdsAnywhere, holdsAsStaff, type AccessContext } from "@/server/authz/policy";
 import { requestSummary } from "@/modules/maintenance/requests";
 
 export function portalBase(slug: string, portal: Portal): string {
@@ -30,6 +30,9 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
       return [
         { href: base, label: "Dashboard", icon: "dashboard" },
         ...requests,
+        ...(holdsAsStaff(context, "contractor.view")
+          ? [{ href: `${base}/contractors`, label: "Contractors", icon: "contractors" as const, matchPrefix: true }]
+          : []),
         { href: `${base}/properties`, label: "Properties", icon: "properties", matchPrefix: true },
         ...(can(context, "membership.view") ? [{ href: `${base}/people`, label: "People", icon: "people" as const }] : []),
       ];

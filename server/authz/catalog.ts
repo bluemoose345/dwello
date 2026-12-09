@@ -42,6 +42,10 @@ export const PERMISSIONS = {
   "request.create": { category: "maintenance", description: "Report maintenance problems" },
   "request.comment": { category: "maintenance", description: "Reply on maintenance requests" },
   "request.triage": { category: "maintenance", description: "Triage requests: priority, status and internal notes" },
+
+  // Contractor directory (organization-wide)
+  "contractor.view": { category: "contractors", description: "View the contractor directory" },
+  "contractor.manage": { category: "contractors", description: "Add and edit contractors, contacts and compliance" },
 } as const satisfies Record<string, { category: string; description: string; security?: boolean }>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -77,6 +81,7 @@ export interface SystemRoleDefinition {
 
 const PORTFOLIO_READ: PermissionCode[] = ["property.view", "unit.view", "occupancy.view", "party.view"];
 const REQUESTS_ALL: PermissionCode[] = ["request.view", "request.create", "request.comment", "request.triage"];
+const CONTRACTORS_ALL: PermissionCode[] = ["contractor.view", "contractor.manage"];
 
 const PORTFOLIO_WRITE: PermissionCode[] = [
   "property.create",
@@ -110,6 +115,7 @@ export const SYSTEM_ROLES = [
       ...PORTFOLIO_READ,
       ...PORTFOLIO_WRITE,
       ...REQUESTS_ALL,
+      ...CONTRACTORS_ALL,
     ],
   },
   {
@@ -119,7 +125,15 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", "membership.view", ...PORTFOLIO_READ, ...PORTFOLIO_WRITE, ...REQUESTS_ALL],
+    permissions: [
+      "portal.manager.access",
+      "organization.view",
+      "membership.view",
+      ...PORTFOLIO_READ,
+      ...PORTFOLIO_WRITE,
+      ...REQUESTS_ALL,
+      ...CONTRACTORS_ALL,
+    ],
   },
   {
     key: "maintenance_coordinator",
@@ -128,7 +142,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", ...PORTFOLIO_READ, ...REQUESTS_ALL],
+    permissions: ["portal.manager.access", "organization.view", ...PORTFOLIO_READ, ...REQUESTS_ALL, ...CONTRACTORS_ALL],
   },
   {
     key: "technician",
@@ -137,7 +151,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "property.view", "unit.view"],
+    permissions: ["portal.manager.access", "property.view", "unit.view", "contractor.view"],
   },
   {
     key: "admin_assistant",
@@ -146,7 +160,15 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", ...PORTFOLIO_READ, "request.view", "request.create", "request.comment"],
+    permissions: [
+      "portal.manager.access",
+      "organization.view",
+      ...PORTFOLIO_READ,
+      "request.view",
+      "request.create",
+      "request.comment",
+      "contractor.view",
+    ],
   },
   {
     key: "accounts_officer",
@@ -155,7 +177,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", "property.view", "unit.view"],
+    permissions: ["portal.manager.access", "organization.view", "property.view", "unit.view", "contractor.view"],
   },
   {
     key: "auditor",
@@ -164,7 +186,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", "audit.view", ...PORTFOLIO_READ, "request.view"],
+    permissions: ["portal.manager.access", "organization.view", "audit.view", ...PORTFOLIO_READ, "request.view", "contractor.view"],
   },
   {
     key: "landlord",
