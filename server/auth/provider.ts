@@ -16,6 +16,8 @@ import { supabaseIdentityProvider } from "@/server/auth/supabase";
 export interface AuthenticatedSubject {
   provider: string;
   subject: string;
+  /** The provider's verified email for this subject, when it has one. */
+  email?: string;
 }
 
 export interface IdentityProvider {

@@ -37,8 +37,35 @@ logical model. The specification remains the source of truth.
   works within 15 minutes of that link being used (the token's `amr` claim), requires 12+ characters, and signs out
   every other session afterwards.
 - **Deactivation** takes effect on the next request: every page re-reads the user's status and memberships.
-- Public sign-up is off in Supabase; accounts come from administrators (invitations, next pull request).
+- Public sign-up is off in Supabase; accounts come from invitations (below).
 - Still to do from the spec: multi-factor sign-in for privileged roles.
+
+## Invitations
+
+Invite-only registration with expiring, single-use links (spec 3). **Dwello never emails an invitation**: the
+administrator copies the link and sends it themselves.
+
+- **Create** (Manager portal > People, `modules/identity/invitations.ts`): needs `membership.invite`. The role and
+  scope go through the same `decideRoleAssignment` rule as any grant, so nobody can invite themselves or give access
+  they do not hold. Landlord and tenant invitations name the owner or occupant record (`party_id`) the login will
+  stand for. The token is 32 random bytes; only its SHA-256 hash is stored, and the link is shown once. Links expire
+  after 7 days. One waiting invitation per address per organization; an expired one is replaced automatically.
+- **New link** replaces the token (the old link stops working) and restarts the expiry. **Cancel** revokes it.
+  Both are audited, and the rows are kept.
+- **Accept** (`/invite/[token]`, `modules/identity/invitation-acceptance.ts`). The invitee has no membership yet, so
+  two SECURITY DEFINER functions (migration 0004) do the work, each checking the token, expiry and single use itself:
+  `identity.lookup_invitation` (read only) and `identity.redeem_invitation`. Redemption locks the invitation, links
+  or creates the one Dwello user for that email, activates the membership (a suspension stands), grants the role,
+  links the party, marks the invitation used and writes the audit entry in one transaction. Before redeeming, the
+  server re-checks the inviter's current authority with the normal policy code; the database also refuses if the
+  inviter is no longer an active member.
+  - New person: chooses a name and password. The server creates the Supabase login with the secret key
+    (`createUser`, no email), redeems, and signs them in. If redemption is refused, the new login is deleted again.
+  - Someone with a login already: signs in (the sign-in page returns them to the link) and accepts with one click.
+    The signed-in address must match the invited one.
+- The invited address counts as verified: the administrator chose it and sent the link there. A stricter check (a
+  code sent by email) can be added once Dwello sends email.
+- `/invite/*` responses send `Referrer-Policy: no-referrer`, so the token never leaks to another site.
 
 ## Authorization model
 
@@ -52,7 +79,9 @@ logical model. The specification remains the source of truth.
 - **Temporary access** is an assignment with `effective_until` and a required reason; it expires on its own.
 - **No self-escalation**: granting needs `role.assign` covering the scope, the grantor must already hold every
   permission of the role at that scope, nobody can grant to their own membership, and relationship access cannot be
-  delegated. Grants, revocations and denied attempts are audited.
+  delegated. Grants, revocations and denied attempts are audited. The landlord and tenant portal-entry permissions
+  are the one exception to "hold it yourself": opening those portals is not authority over records, so staff can
+  give those logins; every record permission in the role is still compared.
 - **Field restrictions**: tenants receive a reduced property view (name and address only) and no occupancy status of
   other units.
 
@@ -80,7 +109,6 @@ logical model. The specification remains the source of truth.
 | `roles` per organization (role editor) | System roles only; organization-defined roles are a later expansion. |
 | `organization_settings`, `user_preferences`, `approval_authorities` | Deferred to the phases that use them. |
 | `party_contacts`, `locations`, `property_utilities`, `emergency_contacts`, `access_devices` | Deferred; `locations` arrives with maintenance requests in Phase 2. |
-| Invitations | Table and constraints exist (hashed single-use tokens, expiry, revocation); the flow is the next pull request. Until then the first administrator is created by hand (see the database runbook). |
 | Idempotency keys on mutations | Not yet; planned with the first tenant-facing mutations in Phase 2. |
 | Backups and PITR | Not available on the Supabase free plan; required before real tenant data (see the hosting notes). |
 

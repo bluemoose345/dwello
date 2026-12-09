@@ -218,6 +218,26 @@ describe("granting roles", () => {
     ).toEqual({ allowed: false, reason: "invalid_scope" });
   });
 
+  it("lets an organization admin give landlord and tenant logins without using those portals", () => {
+    expect(decideRoleAssignment(admin(), tenant, { scopeType: "organization" }, "m2")).toEqual({ allowed: true });
+    expect(decideRoleAssignment(admin(), getSystemRole("landlord")!, { scopeType: "organization" }, "m2")).toEqual({ allowed: true });
+  });
+
+  it("still compares every record permission in a landlord or tenant role", () => {
+    const narrowAdmin = context({
+      grants: [
+        {
+          ...grant("org_admin"),
+          permissions: new Set<PermissionCode>(["role.assign", "property.view", "unit.view"]),
+        },
+      ],
+    });
+    expect(decideRoleAssignment(narrowAdmin, tenant, { scopeType: "organization" }, "m2")).toEqual({
+      allowed: false,
+      reason: "exceeds_authority",
+    });
+  });
+
   it("does not let relationship access be delegated", () => {
     const landlordWithAssign = context({
       grants: [{ ...grant("landlord"), permissions: new Set<PermissionCode>([...getSystemRole("landlord")!.permissions, "role.assign"]) }],

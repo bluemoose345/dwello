@@ -22,6 +22,20 @@
       "when": 1796840111248,
       "tag": "0002_auth_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796843750241,
+      "tag": "0003_invitation_party",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796843752620,
+      "tag": "0004_invitation_links",
+      "breakpoints": true
     }
   ]
 }

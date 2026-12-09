@@ -14,7 +14,11 @@ const nextConfig: NextConfig = {
   // The worker and database scripts share server code; keep pg out of client bundles.
   serverExternalPackages: ["pg"],
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Invitation links carry a secret token in the path: never send it to another site.
+      { source: "/invite/:token*", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
+    ];
   },
 };
 

@@ -251,7 +251,13 @@ export const roleAssignments = identity.table(
 
 /**
  * Invite-only registration. Only a SHA-256 hash of the token is stored; the
- * raw token exists only in the invitation link.
+ * raw token exists only in the invitation link, which the inviter copies and
+ * sends themselves. Dwello does not email invitations. sent_count and
+ * last_sent_at count the links issued (a new link replaces the old one).
+ *
+ * party_id links the new login to the person or company the organization
+ * already records (an owner or an occupant). Relationship roles (landlord,
+ * tenant) need it; staff roles leave it empty.
  */
 export const invitations = identity.table(
   "invitations",
@@ -266,6 +272,9 @@ export const invitations = identity.table(
       .notNull()
       .references(() => roles.id),
     ...scopeColumns(),
+    partyId: uuid("party_id"),
+    /** How to address the person until they accept (they confirm their own name then). */
+    displayName: text("display_name"),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     invitedBy: uuid("invited_by").references(() => users.id),
     sentCount: integer("sent_count").notNull().default(1),
@@ -288,6 +297,15 @@ export const invitations = identity.table(
     check("invitations_scope_shape", scopeShape(t)),
     check("invitations_single_outcome", sql`not (${t.redeemedAt} is not null and ${t.revokedAt} is not null)`),
     check("invitations_expiry_after_creation", sql`${t.expiresAt} > ${t.createdAt}`),
+    check(
+      "invitations_display_name_length",
+      sql`${t.displayName} is null or char_length(btrim(${t.displayName})) between 1 and 200`,
+    ),
+    foreignKey({
+      name: "invitations_party_fk",
+      columns: [t.organizationId, t.partyId],
+      foreignColumns: [parties.organizationId, parties.id],
+    }),
     foreignKey({
       name: "invitations_property_fk",
       columns: [t.organizationId, t.propertyId],

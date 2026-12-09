@@ -48,6 +48,13 @@ export async function passwordSignIn(_previous: SignInState, formData: FormData)
 
   // Supabase proved who this is; Dwello decides whether they may come in.
   const account = await findDwelloAccount(SUPABASE_PROVIDER_ID, data.user.id);
+  const next = safeNextPath(formData.get("next"));
+  if (!account && next.startsWith("/invite/")) {
+    // A login that exists in Supabase but not yet in Dwello, signing in to
+    // accept an invitation. The session proves who they are and nothing more:
+    // with no Dwello account, every page still treats them as signed out.
+    redirect(next);
+  }
   if (!account || account.status !== "active") {
     await supabase.auth.signOut({ scope: "local" });
     return {
@@ -57,7 +64,7 @@ export async function passwordSignIn(_previous: SignInState, formData: FormData)
   }
 
   await recordSignIn(SUPABASE_PROVIDER_ID, data.user.id);
-  redirect(safeNextPath(formData.get("next")));
+  redirect(next);
 }
 
 /** Ends this browser's session only; other devices stay signed in. */

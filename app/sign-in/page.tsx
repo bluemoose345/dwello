@@ -16,6 +16,7 @@ export const dynamic = "force-dynamic";
 const NOTICES: Record<string, { tone: "info" | "success" | "danger"; text: string }> = {
   "link-invalid": { tone: "danger", text: "That link is invalid or has expired. Use “Forgot your password?” below to get a new one." },
   "signed-out": { tone: "info", text: "You've been signed out." },
+  "account-ready": { tone: "success", text: "Your login is ready. Sign in with your email address and new password." },
 };
 
 export default async function SignInPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, House, LayoutDashboard, type LucideIcon } from "lucide-react";
+import { Building2, House, LayoutDashboard, Users, type LucideIcon } from "lucide-react";
 
-export type NavIcon = "dashboard" | "properties" | "home";
+export type NavIcon = "dashboard" | "properties" | "home" | "people";
 
 const ICONS: Record<NavIcon, LucideIcon> = {
   dashboard: LayoutDashboard,
   properties: Building2,
   home: House,
+  people: Users,
 };
 
 export interface NavItem {

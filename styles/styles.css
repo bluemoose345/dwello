@@ -619,6 +619,21 @@ svg {
   accent-color: var(--dwello-blue-700);
 }
 
+/* Read-only value with a copy button (invitation links) */
+
+.dw-copy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dw-copy__value {
+  flex: 1 1 260px;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+
 /* Status, priority and metadata */
 
 .dw-badge {
