@@ -619,6 +619,31 @@ svg {
   accent-color: var(--dwello-blue-700);
 }
 
+/* Group of checkboxes under one label (trades) */
+
+.dw-fieldset {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.dw-fieldset > legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--dwello-ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.dw-check-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px 14px;
+}
+
 /* Read-only value with a copy button (invitation links) */
 
 .dw-copy {

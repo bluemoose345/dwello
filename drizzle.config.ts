@@ -7,7 +7,7 @@ export default defineConfig({
   dialect: "postgresql",
   schema: ["./modules/*/schema.ts", "./server/*/schema.ts"],
   out: "./database/migrations",
-  schemaFilter: ["identity", "portfolio", "maintenance", "audit", "automation", "reference"],
+  schemaFilter: ["identity", "portfolio", "maintenance", "contractors", "audit", "automation", "reference"],
   strict: true,
   verbose: true,
 });

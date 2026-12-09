@@ -111,6 +111,15 @@ export function can(context: AccessContext, permission: PermissionCode, target: 
   return accessBasis(context, permission, target) !== null;
 }
 
+/**
+ * True when a staff grant (not an ownership or occupancy relationship)
+ * includes the permission, at any scope. For organization-wide records such
+ * as the contractor directory.
+ */
+export function holdsAsStaff(context: AccessContext, permission: PermissionCode): boolean {
+  return context.grants.some((grant) => grant.relationship === null && grant.permissions.has(permission));
+}
+
 /** True when any active grant includes the permission, whatever its scope (e.g. portal entry, list screens). */
 export function holdsAnywhere(context: AccessContext, permission: PermissionCode): boolean {
   return context.grants.some((grant) => grant.permissions.has(permission));
