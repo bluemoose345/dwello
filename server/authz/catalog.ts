@@ -45,6 +45,7 @@ export const PERMISSIONS = {
 
   "work_order.view": { category: "maintenance", description: "View work orders" },
   "work_order.manage": { category: "maintenance", description: "Create, assign and progress work orders" },
+  "appointment.respond": { category: "maintenance", description: "Confirm visits or ask for another time" },
 
   // Contractor directory (organization-wide)
   "contractor.view": { category: "contractors", description: "View the contractor directory" },
@@ -83,7 +84,9 @@ export interface SystemRoleDefinition {
 }
 
 const PORTFOLIO_READ: PermissionCode[] = ["property.view", "unit.view", "occupancy.view", "party.view"];
-const MAINTENANCE_ALL: PermissionCode[] = ["request.view", "request.create", "request.comment", "request.triage", "work_order.view", "work_order.manage"];
+// appointment.respond only acts for occupants (the service requires an occupancy basis); staff
+// hold it so they can grant the tenant role without exceeding their own authority.
+const MAINTENANCE_ALL: PermissionCode[] = ["request.view", "request.create", "request.comment", "request.triage", "work_order.view", "work_order.manage", "appointment.respond"];
 const CONTRACTORS_ALL: PermissionCode[] = ["contractor.view", "contractor.manage"];
 
 const PORTFOLIO_WRITE: PermissionCode[] = [
@@ -208,7 +211,7 @@ export const SYSTEM_ROLES = [
     portal: "tenant",
     assignableScopes: ["organization"],
     relationship: "occupancy",
-    permissions: ["portal.tenant.access", "property.view", "unit.view", "occupancy.view", "request.view", "request.create", "request.comment"],
+    permissions: ["portal.tenant.access", "property.view", "unit.view", "occupancy.view", "request.view", "request.create", "request.comment", "appointment.respond"],
   },
 ] as const satisfies readonly SystemRoleDefinition[];
 

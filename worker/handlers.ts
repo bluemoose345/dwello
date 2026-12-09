@@ -57,4 +57,9 @@ export const HANDLERS: Record<string, EventHandler> = {
   "maintenance.request.note_added": acknowledge,
   "maintenance.work_order.created": acknowledge,
   "maintenance.work_order.status_changed": acknowledge,
+  "maintenance.appointment.scheduled": acknowledge,
+  "maintenance.appointment.rescheduled": acknowledge,
+  "maintenance.appointment.cancelled": acknowledge,
+  "maintenance.appointment.confirmed": acknowledge,
+  "maintenance.appointment.reschedule_requested": acknowledge,
 };

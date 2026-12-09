@@ -388,8 +388,14 @@ describeDb("database security (row level security, constraints, scoped access)",
       );
       expect(denied).toBe("forbidden");
 
-      const result = await processBatch(db, 100);
-      expect(result.completed).toBeGreaterThanOrEqual(1);
+      // Other suites leave events in the shared test database: drain until the queue is empty.
+      let completed = 0;
+      for (let round = 0; round < 50; round += 1) {
+        const result = await processBatch(db, 100);
+        completed += result.completed;
+        if (result.leased === 0) break;
+      }
+      expect(completed).toBeGreaterThanOrEqual(1);
       const [event] = await db
         .select({ status: outboxEvents.status })
         .from(outboxEvents)

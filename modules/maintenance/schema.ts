@@ -302,3 +302,82 @@ export const workOrderEvents = maintenance.table(
     index("work_order_events_work_order_idx").on(t.organizationId, t.workOrderId, t.createdAt),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// Appointments (spec 5, 9): contractor visits for a work order. The visit's
+// own status is separate from the tenant's response, so a reschedule by staff
+// can reset the response without losing the visit's history.
+// ---------------------------------------------------------------------------
+
+export const APPOINTMENT_STATUSES = ["scheduled", "completed", "missed", "cancelled"] as const;
+export const APPOINTMENT_RESPONSES = ["pending", "confirmed", "reschedule_requested"] as const;
+export const APPOINTMENT_EVENT_TYPES = ["scheduled", "rescheduled", "confirmed", "reschedule_requested", "completed", "missed", "cancelled"] as const;
+
+export const appointments = maintenance.table(
+  "appointments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    workOrderId: uuid("work_order_id").notNull(),
+    contractorId: uuid("contractor_id").notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    status: text("status").notNull().default("scheduled"),
+    tenantResponse: text("tenant_response").notNull().default("pending"),
+    respondedAt: timestamp("responded_at", { withTimezone: true }),
+    respondedBy: uuid("responded_by").references(() => users.id),
+    ...timestamps(),
+    ...actorColumns(),
+  },
+  (t) => [
+    unique("appointments_org_id_key").on(t.organizationId, t.id),
+    foreignKey({
+      name: "appointments_work_order_fk",
+      columns: [t.organizationId, t.workOrderId],
+      foreignColumns: [workOrders.organizationId, workOrders.id],
+    }),
+    foreignKey({
+      name: "appointments_contractor_fk",
+      columns: [t.organizationId, t.contractorId],
+      foreignColumns: [contractors.organizationId, contractors.id],
+    }),
+    ...actorForeignKeys("appointments", t),
+    check("appointments_status_check", sql`${t.status} in (${inList(APPOINTMENT_STATUSES)})`),
+    check("appointments_response_check", sql`${t.tenantResponse} in (${inList(APPOINTMENT_RESPONSES)})`),
+    check("appointments_window_check", sql`${t.endsAt} > ${t.startsAt} and ${t.endsAt} - ${t.startsAt} <= interval '24 hours'`),
+    index("appointments_org_start_idx").on(t.organizationId, t.startsAt),
+    index("appointments_work_order_idx").on(t.organizationId, t.workOrderId),
+    index("appointments_contractor_idx").on(t.organizationId, t.contractorId, t.startsAt),
+  ],
+);
+
+/** Appointment history: who scheduled, moved, confirmed or cancelled a visit. */
+export const appointmentEvents = maintenance.table(
+  "appointment_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    appointmentId: uuid("appointment_id").notNull(),
+    eventType: text("event_type").notNull(),
+    body: text("body"),
+    startsAt: timestamp("starts_at", { withTimezone: true }),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    actorUserId: uuid("actor_user_id").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("appointment_events_org_id_key").on(t.organizationId, t.id),
+    foreignKey({
+      name: "appointment_events_appointment_fk",
+      columns: [t.organizationId, t.appointmentId],
+      foreignColumns: [appointments.organizationId, appointments.id],
+    }),
+    check("appointment_events_type_check", sql`${t.eventType} in (${inList(APPOINTMENT_EVENT_TYPES)})`),
+    check("appointment_events_body_length", sql`${t.body} is null or char_length(${t.body}) <= 1000`),
+    index("appointment_events_appointment_idx").on(t.organizationId, t.appointmentId, t.createdAt),
+  ],
+);

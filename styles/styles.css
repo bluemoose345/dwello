@@ -378,6 +378,12 @@ svg {
   gap: var(--dwello-space-4);
 }
 
+.dw-stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwello-space-2);
+}
+
 .dw-inline {
   display: flex;
   flex-wrap: wrap;
@@ -408,6 +414,28 @@ svg {
 
 .dw-list > li:last-child {
   border-bottom: 0;
+}
+
+/* Agenda row: time, what and where, then the tenant's reply. */
+.dw-agenda__item {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--dwello-space-3);
+}
+
+.dw-agenda__time {
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .dw-agenda__item {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .dw-agenda__time {
+    grid-column: 1 / -1;
+  }
 }
 
 .dw-span-2 {

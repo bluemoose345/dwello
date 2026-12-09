@@ -13,10 +13,13 @@ import {
   linkRequest,
   setWorkOrderPriority,
 } from "@/modules/maintenance/work-orders";
+import { OverlapError, rescheduleAppointment, scheduleAppointment, setAppointmentOutcome } from "@/modules/maintenance/appointments";
 
 export interface WorkOrderActionState {
   error?: string;
   values?: Record<string, string>;
+  /** The contractor already has a visit in that window; the form offers Book Anyway. */
+  overlap?: boolean;
 }
 
 function text(formData: FormData, name: string, max = 4000): string {
@@ -31,6 +34,7 @@ async function managerContext(formData: FormData) {
 }
 
 function failure(error: unknown, values?: Record<string, string>): WorkOrderActionState {
+  if (error instanceof OverlapError) return { error: error.message, values, overlap: true };
   if (error instanceof AppError && error.status < 500) return { error: error.message, values };
   throw error;
 }
@@ -109,5 +113,50 @@ export async function addWorkOrderNoteAction(_previous: WorkOrderActionState, fo
 export async function linkRequestAction(_previous: WorkOrderActionState, formData: FormData): Promise<WorkOrderActionState> {
   return run(formData, (context) =>
     inWorkspace(context, (tx) => linkRequest(tx, context, { workOrderId: text(formData, "workOrderId", 64), requestId: text(formData, "requestId", 64) })),
+  );
+}
+
+function visitWindow(formData: FormData) {
+  return {
+    date: text(formData, "date", 10),
+    startTime: text(formData, "startTime", 5),
+    endTime: text(formData, "endTime", 5),
+  };
+}
+
+export async function scheduleAppointmentAction(_previous: WorkOrderActionState, formData: FormData): Promise<WorkOrderActionState> {
+  const values = visitWindow(formData);
+  return run(
+    formData,
+    (context) =>
+      inWorkspace(context, (tx) =>
+        scheduleAppointment(tx, context, { ...values, workOrderId: text(formData, "workOrderId", 64), allowOverlap: formData.get("allowOverlap") === "on" }),
+      ),
+    values,
+  );
+}
+
+export async function rescheduleAppointmentAction(_previous: WorkOrderActionState, formData: FormData): Promise<WorkOrderActionState> {
+  const values = visitWindow(formData);
+  return run(
+    formData,
+    (context) =>
+      inWorkspace(context, (tx) =>
+        rescheduleAppointment(tx, context, {
+          ...values,
+          appointmentId: text(formData, "appointmentId", 64),
+          rowVersion: version(formData),
+          allowOverlap: formData.get("allowOverlap") === "on",
+        }),
+      ),
+    values,
+  );
+}
+
+export async function appointmentOutcomeAction(_previous: WorkOrderActionState, formData: FormData): Promise<WorkOrderActionState> {
+  return run(formData, (context) =>
+    inWorkspace(context, (tx) =>
+      setAppointmentOutcome(tx, context, { appointmentId: text(formData, "appointmentId", 64), outcome: text(formData, "outcome", 20), rowVersion: version(formData) }),
+    ),
   );
 }
