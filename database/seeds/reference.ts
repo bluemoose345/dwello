@@ -7,11 +7,12 @@ import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { requireEnv } from "../../server/config/env";
+import { connectionConfig } from "../../server/db/tls";
 import { PERMISSIONS, SYSTEM_ROLES } from "../../server/authz/catalog";
 import { PROPERTY_TYPES } from "./property-types";
 
 export async function seedReferenceData(connectionString: string): Promise<void> {
-  const pool = new Pool({ connectionString, max: 1 });
+  const pool = new Pool({ ...connectionConfig(connectionString), max: 1 });
   const db = drizzle(pool);
   try {
     await db.transaction(async (tx) => {

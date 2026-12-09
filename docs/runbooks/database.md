@@ -63,6 +63,9 @@ Set in Vercel > Project > Settings > Environment Variables (Production and Previ
 | `DATABASE_URL` | transaction pooler (port 6543) with the `dwello_web` login, e.g. `postgres://dwello_web.<project-ref>:<password>@<pooler-host>:6543/postgres` | **Yes**: mark it Sensitive |
 | `NEXT_PUBLIC_APP_URL` | optional; the production URL once a custom domain exists | No |
 
+Connections to Supabase hosts always use TLS, verified against Supabase's root CA (bundled in
+`server/db/supabase-ca.ts`), so the URL needs no `sslmode`; any ssl settings in it are ignored for Supabase hosts.
+
 Do not install the Supabase "Vercel integration": it copies the `postgres` owner password and the secret key into
 every Vercel environment, which the runtime does not need. `SESSION_SECRET` is only for the local demo sign-in and is
 not needed on Vercel.

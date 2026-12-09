@@ -2,6 +2,7 @@ import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { requireEnv } from "@/server/config/env";
 import * as schema from "@/server/db/schema";
+import { connectionConfig } from "@/server/db/tls";
 
 export type Database = NodePgDatabase<typeof schema>;
 
@@ -17,7 +18,7 @@ let database: Database | undefined;
 export function getDatabase(): Database {
   if (!database) {
     pool = new Pool({
-      connectionString: requireEnv("DATABASE_URL"),
+      ...connectionConfig(requireEnv("DATABASE_URL")),
       max: Number(process.env.DATABASE_POOL_MAX ?? 5),
       idleTimeoutMillis: 10_000,
       connectionTimeoutMillis: 10_000,

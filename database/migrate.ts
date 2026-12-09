@@ -10,9 +10,10 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
 import { requireEnv } from "../server/config/env";
+import { connectionConfig } from "../server/db/tls";
 
 async function main() {
-  const pool = new Pool({ connectionString: requireEnv("MIGRATION_DATABASE_URL"), max: 1 });
+  const pool = new Pool({ ...connectionConfig(requireEnv("MIGRATION_DATABASE_URL")), max: 1 });
   try {
     await migrate(drizzle(pool), { migrationsFolder: "database/migrations" });
     console.log("Migrations applied.");
