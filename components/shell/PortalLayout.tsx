@@ -25,10 +25,10 @@ function navFor(slug: string, portal: Portal, context: AccessContext): NavItem[]
     case "landlord":
       return [
         { href: base, label: "Dashboard", icon: "dashboard" },
-        { href: `${base}/properties`, label: "My properties", icon: "properties", matchPrefix: true },
+        { href: `${base}/properties`, label: "My Properties", icon: "properties", matchPrefix: true },
       ];
     case "tenant":
-      return [{ href: base, label: "My home", icon: "home" }];
+      return [{ href: base, label: "My Home", icon: "home" }];
   }
 }
 

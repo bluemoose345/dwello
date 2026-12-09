@@ -11,7 +11,7 @@ export interface NewPasswordState {
   error?: string;
 }
 
-const EXPIRED = "This reset link has expired. Request a new one from the sign-in page.";
+const EXPIRED = "This reset link has expired.";
 
 /** Sets a new password from a recent reset link, then signs out every other session. */
 export async function updatePassword(_previous: NewPasswordState, formData: FormData): Promise<NewPasswordState> {
@@ -29,9 +29,9 @@ export async function updatePassword(_previous: NewPasswordState, formData: Form
   const { error } = await supabase.auth.updateUser({ password });
   if (error) {
     if (error.code === "same_password") return { error: "Choose a password that's different from your old one." };
-    if (error.code === "weak_password") return { error: "That password is too easy to guess. Try a longer one." };
+    if (error.code === "weak_password") return { error: "Password too weak." };
     if (error.status === 429) return { error: "Too many attempts. Wait a few minutes, then try again." };
-    return { error: "Your password couldn't be changed. Request a new reset link and try again." };
+    return { error: "Password not changed. Request a new link." };
   }
 
   // Anyone who knew the old password loses their session on other devices.

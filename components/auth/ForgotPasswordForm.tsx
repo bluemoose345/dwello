@@ -12,24 +12,20 @@ export function ForgotPasswordForm() {
   if (state.sent) {
     return (
       <div className="dw-stack">
-        <Alert tone="success">
-          If that address belongs to a Dwello account, a reset link is on its way. It works once and expires soon, so
-          open it on this device.
-        </Alert>
+        <Alert tone="success">Check your email for a reset link.</Alert>
         <Link href="/sign-in" className="dw-auth__link">
-          Back to sign in
+          Back to Sign In
         </Link>
       </div>
     );
   }
   return (
     <form action={formAction} className="dw-stack" noValidate>
-      <p className="dw-mt-0 dw-mb-0">Enter the email address you sign in with and we&apos;ll send you a link to choose a new password.</p>
       {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
-      <Field id="reset-email" name="email" type="email" label="Email address" autoComplete="username" inputMode="email" required />
-      <SubmitButton pendingLabel="Sending…">Send reset link</SubmitButton>
+      <Field id="reset-email" name="email" type="email" label="Email Address" autoComplete="username" inputMode="email" required />
+      <SubmitButton pendingLabel="Sending…">Send Reset Link</SubmitButton>
       <Link href="/sign-in" className="dw-auth__link">
-        Back to sign in
+        Back to Sign In
       </Link>
     </form>
   );

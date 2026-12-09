@@ -42,14 +42,14 @@ export function InvitationRowActions({ orgSlug, invitationId, email }: { orgSlug
         <form action={renewAction}>
           <input type="hidden" name="orgSlug" value={orgSlug} />
           <input type="hidden" name="invitationId" value={invitationId} />
-          <SmallSubmit variant="secondary" pendingLabel="Creating…" label={`New link for ${email}`}>
-            New link
+          <SmallSubmit variant="secondary" pendingLabel="Creating…" label={`New Link for ${email}`}>
+            New Link
           </SmallSubmit>
         </form>
         <form action={revokeAction}>
           <input type="hidden" name="orgSlug" value={orgSlug} />
           <input type="hidden" name="invitationId" value={invitationId} />
-          <SmallSubmit variant="quiet" pendingLabel="Cancelling…" label={`Cancel the invitation for ${email}`}>
+          <SmallSubmit variant="quiet" pendingLabel="Cancelling…" label={`Cancel Invitation for ${email}`}>
             Cancel
           </SmallSubmit>
         </form>

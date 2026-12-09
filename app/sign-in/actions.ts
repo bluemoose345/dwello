@@ -28,7 +28,7 @@ const signInInput = z.object({
   password: z.string().min(1).max(1024),
 });
 
-const WRONG_CREDENTIALS = "That email and password don't match an account. Check them and try again.";
+const WRONG_CREDENTIALS = "Incorrect email address or password.";
 
 /** Email and password sign-in through Supabase Auth. */
 export async function passwordSignIn(_previous: SignInState, formData: FormData): Promise<SignInState> {
@@ -41,7 +41,7 @@ export async function passwordSignIn(_previous: SignInState, formData: FormData)
   const { data, error } = await supabase.auth.signInWithPassword(parsed.data);
   if (error || !data.user) {
     if (error?.status === 429) {
-      return { error: "Too many sign-in attempts. Wait a few minutes, then try again.", email: rawEmail };
+      return { error: "Too many attempts. Try again later.", email: rawEmail };
     }
     return { error: WRONG_CREDENTIALS, email: rawEmail };
   }
@@ -57,10 +57,7 @@ export async function passwordSignIn(_previous: SignInState, formData: FormData)
   }
   if (!account || account.status !== "active") {
     await supabase.auth.signOut({ scope: "local" });
-    return {
-      error: "This account doesn't have access to Dwello. If you were expecting access, contact your property manager.",
-      email: rawEmail,
-    };
+    return { error: "This account has no access.", email: rawEmail };
   }
 
   await recordSignIn(SUPABASE_PROVIDER_ID, data.user.id);

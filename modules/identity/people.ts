@@ -1,5 +1,4 @@
 import { sql } from "drizzle-orm";
-import { getSystemRole } from "@/server/authz/catalog";
 import { can, type AccessContext } from "@/server/authz/policy";
 import type { Transaction } from "@/server/db/scope";
 import { forbidden } from "@/server/http/errors";
@@ -8,7 +7,7 @@ import { accessScopeLabel } from "@/modules/identity/invitations";
 export interface MemberAccessView {
   roleKey: string;
   roleName: string;
-  scopeLabel: string;
+  scopeLabel: string | null;
   temporaryUntil: Date | null;
 }
 
@@ -75,16 +74,13 @@ export async function listMembers(tx: Transaction, context: AccessContext): Prom
     order by r.name, p.name
   `);
 
-  const linkedRecords = new Map(members.rows.map((row) => [row.membership_id, row.linked_record]));
   const accessByMembership = new Map<string, MemberAccessView[]>();
   for (const grant of grants.rows) {
     const list = accessByMembership.get(grant.membership_id) ?? [];
-    const label = accessScopeLabel(grant.role_key, grant.scope_type, grant.property_name);
-    const record = getSystemRole(grant.role_key)?.relationship ? linkedRecords.get(grant.membership_id) : null;
     list.push({
       roleKey: grant.role_key,
       roleName: grant.role_name,
-      scopeLabel: record ? `${label} (${record})` : label,
+      scopeLabel: accessScopeLabel(grant.role_key, grant.scope_type, grant.property_name),
       temporaryUntil: grant.effective_until ? new Date(grant.effective_until) : null,
     });
     accessByMembership.set(grant.membership_id, list);

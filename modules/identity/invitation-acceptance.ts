@@ -28,7 +28,7 @@ export interface InvitationDetails {
   scopeType: ScopeType;
   propertyId: string | null;
   propertyGroupId: string | null;
-  scopeLabel: string;
+  scopeLabel: string | null;
   partyId: string | null;
   partyName: string | null;
   invitedBy: string | null;
@@ -214,18 +214,18 @@ export function invitationErrorMessage(code: InvitationErrorCode): string {
     case "invitation_closed":
     case "inviter_inactive":
     case "party_unavailable":
-      return "This invitation can no longer be used. Ask the person who invited you for a new link.";
+      return "This invitation is no longer valid.";
     case "email_mismatch":
     case "account_mismatch":
-      return "This invitation is for a different email address. Sign in with the address it was sent to.";
+      return "This invitation is for a different email address.";
     case "self_invitation":
       return "You can't accept an invitation you sent yourself.";
     case "account_unavailable":
     case "membership_suspended":
-      return "Your access has been paused. Contact the person who invited you.";
+      return "Your access is paused.";
     case "party_already_linked":
     case "linked_to_other_party":
-      return "This invitation is for a record that is already linked to another login. Ask the person who invited you to check it.";
+      return "This record is linked to another login.";
     case "identity_required":
       return "Sign in, then open the link again.";
   }

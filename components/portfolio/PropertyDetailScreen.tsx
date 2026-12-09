@@ -15,7 +15,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 const OPERATIONAL_LABELS: Record<string, string> = {
   operational: "Operational",
-  under_maintenance: "Under maintenance",
+  under_maintenance: "Under Maintenance",
   offline: "Offline",
 };
 
@@ -38,15 +38,18 @@ export async function PropertyDetailScreen({ slug, portal, propertyId }: { slug:
     <>
       <PageHeader
         title={property.name}
-        subtitle={formatAddress(property)}
         breadcrumbs={[
           { label: "Dashboard", href: base },
-          { label: portal === "landlord" ? "My properties" : "Properties", href: `${base}/properties` },
+          { label: portal === "landlord" ? "My Properties" : "Properties", href: `${base}/properties` },
           { label: property.reference },
         ]}
       />
-      <Card title="Property details" icon={<Building2 size={16} aria-hidden="true" />}>
+      <Card title="Details" icon={<Building2 size={16} aria-hidden="true" />}>
         <dl className="dw-details">
+          <div>
+            <dt>Address</dt>
+            <dd>{formatAddress(property)}</dd>
+          </div>
           <div>
             <dt>Reference</dt>
             <dd>{property.reference}</dd>
@@ -56,15 +59,15 @@ export async function PropertyDetailScreen({ slug, portal, propertyId }: { slug:
             <dd>{property.propertyTypeLabel}</dd>
           </div>
           <div>
-            <dt>Year built</dt>
-            <dd>{property.yearBuilt ?? "Not recorded"}</dd>
+            <dt>Year Built</dt>
+            <dd>{property.yearBuilt ?? "–"}</dd>
           </div>
           <div>
             <dt>Units</dt>
             <dd className="dw-number">{units.length}</dd>
           </div>
           <div>
-            <dt>Occupied today</dt>
+            <dt>Occupied</dt>
             <dd className="dw-number">
               {occupied} of {units.length}
             </dd>
@@ -79,10 +82,10 @@ export async function PropertyDetailScreen({ slug, portal, propertyId }: { slug:
       </Card>
       <Card title="Units" icon={<DoorOpen size={16} aria-hidden="true" />} padded={units.length === 0}>
         {units.length === 0 ? (
-          <EmptyState title="No units yet" />
+          <EmptyState title="No Units" />
         ) : (
           <DataTable<UnitView>
-            caption={`Units at ${property.name}`}
+            caption="Units"
             rows={units}
             rowKey={(unit) => unit.id}
             columns={[

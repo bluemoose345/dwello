@@ -84,7 +84,7 @@ const PORTFOLIO_WRITE: PermissionCode[] = [
 export const SYSTEM_ROLES = [
   {
     key: "org_admin",
-    name: "Organization administrator",
+    name: "Administrator",
     description: "Organization configuration, membership, roles and authorized properties.",
     portal: "manager",
     assignableScopes: ["organization"],
@@ -105,7 +105,7 @@ export const SYSTEM_ROLES = [
   },
   {
     key: "property_manager",
-    name: "Senior / property manager",
+    name: "Property Manager",
     description: "Assigned portfolio: operational records, contractor coordination and tenant communication.",
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
@@ -114,7 +114,7 @@ export const SYSTEM_ROLES = [
   },
   {
     key: "maintenance_coordinator",
-    name: "Maintenance coordinator",
+    name: "Maintenance Coordinator",
     description: "Assigned requests and jobs, quotes, scheduling and follow-up.",
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
@@ -132,7 +132,7 @@ export const SYSTEM_ROLES = [
   },
   {
     key: "admin_assistant",
-    name: "Administrative assistant",
+    name: "Administrative Assistant",
     description: "Delegated records and communications.",
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
@@ -141,7 +141,7 @@ export const SYSTEM_ROLES = [
   },
   {
     key: "accounts_officer",
-    name: "Accounts officer",
+    name: "Accounts Officer",
     description: "Authorized quotes, invoices, verification and payments (financial permissions arrive in Phase 3).",
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
@@ -150,7 +150,7 @@ export const SYSTEM_ROLES = [
   },
   {
     key: "auditor",
-    name: "Inspector / auditor (read-only)",
+    name: "Auditor",
     description: "Explicitly scoped, read-only access to records and the audit log.",
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
@@ -159,7 +159,7 @@ export const SYSTEM_ROLES = [
   },
   {
     key: "landlord",
-    name: "Landlord / representative",
+    name: "Landlord",
     description: "Owned or delegated properties during the ownership period.",
     portal: "landlord",
     assignableScopes: ["organization"],
@@ -168,7 +168,7 @@ export const SYSTEM_ROLES = [
   },
   {
     key: "tenant",
-    name: "Tenant / household member",
+    name: "Tenant",
     description: "Own current occupancy only. No rates, quotes, invoices or other occupancies.",
     portal: "tenant",
     assignableScopes: ["organization"],

@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 
-export function EmptyState({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+/** An empty list or missing record: a short Title Case title and, at most, one action. No explanatory text. */
+export function EmptyState({ title, action }: { title: string; action?: ReactNode }) {
   return (
     <div className="dw-empty">
       <span className="dw-empty__title">{title}</span>
-      {children ? <p className="dw-mt-0 dw-mb-0">{children}</p> : null}
       {action}
     </div>
   );

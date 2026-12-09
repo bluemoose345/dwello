@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { acceptAsSignedIn, acceptWithPassword, type AcceptInvitationState } from "@/app/invite/actions";
 import { Alert } from "@/components/ui/Alert";
 import { Field } from "@/components/ui/Field";
+import { PasswordField } from "@/components/ui/PasswordField";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 
 /** New person: their name and a password. The email address is fixed by the invitation. */
@@ -30,7 +31,7 @@ export function NewAccountForm({
           {state.offerSignIn ? (
             <>
               {" "}
-              <Link href={signInHref}>Sign in</Link>
+              <Link href={signInHref}>Sign In</Link>
             </>
           ) : null}
         </Alert>
@@ -41,26 +42,24 @@ export function NewAccountForm({
       <Field
         id="invite-name"
         name="name"
-        label="Your name"
+        label="Name"
         autoComplete="name"
         required
         maxLength={200}
         defaultValue={state.name ?? suggestedName}
       />
-      <Field
+      <PasswordField
         id="invite-password"
         name="password"
-        type="password"
-        label="Choose a password"
+        label="Password"
         autoComplete="new-password"
         minLength={minLength}
         required
-        hint={`At least ${minLength} characters. A few unrelated words work well, and password managers are welcome.`}
       />
-      <Field id="invite-confirm" name="confirmPassword" type="password" label="Confirm password" autoComplete="new-password" required />
-      <SubmitButton pendingLabel="Setting up your login…">Accept and create login</SubmitButton>
+      <PasswordField id="invite-confirm" name="confirmPassword" label="Confirm Password" autoComplete="new-password" required />
+      <SubmitButton pendingLabel="Creating…">Create Login</SubmitButton>
       <Link className="dw-auth__link" href={signInHref}>
-        Already have a Dwello login? Sign in
+        Sign In Instead
       </Link>
     </form>
   );
@@ -73,7 +72,7 @@ export function AcceptSignedInForm({ token }: { token: string }) {
     <form action={formAction} className="dw-stack">
       {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
       <input type="hidden" name="token" value={token} />
-      <SubmitButton pendingLabel="Accepting…">Accept invitation</SubmitButton>
+      <SubmitButton pendingLabel="Accepting…">Accept Invitation</SubmitButton>
     </form>
   );
 }

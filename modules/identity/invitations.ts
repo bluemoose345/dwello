@@ -244,8 +244,8 @@ async function partyProblem(
           ) as ok`);
   if (!result.rows[0]?.ok) {
     return relationship === "ownership"
-      ? "Landlord access needs an owner of a property. That record doesn't own one."
-      : "Tenant access needs someone living in a unit. That record isn't on a current lease.";
+      ? "That record owns no property."
+      : "That record has no current lease.";
   }
   return null;
 }
@@ -272,30 +272,30 @@ export async function createInvitation(
   if (!parsed.success) {
     const field = parsed.error.issues[0]?.path[0];
     if (field === "email") throw validationFailed("Enter a valid email address.", { field: "email" });
-    throw validationFailed("Check the invitation details and try again.", { field });
+    throw validationFailed("Check the details and try again.", { field });
   }
   const input = parsed.data;
 
   const role = getSystemRole(input.roleKey);
-  if (!role) throw validationFailed("Choose the kind of access to give.", { field: "roleKey" });
+  if (!role) throw validationFailed("Select a role.", { field: "roleKey" });
   if (input.scope === "property" && !input.propertyId) {
-    throw validationFailed("Choose a property.", { field: "propertyId" });
+    throw validationFailed("Select a property.", { field: "propertyId" });
   }
   if (input.scope === "property") {
     const [property] = await tx
       .select({ id: properties.id })
       .from(properties)
       .where(and(eq(properties.id, input.propertyId!), isNull(properties.archivedAt)));
-    if (!property) throw validationFailed("Choose a property.", { field: "propertyId" });
+    if (!property) throw validationFailed("Select a property.", { field: "propertyId" });
   }
   if (role.relationship && !input.partyId) {
     throw validationFailed(
-      role.relationship === "ownership" ? "Choose which owner this login is for." : "Choose which tenant this login is for.",
+      role.relationship === "ownership" ? "Select an owner." : "Select a tenant.",
       { field: "partyId" },
     );
   }
   if (!role.relationship && input.partyId) {
-    throw validationFailed("Only landlord and tenant access is linked to an owner or tenant record.", { field: "partyId" });
+    throw validationFailed("Only landlords and tenants link to a record.", { field: "partyId" });
   }
 
   const scope = toScope(input.scope, input.propertyId);
@@ -323,13 +323,13 @@ export async function createInvitation(
     );
     return denied(
       decision.reason === "self_assignment"
-        ? "You can't invite yourself or change your own access."
-        : "You can't give that access. You can only give access you hold yourself.",
+        ? "You can't invite yourself."
+        : "You can't give that access.",
     );
   }
 
   if (existing?.membershipStatus === "suspended") {
-    return conflict(`${input.email} is suspended in this workspace. An invitation can't lift a suspension.`);
+    return conflict(`${input.email} is suspended.`);
   }
   if (existing) {
     const same = await tx.execute<{ id: string }>(sql`
@@ -356,9 +356,7 @@ export async function createInvitation(
     .from(invitations)
     .where(and(eq(invitations.email, input.email), isNull(invitations.redeemedAt), isNull(invitations.revokedAt)));
   if (pending && !pending.expired) {
-    return conflict(
-      `${input.email} already has an invitation waiting. Use “New link” on it below, or cancel it first.`,
-    );
+    return conflict(`${input.email} already has a pending invitation.`);
   }
   if (pending) {
     await tx
@@ -480,7 +478,7 @@ export async function renewInvitationLink(
   const decision = role ? decideRoleAssignment(context, role, scope, NEW_MEMBER) : null;
   if (!decision?.allowed) {
     await auditDenied(tx, context, "invitation.renew", invitation.id, { reason: decision?.reason ?? "unknown_role" }, meta);
-    return denied("You can't give that access. You can only give access you hold yourself.");
+    return denied("You can't give that access.");
   }
 
   const { token, tokenHash } = newInvitationToken();
@@ -496,7 +494,7 @@ export async function renewInvitationLink(
     })
     .where(and(eq(invitations.id, invitation.id), isNull(invitations.redeemedAt), isNull(invitations.revokedAt)))
     .returning({ expiresAt: invitations.expiresAt });
-  if (!updated) return conflict("This invitation changed while you were working. Refresh the page.");
+  if (!updated) return conflict("This invitation changed. Refresh the page.");
 
   await recordAudit(tx, {
     organizationId: context.organization.id,
@@ -553,7 +551,7 @@ export interface PendingInvitationView {
   displayName: string | null;
   roleKey: string;
   roleName: string;
-  scopeLabel: string;
+  scopeLabel: string | null;
   partyName: string | null;
   invitedByName: string | null;
   expiresAt: Date;
@@ -606,14 +604,13 @@ export async function listPendingInvitations(tx: Transaction, context: AccessCon
 }
 
 /**
- * Where a grant applies, in words. Landlord and tenant access is narrowed by
- * ownership and occupancy records, so "All properties" would be wrong there.
+ * The property a grant is limited to, or null when the role name says it all:
+ * organization-wide staff access, and landlord or tenant access (which
+ * ownership and occupancy records narrow).
  */
-export function accessScopeLabel(roleKey: string, scopeType: string, propertyName: string | null): string {
-  const relationship = getSystemRole(roleKey)?.relationship ?? null;
-  if (relationship === "ownership") return "Properties they own";
-  if (relationship === "occupancy") return "Their own home";
-  if (scopeType === "organization") return "All properties";
-  if (scopeType === "property") return propertyName ?? "One property";
-  return "A group of properties";
+export function accessScopeLabel(roleKey: string, scopeType: string, propertyName: string | null): string | null {
+  if (getSystemRole(roleKey)?.relationship) return null;
+  if (scopeType === "property") return propertyName ?? "Property";
+  if (scopeType === "property_group") return "Property Group";
+  return null;
 }

@@ -240,11 +240,11 @@ describeDb("invitations (copyable links, single use, no self-escalation)", () =>
     expect(options.parties.find((party) => party.id === ids.owner)).toMatchObject({ isOwner: true });
 
     await expect(asAdmin((context, tx) => createInvitation(tx, context, { email: email("t"), roleKey: "tenant", scope: "organization" }))).rejects.toThrow(
-      /Choose which tenant/,
+      /Select a tenant/,
     );
     await expect(
       asAdmin((context, tx) => createInvitation(tx, context, { email: email("t"), roleKey: "tenant", scope: "organization", partyId: ids.owner })),
-    ).rejects.toThrow(/isn't on a current lease/);
+    ).rejects.toThrow(/no current lease/);
 
     const address = email("gretchen");
     const created = await invite({ email: address, roleKey: "tenant", scope: "organization", partyId: ids.occupant });
@@ -325,7 +325,7 @@ describeDb("invitations (copyable links, single use, no self-escalation)", () =>
   it("lists members with their access for people who may see the whole directory", async () => {
     const members = await asAdmin((context, tx) => listMembers(tx, context));
     const admin = members.find((member) => member.userId === ids.adminA);
-    expect(admin).toMatchObject({ isYou: true, access: [{ roleKey: "org_admin", scopeLabel: "All properties" }] });
+    expect(admin).toMatchObject({ isYou: true, access: [{ roleKey: "org_admin", scopeLabel: null }] });
     const scoped = members.find((member) => member.userId === ids.pmScoped);
     expect(scoped!.access).toEqual([expect.objectContaining({ roleKey: "property_manager", scopeLabel: "Bridge Duplex" })]);
 

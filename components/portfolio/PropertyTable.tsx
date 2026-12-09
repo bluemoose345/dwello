@@ -9,6 +9,12 @@ export function formatAddress(property: { addressLine1: string; addressLine2: st
     .join(", ");
 }
 
+/** The address, without the street line when the property is already named after it. */
+function addressBesidesName(property: PropertyView): string {
+  if (property.name.trim().toLowerCase() !== property.addressLine1.trim().toLowerCase()) return formatAddress(property);
+  return formatAddress({ ...property, addressLine1: "", addressLine2: property.addressLine2 });
+}
+
 /** One property table for every portal that lists properties. */
 export function PropertyTable({ properties, basePath }: { properties: PropertyView[]; basePath: string }) {
   return (
@@ -25,7 +31,7 @@ export function PropertyTable({ properties, basePath }: { properties: PropertyVi
               <Link href={`${basePath}/${property.id}`} className="dw-table__primary">
                 {property.name}
               </Link>
-              <span className="dw-table__secondary">{formatAddress(property)}</span>
+              <span className="dw-table__secondary">{addressBesidesName(property)}</span>
             </>
           ),
         },

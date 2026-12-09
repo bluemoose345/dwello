@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { updatePassword, type NewPasswordState } from "@/app/reset-password/actions";
 import { Alert } from "@/components/ui/Alert";
-import { Field } from "@/components/ui/Field";
+import { PasswordField } from "@/components/ui/PasswordField";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 
 export function NewPasswordForm({ email, minLength }: { email?: string; minLength: number }) {
@@ -12,18 +12,16 @@ export function NewPasswordForm({ email, minLength }: { email?: string; minLengt
     <form action={formAction} className="dw-stack" noValidate>
       {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
       {email ? <input type="hidden" name="username" autoComplete="username" value={email} readOnly /> : null}
-      <Field
+      <PasswordField
         id="new-password"
         name="password"
-        type="password"
-        label="New password"
+        label="New Password"
         autoComplete="new-password"
         minLength={minLength}
         required
-        hint={`At least ${minLength} characters. A few unrelated words work well, and password managers are welcome.`}
       />
-      <Field id="confirm-password" name="confirmPassword" type="password" label="Confirm new password" autoComplete="new-password" required />
-      <SubmitButton pendingLabel="Saving…">Save new password</SubmitButton>
+      <PasswordField id="confirm-password" name="confirmPassword" label="Confirm Password" autoComplete="new-password" required />
+      <SubmitButton pendingLabel="Saving…">Save Password</SubmitButton>
     </form>
   );
 }

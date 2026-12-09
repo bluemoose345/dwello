@@ -56,9 +56,9 @@ describe("invitation errors", () => {
 
 describe("access wording", () => {
   it("describes where a grant applies", () => {
-    expect(accessScopeLabel("property_manager", "organization", null)).toBe("All properties");
+    expect(accessScopeLabel("property_manager", "organization", null)).toBeNull();
     expect(accessScopeLabel("property_manager", "property", "5819 Bridge Ave")).toBe("5819 Bridge Ave");
-    expect(accessScopeLabel("landlord", "organization", null)).toBe("Properties they own");
-    expect(accessScopeLabel("tenant", "organization", null)).toBe("Their own home");
+    expect(accessScopeLabel("landlord", "organization", null)).toBeNull();
+    expect(accessScopeLabel("tenant", "organization", null)).toBeNull();
   });
 });

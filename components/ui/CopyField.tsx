@@ -40,11 +40,11 @@ export function CopyField({ label, value }: { label: string; value: string }) {
         />
         <button type="button" className="dw-button dw-button--secondary" onClick={copy}>
           {status === "copied" ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
-          {status === "copied" ? "Copied" : "Copy link"}
+          {status === "copied" ? "Copied" : "Copy Link"}
         </button>
       </div>
       <span className="dw-field__hint" role="status">
-        {status === "manual" ? "Your browser blocked copying. The link is selected: press Ctrl+C (or ⌘C on a Mac)." : null}
+        {status === "manual" ? "Press Ctrl+C or ⌘C." : null}
       </span>
     </div>
   );

@@ -27,7 +27,7 @@ export interface AcceptInvitationState {
   name?: string;
 }
 
-const NO_LONGER_VALID = "This invitation can no longer be used. Ask the person who invited you for a new link.";
+const NO_LONGER_VALID = "This invitation is no longer valid.";
 
 async function openInvitation(token: unknown): Promise<{ tokenHash: string; invitation: InvitationDetails } | null> {
   const tokenHash = hashInvitationToken(token);
@@ -48,12 +48,12 @@ export async function acceptAsSignedIn(_previous: AcceptInvitationState, formDat
   const { tokenHash, invitation } = opened;
 
   const identity = await getSignedInIdentity();
-  if (!identity) return { error: "Your session has ended. Sign in again, then open the link once more." };
+  if (!identity) return { error: "Session ended. Sign in again." };
   if (identity.account && identity.account.status !== "active") {
-    return { error: "Your access has been paused. Contact the person who invited you." };
+    return { error: "Your access is paused." };
   }
   if (!identity.email || identity.email !== invitation.email) {
-    return { error: `This invitation is for ${invitation.email}. Sign in with that address to accept it.` };
+    return { error: `This invitation is for ${invitation.email}.` };
   }
   if (!(await inviterStillAuthorized(invitation))) return { error: NO_LONGER_VALID };
 
@@ -83,14 +83,14 @@ export async function acceptWithPassword(_previous: AcceptInvitationState, formD
   if (getAuthMode() !== "supabase") return { error: "Accepting invitations isn't available here.", name };
   const admin = getSupabaseAdmin();
   if (!admin) {
-    return { error: "Dwello isn't ready to create new logins yet. Let the person who invited you know.", name };
+    return { error: "New logins aren't available yet.", name };
   }
 
   const opened = await openInvitation(formData.get("token"));
   if (!opened) return { error: NO_LONGER_VALID, name };
   const { tokenHash, invitation } = opened;
   if (invitation.accountExists) {
-    return { error: `You already have a Dwello login for ${invitation.email}. Sign in to accept.`, offerSignIn: true, name };
+    return { error: `A login for ${invitation.email} already exists.`, offerSignIn: true, name };
   }
 
   if (!name) return { error: "Enter your name.", name };
@@ -110,17 +110,17 @@ export async function acceptWithPassword(_previous: AcceptInvitationState, formD
   if (error || !data.user) {
     if (error?.code === "email_exists" || error?.code === "user_already_exists") {
       return {
-        error: `A login for ${invitation.email} already exists. Sign in with it to accept, or use “Forgot your password?” on the sign-in page.`,
+        error: `A login for ${invitation.email} already exists.`,
         offerSignIn: true,
         name,
       };
     }
-    if (error?.code === "weak_password") return { error: "That password is too easy to guess. Try a longer one.", name };
-    if (error?.status === 429) return { error: "Too many attempts. Wait a few minutes, then try again.", name };
+    if (error?.code === "weak_password") return { error: "Password too weak.", name };
+    if (error?.status === 429) return { error: "Too many attempts. Try again later.", name };
     console.error(
       JSON.stringify({ level: "error", message: "invited account creation failed", code: error?.code, status: error?.status }),
     );
-    return { error: "Your login couldn't be created. Try again in a moment.", name };
+    return { error: "Login not created. Try again.", name };
   }
 
   const authUserId = data.user.id;
