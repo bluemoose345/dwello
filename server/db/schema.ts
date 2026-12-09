@@ -1,0 +1,6 @@
+/** Every Drizzle table, for typed queries. Migrations are generated from these files. */
+export * from "@/modules/identity/schema";
+export * from "@/modules/portfolio/schema";
+export * from "@/server/audit/schema";
+export * from "@/server/outbox/schema";
+export * from "@/server/reference/schema";

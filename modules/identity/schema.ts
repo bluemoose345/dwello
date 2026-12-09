@@ -1,0 +1,356 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  char,
+  check,
+  foreignKey,
+  index,
+  integer,
+  pgSchema,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { actorColumns, archiveColumns, timestamps } from "@/server/db/columns";
+import { properties, propertyGroups } from "@/modules/portfolio/schema";
+
+/**
+ * Identity schema (spec 3, 12.1): one global identity per person, organization
+ * memberships, and scoped role assignments. There is deliberately no role
+ * column on users.
+ */
+export const identity = pgSchema("identity");
+
+export const ORGANIZATION_STATUSES = ["active", "suspended", "archived"] as const;
+export const USER_STATUSES = [
+  "invited",
+  "pending_verification",
+  "active",
+  "suspended",
+  "locked",
+  "deactivated",
+  "archived",
+] as const;
+export const MEMBERSHIP_STATUSES = ["invited", "active", "suspended", "ended"] as const;
+export const SCOPE_TYPES = ["organization", "property_group", "property"] as const;
+export const PARTY_TYPES = ["person", "company"] as const;
+
+const inList = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(", "));
+
+export const organizations = identity.table(
+  "organizations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    legalName: text("legal_name"),
+    slug: text("slug").notNull(),
+    timezone: text("timezone").notNull().default("America/New_York"),
+    currency: char("currency", { length: 3 }).notNull().default("USD"),
+    status: text("status", { enum: ORGANIZATION_STATUSES }).notNull().default("active"),
+    ...actorColumns(),
+    ...timestamps(),
+  },
+  (t) => [
+    unique("organizations_slug_key").on(t.slug),
+    check("organizations_slug_format", sql`${t.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and length(${t.slug}) <= 63`),
+    check("organizations_currency_format", sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check("organizations_status_check", sql`${t.status} in (${inList(ORGANIZATION_STATUSES)})`),
+    foreignKey({ name: "organizations_created_by_fk", columns: [t.createdBy], foreignColumns: [users.id] }),
+    foreignKey({ name: "organizations_updated_by_fk", columns: [t.updatedBy], foreignColumns: [users.id] }),
+  ],
+);
+
+export const users = identity.table(
+  "users",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Stored normalized (trimmed, lower case); unique across the platform. */
+    email: text("email").notNull(),
+    emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+    status: text("status", { enum: USER_STATUSES }).notNull().default("invited"),
+    /** Identity provider and its stable subject id (e.g. supabase + auth user id). */
+    authProvider: text("auth_provider"),
+    authSubject: text("auth_subject"),
+    lastSignInAt: timestamp("last_sign_in_at", { withTimezone: true }),
+    ...timestamps(),
+  },
+  (t) => [
+    unique("users_email_key").on(t.email),
+    unique("users_auth_subject_key").on(t.authProvider, t.authSubject),
+    check("users_email_normalized", sql`${t.email} = lower(btrim(${t.email})) and position('@' in ${t.email}) > 1`),
+    check("users_status_check", sql`${t.status} in (${inList(USER_STATUSES)})`),
+    check(
+      "users_auth_pair",
+      sql`(${t.authProvider} is null) = (${t.authSubject} is null)`,
+    ),
+    check(
+      "users_active_requires_verified_email",
+      sql`${t.status} <> 'active' or ${t.emailVerifiedAt} is not null`,
+    ),
+  ],
+);
+
+export const userProfiles = identity.table("user_profiles", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id),
+  displayName: text("display_name").notNull(),
+  givenName: text("given_name"),
+  familyName: text("family_name"),
+  phone: text("phone"),
+  timezone: text("timezone"),
+  locale: text("locale"),
+  ...timestamps(),
+});
+
+export const organizationMemberships = identity.table(
+  "organization_memberships",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    status: text("status", { enum: MEMBERSHIP_STATUSES }).notNull().default("invited"),
+    effectiveFrom: timestamp("effective_from", { withTimezone: true }).notNull().defaultNow(),
+    effectiveUntil: timestamp("effective_until", { withTimezone: true }),
+    ...actorColumns(),
+    ...timestamps(),
+  },
+  (t) => [
+    unique("organization_memberships_org_user_key").on(t.organizationId, t.userId),
+    unique("organization_memberships_org_id_key").on(t.organizationId, t.id),
+    index("organization_memberships_user_idx").on(t.userId),
+    check("organization_memberships_status_check", sql`${t.status} in (${inList(MEMBERSHIP_STATUSES)})`),
+    check(
+      "organization_memberships_interval",
+      sql`${t.effectiveUntil} is null or ${t.effectiveUntil} > ${t.effectiveFrom}`,
+    ),
+    foreignKey({ name: "organization_memberships_created_by_fk", columns: [t.createdBy], foreignColumns: [users.id] }),
+    foreignKey({ name: "organization_memberships_updated_by_fk", columns: [t.updatedBy], foreignColumns: [users.id] }),
+  ],
+);
+
+/** Reference data, seeded from server/authz/catalog.ts. */
+export const permissions = identity.table("permissions", {
+  code: text("code").primaryKey(),
+  category: text("category").notNull(),
+  description: text("description").notNull(),
+  isSecurity: boolean("is_security").notNull().default(false),
+});
+
+/**
+ * System roles, seeded from server/authz/catalog.ts. Organization-defined
+ * custom roles (role editor) are a later expansion.
+ */
+export const roles = identity.table(
+  "roles",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    key: text("key").notNull(),
+    name: text("name").notNull(),
+    description: text("description").notNull(),
+    portal: text("portal").notNull(),
+    relationship: text("relationship"),
+    assignableScopes: text("assignable_scopes").array().notNull(),
+    isSystem: boolean("is_system").notNull().default(true),
+    ...timestamps(),
+  },
+  (t) => [
+    unique("roles_key_key").on(t.key),
+    check("roles_portal_check", sql`${t.portal} in ('manager', 'landlord', 'tenant')`),
+    check("roles_relationship_check", sql`${t.relationship} is null or ${t.relationship} in ('ownership', 'occupancy')`),
+    check(
+      "roles_assignable_scopes_check",
+      sql`cardinality(${t.assignableScopes}) > 0 and ${t.assignableScopes} <@ array['organization', 'property_group', 'property']::text[]`,
+    ),
+  ],
+);
+
+export const rolePermissions = identity.table(
+  "role_permissions",
+  {
+    roleId: uuid("role_id")
+      .notNull()
+      .references(() => roles.id, { onDelete: "cascade" }),
+    permissionCode: text("permission_code")
+      .notNull()
+      .references(() => permissions.code),
+  },
+  (t) => [primaryKey({ name: "role_permissions_pkey", columns: [t.roleId, t.permissionCode] })],
+);
+
+const scopeColumns = () => ({
+  scopeType: text("scope_type", { enum: SCOPE_TYPES }).notNull(),
+  propertyGroupId: uuid("property_group_id"),
+  propertyId: uuid("property_id"),
+});
+
+const scopeShape = (t: { scopeType: unknown; propertyGroupId: unknown; propertyId: unknown }) => sql`
+  (${t.scopeType} = 'organization' and ${t.propertyGroupId} is null and ${t.propertyId} is null)
+  or (${t.scopeType} = 'property_group' and ${t.propertyGroupId} is not null and ${t.propertyId} is null)
+  or (${t.scopeType} = 'property' and ${t.propertyId} is not null and ${t.propertyGroupId} is null)`;
+
+/**
+ * A role granted to a membership at a scope, for a period. Temporary access is
+ * an assignment with an end time and a reason; it expires automatically
+ * because every check compares against now(). Revocation is recorded, never
+ * deleted.
+ */
+export const roleAssignments = identity.table(
+  "role_assignments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    membershipId: uuid("membership_id").notNull(),
+    roleId: uuid("role_id")
+      .notNull()
+      .references(() => roles.id),
+    ...scopeColumns(),
+    effectiveFrom: timestamp("effective_from", { withTimezone: true }).notNull().defaultNow(),
+    effectiveUntil: timestamp("effective_until", { withTimezone: true }),
+    reason: text("reason"),
+    grantedBy: uuid("granted_by").references(() => users.id),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedBy: uuid("revoked_by").references(() => users.id),
+    revokeReason: text("revoke_reason"),
+    ...actorColumns(),
+    ...timestamps(),
+  },
+  (t) => [
+    unique("role_assignments_org_id_key").on(t.organizationId, t.id),
+    index("role_assignments_membership_idx").on(t.membershipId).where(sql`${t.revokedAt} is null`),
+    check("role_assignments_scope_shape", scopeShape(t)),
+    check("role_assignments_interval", sql`${t.effectiveUntil} is null or ${t.effectiveUntil} > ${t.effectiveFrom}`),
+    check("role_assignments_temporary_reason", sql`${t.effectiveUntil} is null or ${t.reason} is not null`),
+    check("role_assignments_revocation", sql`(${t.revokedAt} is null) = (${t.revokedBy} is null)`),
+    foreignKey({
+      name: "role_assignments_membership_fk",
+      columns: [t.organizationId, t.membershipId],
+      foreignColumns: [organizationMemberships.organizationId, organizationMemberships.id],
+    }),
+    foreignKey({
+      name: "role_assignments_property_fk",
+      columns: [t.organizationId, t.propertyId],
+      foreignColumns: [properties.organizationId, properties.id],
+    }),
+    foreignKey({
+      name: "role_assignments_property_group_fk",
+      columns: [t.organizationId, t.propertyGroupId],
+      foreignColumns: [propertyGroups.organizationId, propertyGroups.id],
+    }),
+    foreignKey({ name: "role_assignments_created_by_fk", columns: [t.createdBy], foreignColumns: [users.id] }),
+    foreignKey({ name: "role_assignments_updated_by_fk", columns: [t.updatedBy], foreignColumns: [users.id] }),
+  ],
+);
+
+/**
+ * Invite-only registration. Only a SHA-256 hash of the token is stored; the
+ * raw token exists only in the invitation link.
+ */
+export const invitations = identity.table(
+  "invitations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    email: text("email").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    roleId: uuid("role_id")
+      .notNull()
+      .references(() => roles.id),
+    ...scopeColumns(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    invitedBy: uuid("invited_by").references(() => users.id),
+    sentCount: integer("sent_count").notNull().default(1),
+    lastSentAt: timestamp("last_sent_at", { withTimezone: true }).notNull().defaultNow(),
+    redeemedAt: timestamp("redeemed_at", { withTimezone: true }),
+    redeemedBy: uuid("redeemed_by").references(() => users.id),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedBy: uuid("revoked_by").references(() => users.id),
+    ...actorColumns(),
+    ...timestamps(),
+  },
+  (t) => [
+    unique("invitations_token_hash_key").on(t.tokenHash),
+    unique("invitations_org_id_key").on(t.organizationId, t.id),
+    uniqueIndex("invitations_open_per_email_idx")
+      .on(t.organizationId, t.email)
+      .where(sql`${t.redeemedAt} is null and ${t.revokedAt} is null`),
+    check("invitations_email_normalized", sql`${t.email} = lower(btrim(${t.email})) and position('@' in ${t.email}) > 1`),
+    check("invitations_token_hash_format", sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`),
+    check("invitations_scope_shape", scopeShape(t)),
+    check("invitations_single_outcome", sql`not (${t.redeemedAt} is not null and ${t.revokedAt} is not null)`),
+    check("invitations_expiry_after_creation", sql`${t.expiresAt} > ${t.createdAt}`),
+    foreignKey({
+      name: "invitations_property_fk",
+      columns: [t.organizationId, t.propertyId],
+      foreignColumns: [properties.organizationId, properties.id],
+    }),
+    foreignKey({
+      name: "invitations_property_group_fk",
+      columns: [t.organizationId, t.propertyGroupId],
+      foreignColumns: [propertyGroups.organizationId, propertyGroups.id],
+    }),
+    foreignKey({ name: "invitations_created_by_fk", columns: [t.createdBy], foreignColumns: [users.id] }),
+    foreignKey({ name: "invitations_updated_by_fk", columns: [t.updatedBy], foreignColumns: [users.id] }),
+  ],
+);
+
+/**
+ * Parties are people or companies known to an organization (owners,
+ * occupants, later contractor contacts). They do not need a login.
+ */
+export const parties = identity.table(
+  "parties",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    partyType: text("party_type", { enum: PARTY_TYPES }).notNull(),
+    displayName: text("display_name").notNull(),
+    legalName: text("legal_name"),
+    email: text("email"),
+    phone: text("phone"),
+    ...actorColumns(),
+    ...archiveColumns(),
+    ...timestamps(),
+  },
+  (t) => [
+    unique("parties_org_id_key").on(t.organizationId, t.id),
+    index("parties_org_name_idx").on(t.organizationId, t.displayName),
+    check("parties_type_check", sql`${t.partyType} in (${inList(PARTY_TYPES)})`),
+    foreignKey({ name: "parties_created_by_fk", columns: [t.createdBy], foreignColumns: [users.id] }),
+    foreignKey({ name: "parties_updated_by_fk", columns: [t.updatedBy], foreignColumns: [users.id] }),
+    foreignKey({ name: "parties_archived_by_fk", columns: [t.archivedBy], foreignColumns: [users.id] }),
+  ],
+);
+
+/** Links a party to the login of the person it represents (at most one per org). */
+export const partyUsers = identity.table(
+  "party_users",
+  {
+    partyId: uuid("party_id").primaryKey(),
+    organizationId: uuid("organization_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    linkedAt: timestamp("linked_at", { withTimezone: true }).notNull().defaultNow(),
+    linkedBy: uuid("linked_by").references(() => users.id),
+  },
+  (t) => [
+    unique("party_users_org_user_key").on(t.organizationId, t.userId),
+    foreignKey({
+      name: "party_users_party_fk",
+      columns: [t.organizationId, t.partyId],
+      foreignColumns: [parties.organizationId, parties.id],
+    }),
+  ],
+);
