@@ -110,6 +110,8 @@ export async function loadAccessContext(
 
   const ownedPropertyIds = new Set<string>();
   const occupiedUnits = new Map<string, string>();
+  const currentOccupancies = new Map<string, string>();
+  let partyId: string | null = null;
   const needsOwnership = grants.some((g) => g.relationship === "ownership");
   const needsOccupancy = grants.some((g) => g.relationship === "occupancy");
 
@@ -120,6 +122,7 @@ export async function loadAccessContext(
       .where(eq(partyUsers.userId, userId));
 
     if (link) {
+      partyId = link.partyId;
       // "Today" in the organization's time zone: dates are calendar dates.
       const today = sql`(now() at time zone ${organization.timezone})::date`;
 
@@ -139,7 +142,7 @@ export async function loadAccessContext(
 
       if (needsOccupancy) {
         const occupied = await tx
-          .select({ unitId: units.id, propertyId: units.propertyId })
+          .select({ occupancyId: occupancies.id, unitId: units.id, propertyId: units.propertyId })
           .from(occupancyMembers)
           .innerJoin(occupancies, eq(occupancies.id, occupancyMembers.occupancyId))
           .innerJoin(units, eq(units.id, occupancies.unitId))
@@ -153,7 +156,10 @@ export async function loadAccessContext(
               or(isNull(occupancyMembers.endsOn), gt(occupancyMembers.endsOn, today)),
             ),
           );
-        for (const row of occupied) occupiedUnits.set(row.unitId, row.propertyId);
+        for (const row of occupied) {
+          occupiedUnits.set(row.unitId, row.propertyId);
+          currentOccupancies.set(row.occupancyId, row.unitId);
+        }
       }
     }
   }
@@ -166,5 +172,7 @@ export async function loadAccessContext(
     groupProperties,
     ownedPropertyIds,
     occupiedUnits,
+    occupancies: currentOccupancies,
+    partyId,
   };
 }

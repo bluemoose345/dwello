@@ -281,6 +281,14 @@ describeDb("database security (row level security, constraints, scoped access)",
       expect(summary.occupiedUnits).toBe(1);
     });
 
+    it("counts each property's units in the property list", async () => {
+      const context = await requireContext(ids.adminA, ids.orgA);
+      const page = await withScope({ userId: ids.adminA, organizationId: ids.orgA }, (tx) => listProperties(tx, context, { limit: 50 }), db);
+      const counts = Object.fromEntries(page.items.map((item) => [item.id, "unitCount" in item ? item.unitCount : null]));
+      expect(counts[ids.propA1]).toBe(2);
+      expect(counts[ids.propA2]).toBeGreaterThanOrEqual(1);
+    });
+
     it("marks occupied units as occupied on the property page", async () => {
       const context = await requireContext(ids.landlordA, ids.orgA);
       const unitList = await withScope({ userId: ids.landlordA, organizationId: ids.orgA }, (tx) => listUnits(tx, context, ids.propA1), db);

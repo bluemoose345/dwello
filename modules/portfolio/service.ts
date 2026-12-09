@@ -59,9 +59,11 @@ export interface PropertyView extends PropertyAddress {
 
 export type AnyPropertyView = PropertyView | OccupantPropertyView;
 
+// Named in full: Drizzle would render ${properties.id} as a bare "id" here,
+// which inside this subquery means the unit's own id.
 const unitCountSql = sql<number>`(
   select count(*)::int from ${units} u
-  where u.property_id = ${properties.id} and u.archived_at is null
+  where u.property_id = "portfolio"."properties"."id" and u.archived_at is null
 )`.as("unit_count");
 
 const propertyColumns = {

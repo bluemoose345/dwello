@@ -4,7 +4,12 @@ import { PageHeader } from "@/components/shell/PageHeader";
 import { formatAddress } from "@/components/portfolio/PropertyTable";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { ButtonLink } from "@/components/ui/Button";
+import { portalBase } from "@/components/shell/PortalLayout";
+import { OpenRequestsCard } from "@/components/maintenance/OpenRequestsCard";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
+import { holdsAnywhere } from "@/server/authz/policy";
+import { listRequests, requestSummary, requestTargets } from "@/modules/maintenance/requests";
 import { getProperty, listUnits } from "@/modules/portfolio/service";
 
 export const metadata: Metadata = { title: "My Home" };
@@ -14,7 +19,8 @@ export default async function TenantHome({ params }: { params: Promise<{ orgSlug
   const { context } = await requirePortal(orgSlug, "tenant");
 
   // Only the tenant's own current occupancy is ever loaded (relationship scope).
-  const homes = await inWorkspace(context, async (tx) => {
+  const seesRequests = holdsAnywhere(context, "request.view");
+  const { homes, requests, requestCounts, canReport } = await inWorkspace(context, async (tx) => {
     const propertyIds = [...new Set(context.occupiedUnits.values())];
     const result = [];
     for (const propertyId of propertyIds) {
@@ -22,12 +28,18 @@ export default async function TenantHome({ params }: { params: Promise<{ orgSlug
       const units = await listUnits(tx, context, propertyId);
       if (property && units) result.push({ property, units });
     }
-    return result;
+    return {
+      homes: result,
+      requests: seesRequests ? await listRequests(tx, context, { limit: 5 }) : [],
+      requestCounts: seesRequests ? await requestSummary(tx, context) : null,
+      canReport: (await requestTargets(tx, context, "occupant")).length > 0,
+    };
   });
+  const base = portalBase(orgSlug, "tenant");
 
   return (
     <>
-      <PageHeader title="My Home" />
+      <PageHeader title="My Home" actions={canReport ? <ButtonLink href={`${base}/requests/new`}>Report Problem</ButtonLink> : undefined} />
       <Card title="Home" icon={<House size={16} aria-hidden="true" />}>
         {homes.length === 0 ? (
           <EmptyState title="No Current Home" />
@@ -52,6 +64,15 @@ export default async function TenantHome({ params }: { params: Promise<{ orgSlug
           </div>
         )}
       </Card>
+      {requestCounts ? (
+        <OpenRequestsCard
+          requests={requests}
+          total={requestCounts.open}
+          requestsPath={`${base}/requests`}
+          timezone={context.organization.timezone}
+          showProperty={homes.length > 1}
+        />
+      ) : null}
     </>
   );
 }

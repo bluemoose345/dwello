@@ -902,7 +902,8 @@ svg {
   color: var(--dwello-navy-900);
 }
 
-.dw-tabs__item[aria-selected="true"] {
+.dw-tabs__item[aria-selected="true"],
+.dw-tabs__item[aria-current="page"] {
   background: var(--dwello-blue-100);
   color: var(--dwello-blue-700);
   box-shadow: inset 0 -2px 0 var(--dwello-blue-700);
@@ -1032,6 +1033,15 @@ svg {
   margin-top: 3px;
   color: var(--dwello-muted);
   font-size: 11px;
+}
+
+.dw-timeline__item--internal .dw-timeline__marker {
+  background: var(--dwello-warning);
+  box-shadow: 0 0 0 1px var(--dwello-warning);
+}
+
+.dw-timeline__body {
+  margin-top: 6px;
 }
 
 /* Photos and documents */
@@ -1298,6 +1308,30 @@ svg {
   color: var(--dwello-blue-600);
   font-size: 13px;
   font-weight: 600;
+}
+
+/* User-written text (descriptions, messages): keeps line breaks */
+
+.dw-text-block {
+  margin: 0;
+  color: var(--dwello-ink);
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Inline form row: control plus button (status, priority) */
+
+.dw-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--dwello-space-3);
+}
+
+.dw-form-row > .dw-field {
+  flex: 1 1 180px;
 }
 
 /* Definition list for record details */

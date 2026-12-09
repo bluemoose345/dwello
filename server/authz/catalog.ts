@@ -36,6 +36,12 @@ export const PERMISSIONS = {
   "occupancy.manage": { category: "portfolio", description: "Start, change and end occupancies" },
   "party.view": { category: "portfolio", description: "View people and companies (parties)" },
   "party.manage": { category: "portfolio", description: "Create and edit parties" },
+
+  // Maintenance
+  "request.view": { category: "maintenance", description: "View maintenance requests" },
+  "request.create": { category: "maintenance", description: "Report maintenance problems" },
+  "request.comment": { category: "maintenance", description: "Reply on maintenance requests" },
+  "request.triage": { category: "maintenance", description: "Triage requests: priority, status and internal notes" },
 } as const satisfies Record<string, { category: string; description: string; security?: boolean }>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -70,6 +76,8 @@ export interface SystemRoleDefinition {
 }
 
 const PORTFOLIO_READ: PermissionCode[] = ["property.view", "unit.view", "occupancy.view", "party.view"];
+const REQUESTS_ALL: PermissionCode[] = ["request.view", "request.create", "request.comment", "request.triage"];
+
 const PORTFOLIO_WRITE: PermissionCode[] = [
   "property.create",
   "property.edit",
@@ -101,6 +109,7 @@ export const SYSTEM_ROLES = [
       "audit.view",
       ...PORTFOLIO_READ,
       ...PORTFOLIO_WRITE,
+      ...REQUESTS_ALL,
     ],
   },
   {
@@ -110,7 +119,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", "membership.view", ...PORTFOLIO_READ, ...PORTFOLIO_WRITE],
+    permissions: ["portal.manager.access", "organization.view", "membership.view", ...PORTFOLIO_READ, ...PORTFOLIO_WRITE, ...REQUESTS_ALL],
   },
   {
     key: "maintenance_coordinator",
@@ -119,7 +128,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", ...PORTFOLIO_READ],
+    permissions: ["portal.manager.access", "organization.view", ...PORTFOLIO_READ, ...REQUESTS_ALL],
   },
   {
     key: "technician",
@@ -137,7 +146,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", ...PORTFOLIO_READ],
+    permissions: ["portal.manager.access", "organization.view", ...PORTFOLIO_READ, "request.view", "request.create", "request.comment"],
   },
   {
     key: "accounts_officer",
@@ -155,7 +164,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", "audit.view", ...PORTFOLIO_READ],
+    permissions: ["portal.manager.access", "organization.view", "audit.view", ...PORTFOLIO_READ, "request.view"],
   },
   {
     key: "landlord",
@@ -164,7 +173,7 @@ export const SYSTEM_ROLES = [
     portal: "landlord",
     assignableScopes: ["organization"],
     relationship: "ownership",
-    permissions: ["portal.landlord.access", "property.view", "unit.view", "occupancy.view"],
+    permissions: ["portal.landlord.access", "property.view", "unit.view", "occupancy.view", "request.view"],
   },
   {
     key: "tenant",
@@ -173,7 +182,7 @@ export const SYSTEM_ROLES = [
     portal: "tenant",
     assignableScopes: ["organization"],
     relationship: "occupancy",
-    permissions: ["portal.tenant.access", "property.view", "unit.view", "occupancy.view"],
+    permissions: ["portal.tenant.access", "property.view", "unit.view", "occupancy.view", "request.view", "request.create", "request.comment"],
   },
 ] as const satisfies readonly SystemRoleDefinition[];
 

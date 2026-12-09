@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/shell/AppShell";
 import type { NavItem } from "@/components/shell/SidebarNav";
-import { requirePortal } from "@/server/auth/workspace";
+import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { PORTALS, type Portal } from "@/server/authz/catalog";
-import { can, type AccessContext } from "@/server/authz/policy";
+import { can, holdsAnywhere, type AccessContext } from "@/server/authz/policy";
+import { requestSummary } from "@/modules/maintenance/requests";
 
 export function portalBase(slug: string, portal: Portal): string {
   return `/o/${slug}/${PORTALS[portal].path}`;
@@ -13,22 +14,33 @@ export function portalBase(slug: string, portal: Portal): string {
  * Navigation per portal. Items appear here only once their screens exist, and
  * only for people who may open them (the screens check again).
  */
-function navFor(slug: string, portal: Portal, context: AccessContext): NavItem[] {
+async function navFor(slug: string, portal: Portal, context: AccessContext): Promise<NavItem[]> {
   const base = portalBase(slug, portal);
+  const seesRequests = holdsAnywhere(context, "request.view");
+  // Staff see how many requests nobody has reviewed yet.
+  const waiting =
+    seesRequests && portal === "manager" && holdsAnywhere(context, "request.triage")
+      ? (await inWorkspace(context, (tx) => requestSummary(tx, context))).unreviewed
+      : 0;
+  const requests: NavItem[] = seesRequests
+    ? [{ href: `${base}/requests`, label: "Requests", icon: "requests", matchPrefix: true, count: waiting, countLabel: `${waiting} New` }]
+    : [];
   switch (portal) {
     case "manager":
       return [
         { href: base, label: "Dashboard", icon: "dashboard" },
+        ...requests,
         { href: `${base}/properties`, label: "Properties", icon: "properties", matchPrefix: true },
         ...(can(context, "membership.view") ? [{ href: `${base}/people`, label: "People", icon: "people" as const }] : []),
       ];
     case "landlord":
       return [
         { href: base, label: "Dashboard", icon: "dashboard" },
+        ...requests,
         { href: `${base}/properties`, label: "My Properties", icon: "properties", matchPrefix: true },
       ];
     case "tenant":
-      return [{ href: base, label: "My Home", icon: "home" }];
+      return [{ href: base, label: "My Home", icon: "home" }, ...requests];
   }
 }
 
@@ -41,7 +53,7 @@ export async function PortalLayout({ slug, portal, children }: { slug: string; p
       roleLabel={access.roleLabel}
       workspaceName={access.context.organization.name}
       portalLabel={PORTALS[portal].label}
-      nav={navFor(slug, portal, access.context)}
+      nav={await navFor(slug, portal, access.context)}
     >
       {children}
     </AppShell>

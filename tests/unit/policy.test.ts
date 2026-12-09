@@ -37,6 +37,8 @@ function context(overrides: Partial<AccessContext> = {}): AccessContext {
     groupProperties: new Map(),
     ownedPropertyIds: new Set(),
     occupiedUnits: new Map(),
+    occupancies: new Map(),
+    partyId: null,
     ...overrides,
   };
 }
