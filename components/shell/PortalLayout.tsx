@@ -1,0 +1,44 @@
+import type { ReactNode } from "react";
+import { AppShell } from "@/components/shell/AppShell";
+import type { NavItem } from "@/components/shell/SidebarNav";
+import { requirePortal } from "@/server/auth/workspace";
+import { PORTALS, type Portal } from "@/server/authz/catalog";
+
+export function portalBase(slug: string, portal: Portal): string {
+  return `/o/${slug}/${PORTALS[portal].path}`;
+}
+
+/** Navigation per portal. Items appear here only once their screens exist. */
+function navFor(slug: string, portal: Portal): NavItem[] {
+  const base = portalBase(slug, portal);
+  switch (portal) {
+    case "manager":
+      return [
+        { href: base, label: "Dashboard", icon: "dashboard" },
+        { href: `${base}/properties`, label: "Properties", icon: "properties", matchPrefix: true },
+      ];
+    case "landlord":
+      return [
+        { href: base, label: "Dashboard", icon: "dashboard" },
+        { href: `${base}/properties`, label: "My properties", icon: "properties", matchPrefix: true },
+      ];
+    case "tenant":
+      return [{ href: base, label: "My home", icon: "home" }];
+  }
+}
+
+/** Shared layout for every portal: checks access (default deny) and renders the one app shell. */
+export async function PortalLayout({ slug, portal, children }: { slug: string; portal: Portal; children: ReactNode }) {
+  const access = await requirePortal(slug, portal);
+  return (
+    <AppShell
+      userName={access.displayName}
+      roleLabel={access.roleLabel}
+      workspaceName={access.context.organization.name}
+      portalLabel={PORTALS[portal].label}
+      nav={navFor(slug, portal)}
+    >
+      {children}
+    </AppShell>
+  );
+}
