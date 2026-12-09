@@ -201,6 +201,20 @@ export function isValidScope(scope: AssignmentScope): boolean {
   }
 }
 
+type GrantableRole = Pick<SystemRoleDefinition, "assignableScopes" | "permissions" | "relationship">;
+
+/**
+ * The permissions a grantor must hold themselves to grant `role`. Opening the
+ * landlord or tenant portal is not authority over records: what those roles
+ * reach is narrowed to the person's own ownership or occupancy records. So
+ * staff can grant them without using those portals themselves, while every
+ * record permission in the role is still compared.
+ */
+function authorityRequiredFor(role: GrantableRole): readonly PermissionCode[] {
+  if (role.relationship === null) return role.permissions;
+  return role.permissions.filter((permission) => !permission.startsWith("portal."));
+}
+
 /**
  * Decide whether the caller may grant `role` at `scope` to `targetMembershipId`.
  * Rules (spec 3): requires role.assign covering the scope; the caller must
@@ -209,7 +223,7 @@ export function isValidScope(scope: AssignmentScope): boolean {
  */
 export function decideRoleAssignment(
   context: AccessContext,
-  role: Pick<SystemRoleDefinition, "assignableScopes" | "permissions">,
+  role: GrantableRole,
   scope: AssignmentScope,
   targetMembershipId: string,
 ): AssignDecision {
@@ -217,7 +231,7 @@ export function decideRoleAssignment(
   if (targetMembershipId === context.membershipId) return { allowed: false, reason: "self_assignment" };
   if (!role.assignableScopes.includes(scope.scopeType)) return { allowed: false, reason: "scope_not_assignable" };
   if (!holdsAtScope(context, "role.assign", scope)) return { allowed: false, reason: "missing_role_assign" };
-  for (const permission of role.permissions) {
+  for (const permission of authorityRequiredFor(role)) {
     if (!holdsAtScope(context, permission, scope)) return { allowed: false, reason: "exceeds_authority" };
   }
   return { allowed: true };
@@ -226,7 +240,7 @@ export function decideRoleAssignment(
 /** Revoking follows the same authority rule as granting, and nobody can revoke their own grants to dodge review. */
 export function decideRoleRevocation(
   context: AccessContext,
-  role: Pick<SystemRoleDefinition, "assignableScopes" | "permissions">,
+  role: GrantableRole,
   scope: AssignmentScope,
   targetMembershipId: string,
 ): AssignDecision {

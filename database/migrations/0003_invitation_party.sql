@@ -1,0 +1,4 @@
+ALTER TABLE "identity"."invitations" ADD COLUMN "party_id" uuid;--> statement-breakpoint
+ALTER TABLE "identity"."invitations" ADD COLUMN "display_name" text;--> statement-breakpoint
+ALTER TABLE "identity"."invitations" ADD CONSTRAINT "invitations_party_fk" FOREIGN KEY ("organization_id","party_id") REFERENCES "identity"."parties"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "identity"."invitations" ADD CONSTRAINT "invitations_display_name_length" CHECK ("identity"."invitations"."display_name" is null or char_length(btrim("identity"."invitations"."display_name")) between 1 and 200);

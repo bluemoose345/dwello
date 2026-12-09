@@ -1,0 +1,104 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { appOrigin } from "@/server/auth/redirects";
+import { inWorkspace, requirePortal } from "@/server/auth/workspace";
+import { AppError } from "@/server/http/errors";
+import { createInvitation, renewInvitationLink, revokeInvitation, type InvitationResult } from "@/modules/identity/invitations";
+import { invitationPath } from "@/modules/identity/invitation-tokens";
+
+export interface InviteFormValues {
+  email: string;
+  displayName: string;
+  roleKey: string;
+  scope: string;
+  propertyId: string;
+  partyId: string;
+}
+
+export interface InvitationLinkState {
+  error?: string;
+  /** The link, shown once. It is not stored anywhere Dwello can show it again. */
+  link?: string;
+  email?: string;
+  expiresOn?: string;
+  invitationId?: string;
+  values?: InviteFormValues;
+}
+
+function text(formData: FormData, name: string, max = 400): string {
+  const value = formData.get(name);
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+async function managerContext(formData: FormData) {
+  const { context } = await requirePortal(text(formData, "orgSlug", 63), "manager");
+  return context;
+}
+
+async function linkState(result: InvitationResult, timezone: string): Promise<InvitationLinkState> {
+  if (!result.ok) return { error: result.error.message };
+  return {
+    link: `${await appOrigin()}${invitationPath(result.token)}`,
+    email: result.email,
+    invitationId: result.invitationId,
+    expiresOn: new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: timezone }).format(result.expiresAt),
+  };
+}
+
+export async function createInvitationAction(_previous: InvitationLinkState, formData: FormData): Promise<InvitationLinkState> {
+  const context = await managerContext(formData);
+  const values: InviteFormValues = {
+    email: text(formData, "email", 320),
+    displayName: text(formData, "displayName", 200),
+    roleKey: text(formData, "roleKey", 64),
+    scope: text(formData, "scope", 20),
+    propertyId: text(formData, "propertyId", 64),
+    partyId: text(formData, "partyId", 64),
+  };
+  try {
+    const result = await inWorkspace(context, (tx) =>
+      createInvitation(tx, context, {
+        email: values.email,
+        displayName: values.displayName || undefined,
+        roleKey: values.roleKey,
+        scope: values.scope,
+        propertyId: values.scope === "property" ? values.propertyId || undefined : undefined,
+        partyId: values.partyId || undefined,
+      }),
+    );
+    const state = await linkState(result, context.organization.timezone);
+    if (state.error) return { ...state, values };
+    refresh();
+    return state;
+  } catch (error) {
+    if (error instanceof AppError && error.status < 500) return { error: error.message, values };
+    throw error;
+  }
+}
+
+export async function renewInvitationAction(_previous: InvitationLinkState, formData: FormData): Promise<InvitationLinkState> {
+  const context = await managerContext(formData);
+  try {
+    const result = await inWorkspace(context, (tx) => renewInvitationLink(tx, context, text(formData, "invitationId", 64)));
+    const state = await linkState(result, context.organization.timezone);
+    if (!state.error) refresh();
+    return state;
+  } catch (error) {
+    if (error instanceof AppError && error.status < 500) return { error: error.message };
+    throw error;
+  }
+}
+
+export async function revokeInvitationAction(_previous: InvitationLinkState, formData: FormData): Promise<InvitationLinkState> {
+  const context = await managerContext(formData);
+  try {
+    const result = await inWorkspace(context, (tx) => revokeInvitation(tx, context, text(formData, "invitationId", 64)));
+    if (!result.ok) return { error: result.error.message };
+    refresh();
+    return {};
+  } catch (error) {
+    if (error instanceof AppError && error.status < 500) return { error: error.message };
+    throw error;
+  }
+}

@@ -44,8 +44,12 @@ export const supabaseIdentityProvider: IdentityProvider = {
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.auth.getClaims();
     if (error || !data) return null;
-    const { sub, is_anonymous: isAnonymous } = data.claims;
+    const { sub, email, is_anonymous: isAnonymous } = data.claims;
     if (typeof sub !== "string" || sub.length === 0 || isAnonymous === true) return null;
-    return { provider: SUPABASE_PROVIDER_ID, subject: sub };
+    return {
+      provider: SUPABASE_PROVIDER_ID,
+      subject: sub,
+      email: typeof email === "string" && email.length > 0 ? email.trim().toLowerCase() : undefined,
+    };
   },
 };
