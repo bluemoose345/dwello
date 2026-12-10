@@ -7,6 +7,7 @@ import { InvoiceReviewForm, VoidInvoiceForm } from "@/components/finance/Invoice
 import { BalanceCard, PaymentsCard } from "@/components/finance/PaymentsCard";
 import { InvoiceStatusBadge } from "@/components/finance/QuoteBadges";
 import { formatDay } from "@/components/maintenance/WorkOrderTable";
+import { WarrantyDetail } from "@/components/assets/WarrantyDetail";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { DataTable } from "@/components/ui/DataTable";
@@ -14,6 +15,7 @@ import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { DocumentsCard } from "@/components/documents/DocumentsCard";
 import { DocumentTable } from "@/components/documents/DocumentTable";
 import { listDocuments, staffOn } from "@/modules/documents/service";
+import { coveringWarranties } from "@/modules/assets/service";
 import { INVOICE_CHECK_LABELS, INVOICE_LINE_KIND_LABELS, INVOICE_REVIEW_LABELS } from "@/modules/finance/labels";
 import { formatMoney, formatQuantity } from "@/modules/finance/money";
 import { getInvoice, type InvoiceAllocationView, type InvoiceLineView } from "@/modules/finance/invoices";
@@ -27,10 +29,16 @@ export async function InvoiceDetailScreen({ slug, portal, invoiceId }: { slug: s
     const invoice = await getInvoice(tx, context, invoiceId);
     if (!invoice) return null;
     const documents = await listDocuments(tx, context, { viewer: portal === "manager" ? "staff" : "owners", target: { kind: "invoice", id: invoice.id } });
-    return { invoice, payments: await invoicePayments(tx, context, invoice), documents };
+    const warranties = await coveringWarranties(
+      tx,
+      context,
+      invoice.propertyId,
+      invoice.allocations.map((allocation) => allocation.workOrderId),
+    );
+    return { invoice, payments: await invoicePayments(tx, context, invoice), documents, warranties };
   });
   if (!found) notFound();
-  const { invoice, payments, documents } = found;
+  const { invoice, payments, documents, warranties } = found;
   const base = portalBase(slug, portal);
   const staff = portal === "manager" && invoice.staff;
   const money = (cents: number) => formatMoney(cents, invoice.currency);
@@ -74,6 +82,7 @@ export async function InvoiceDetailScreen({ slug, portal, invoiceId }: { slug: s
                 <dt>Property</dt>
                 <dd>{invoice.propertyName}</dd>
               </div>
+              <WarrantyDetail warranties={warranties} />
               <div>
                 <dt>Recorded</dt>
                 <dd>{[invoice.recordedByName, dateTime.format(invoice.createdAt)].filter(Boolean).join(" · ")}</dd>

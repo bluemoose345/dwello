@@ -11,6 +11,7 @@ import {
   addWarranty,
   assetLocations,
   canViewAssets,
+  coveringWarranties,
   createAsset,
   getAsset,
   linkAsset,
@@ -245,5 +246,24 @@ describeDb("assets and warranties", () => {
       withScope({ userId: ids.admin, organizationId: ids.org }, (tx) => tx.execute(sql`delete from assets.assets where organization_id = ${ids.org}::uuid`), db),
     );
     expect(code).toBe("42501");
+  });
+
+  it("flags warranties that may cover a work order", async () => {
+    const furnace = await as(ids.pm, (tx, ctx) => createAsset(tx, ctx, { ...base, name: "Furnace", category: "hvac", location: `u:${ids.unitA1}` }));
+    const fan = await as(ids.pm, (tx, ctx) => createAsset(tx, ctx, { ...base, name: "Bath Fan", category: "hvac", location: `u:${ids.unitA1}` }));
+    await as(ids.pm, (tx, ctx) => addWarranty(tx, ctx, { assetId: furnace.id, provider: "Carrier", coverage: "parts", startsOn: "2020-01-01", endsOn: "2099-01-01" }));
+    await as(ids.pm, (tx, ctx) => addWarranty(tx, ctx, { assetId: fan.id, provider: "Broan", coverage: "parts", startsOn: "2010-01-01", endsOn: "2011-01-01" }));
+    const covering = (userId: string, workOrderIds = [ids.workOrder]) => as(userId, (tx, ctx) => coveringWarranties(tx, ctx, ids.propA, workOrderIds));
+    expect(await covering(ids.pm)).toEqual([]);
+    await as(ids.pm, (tx, ctx) => linkAsset(tx, ctx, { workOrderId: ids.workOrder, assetId: furnace.id }));
+    await as(ids.pm, (tx, ctx) => linkAsset(tx, ctx, { workOrderId: ids.workOrder, assetId: fan.id }));
+    const expected = [{ assetId: furnace.id, assetName: "Furnace", state: "active", provider: "Carrier", coverage: "parts", endsOn: "2099-01-01" }];
+    expect(await covering(ids.pm)).toEqual(expected);
+    expect(await covering(ids.landlord)).toEqual(expected);
+    expect(await covering(ids.tenant)).toEqual([]);
+    expect(await covering(ids.pm, [])).toEqual([]);
+    expect(await covering(ids.pm, [ids.otherWorkOrder])).toEqual([]);
+    await as(ids.pm, (tx, ctx) => unlinkAsset(tx, ctx, { workOrderId: ids.workOrder, assetId: furnace.id }));
+    expect(await covering(ids.pm)).toEqual([]);
   });
 });
