@@ -379,6 +379,10 @@ administrator copies the link and sends it themselves.
 - `/o/<slug>/contractor` lists the company's work orders (never drafts, never another company's); a job shows the
   address, unit, scope, access instructions and the company's own visits. No costs, quotes, notes, tenants or other
   contractors. `job.*` permissions are held by the contractor role, and by administrators only so they can grant it.
+- The contractor confirms a visit or asks for another time (`appointments.contractor_response`, reset when staff move
+  the visit), starts work and marks it complete with a note (staff then verify). Staff with `work_order.manage` at the
+  property are notified of each reply; contractor logins are notified of new jobs, visit changes and jobs cancelled,
+  reopened or put on hold (portal `contractor`, checked with `actsForContractor` per recipient).
 
 ## Styles
 

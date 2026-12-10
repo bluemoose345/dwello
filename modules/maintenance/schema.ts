@@ -332,7 +332,17 @@ export const workOrderEvents = maintenance.table(
 
 export const APPOINTMENT_STATUSES = ["scheduled", "completed", "missed", "cancelled"] as const;
 export const APPOINTMENT_RESPONSES = ["pending", "confirmed", "reschedule_requested"] as const;
-export const APPOINTMENT_EVENT_TYPES = ["scheduled", "rescheduled", "confirmed", "reschedule_requested", "completed", "missed", "cancelled"] as const;
+export const APPOINTMENT_EVENT_TYPES = [
+  "scheduled",
+  "rescheduled",
+  "confirmed",
+  "reschedule_requested",
+  "completed",
+  "missed",
+  "cancelled",
+  "contractor_confirmed",
+  "contractor_reschedule_requested",
+] as const;
 
 export const appointments = maintenance.table(
   "appointments",
@@ -349,6 +359,10 @@ export const appointments = maintenance.table(
     tenantResponse: text("tenant_response").notNull().default("pending"),
     respondedAt: timestamp("responded_at", { withTimezone: true }),
     respondedBy: uuid("responded_by").references(() => users.id),
+    /** The contractor's own reply in the contractor portal; a move asks both sides again. */
+    contractorResponse: text("contractor_response").notNull().default("pending"),
+    contractorRespondedAt: timestamp("contractor_responded_at", { withTimezone: true }),
+    contractorRespondedBy: uuid("contractor_responded_by").references(() => users.id),
     ...timestamps(),
     ...actorColumns(),
   },
@@ -367,6 +381,7 @@ export const appointments = maintenance.table(
     ...actorForeignKeys("appointments", t),
     check("appointments_status_check", sql`${t.status} in (${inList(APPOINTMENT_STATUSES)})`),
     check("appointments_response_check", sql`${t.tenantResponse} in (${inList(APPOINTMENT_RESPONSES)})`),
+    check("appointments_contractor_response_check", sql`${t.contractorResponse} in (${inList(APPOINTMENT_RESPONSES)})`),
     check("appointments_window_check", sql`${t.endsAt} > ${t.startsAt} and ${t.endsAt} - ${t.startsAt} <= interval '24 hours'`),
     index("appointments_org_start_idx").on(t.organizationId, t.startsAt),
     index("appointments_work_order_idx").on(t.organizationId, t.workOrderId),

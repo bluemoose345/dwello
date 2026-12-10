@@ -7,7 +7,7 @@ import type { PermissionCode } from "@/server/authz/catalog";
 import type { Transaction } from "@/server/db/scope";
 import { AppError, forbidden, notFoundError, validationFailed } from "@/server/http/errors";
 import { enqueueEvent } from "@/server/outbox/enqueue";
-import { linkedRequestIds, notifyAboutRequest } from "@/modules/notifications/service";
+import { linkedRequestIds, notifyAboutRequest, notifyJobContractor } from "@/modules/notifications/service";
 import {
   REQUEST_CATEGORIES,
   REQUEST_PRIORITIES,
@@ -631,6 +631,7 @@ async function notifyContractorAssigned(tx: Transaction, context: AccessContext,
   for (const requestId of await linkedRequestIds(tx, workOrderId)) {
     await notifyAboutRequest(tx, context, { eventType: "request.contractor_assigned", requestId, occupant: { title: "Contractor Assigned" } });
   }
+  await notifyJobContractor(tx, context, { eventType: "work_order.contractor_assigned", workOrderId, title: "New Job" });
 }
 
 export async function createWorkOrder(tx: Transaction, context: AccessContext, raw: unknown): Promise<{ id: string; reference: string }> {
@@ -716,7 +717,12 @@ export async function changeWorkOrderStatus(tx: Transaction, context: AccessCont
   if (NEEDS_CONTRACTOR.includes(input.status) && !current.contractorId) throw new AppError("conflict", "Assign a contractor first.");
 
   await applyWorkOrderStatus(tx, context, current, input.status, input.note || null);
+  // The contractor hears when staff stop, reopen or pause their job.
+  const notice = CONTRACTOR_STATUS_NOTICES[input.status];
+  if (notice) await notifyJobContractor(tx, context, { eventType: `work_order.${input.status}`, workOrderId: current.id, title: notice });
 }
+
+const CONTRACTOR_STATUS_NOTICES: Partial<Record<WorkOrderStatus, string>> = { cancelled: "Job Cancelled", reopened: "Job Reopened", on_hold: "Job On Hold" };
 
 /**
  * Moves a locked work order to a new status (already checked against the

@@ -130,6 +130,13 @@ export const APPOINTMENT_RESPONSE_LABELS: Record<(typeof APPOINTMENT_RESPONSES)[
   reschedule_requested: "New Time Requested",
 };
 
+/** Staff screens: the contractor's reply, shown only once they have replied. */
+export const CONTRACTOR_RESPONSE_LABELS: Record<(typeof APPOINTMENT_RESPONSES)[number], string> = {
+  pending: "Contractor Unconfirmed",
+  confirmed: "Contractor Confirmed",
+  reschedule_requested: "Contractor Needs New Time",
+};
+
 export const APPOINTMENT_RESPONSE_TONES: Record<(typeof APPOINTMENT_RESPONSES)[number], BadgeTone> = {
   pending: "neutral",
   confirmed: "success",

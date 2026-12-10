@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Transaction } from "@/server/db/scope";
 import type { PermissionCode, Portal } from "@/server/authz/catalog";
-import { accessBasis, type AccessContext } from "@/server/authz/policy";
+import { accessBasis, actsForContractor, type AccessContext } from "@/server/authz/policy";
 import { loadAccessContext } from "@/server/authz/access-context";
 import { requestBasis } from "@/modules/maintenance/requests";
 import { notifications } from "@/modules/notifications/schema";
@@ -229,6 +229,114 @@ export async function notifyInvoiceVerifiers(
   return rows.length;
 }
 
+interface WorkOrderFacts {
+  id: string;
+  reference: string;
+  title: string;
+  propertyId: string;
+  contractorId: string | null;
+  status: string;
+}
+
+async function workOrderFacts(tx: Transaction, workOrderId: string): Promise<WorkOrderFacts | null> {
+  const result = await tx.execute<{ id: string; reference: string; title: string; property_id: string; contractor_id: string | null; status: string }>(sql`
+    select w.id, w.reference, w.title, w.property_id, w.contractor_id, w.status from maintenance.work_orders w where w.id = ${workOrderId}::uuid`);
+  const row = result.rows[0];
+  return row
+    ? { id: row.id, reference: row.reference, title: row.title, propertyId: row.property_id, contractorId: row.contractor_id, status: row.status }
+    : null;
+}
+
+/** Active members other than the actor, narrowed by a condition on their role (alias ro) and its permissions (alias rp). */
+async function membersWith(tx: Transaction, context: AccessContext, condition: ReturnType<typeof sql>): Promise<string[]> {
+  const result = await tx.execute<{ user_id: string }>(sql`
+    select distinct m.user_id
+    from identity.organization_memberships m
+    join identity.users u on u.id = m.user_id
+    join identity.role_assignments ra on ra.membership_id = m.id
+    join identity.roles ro on ro.id = ra.role_id
+    join identity.role_permissions rp on rp.role_id = ro.id
+    where m.organization_id = ${context.organization.id}::uuid
+      and m.status = 'active' and m.effective_from <= now() and (m.effective_until is null or m.effective_until > now())
+      and u.status = 'active'
+      and ra.revoked_at is null and ra.effective_from <= now() and (ra.effective_until is null or ra.effective_until > now())
+      and m.user_id <> ${context.userId}::uuid
+      and ${condition}`);
+  return result.rows.map((row) => row.user_id);
+}
+
+/**
+ * Tells staff who manage the work order's property about something the
+ * contractor did (manager portal). Returns how many were created.
+ */
+export async function notifyWorkOrderStaff(
+  tx: Transaction,
+  context: AccessContext,
+  notice: { eventType: string; workOrderId: string; title: string; extra?: string },
+): Promise<number> {
+  const workOrder = await workOrderFacts(tx, notice.workOrderId);
+  if (!workOrder) return 0;
+  const property = { kind: "property" as const, propertyId: workOrder.propertyId };
+  const detail = [`${workOrder.reference} · ${workOrder.title}`, notice.extra].filter(Boolean).join(" · ").slice(0, MAX_DETAIL);
+  const rows: (typeof notifications.$inferInsert)[] = [];
+  for (const userId of await membersWith(tx, context, sql`ro.relationship is null and rp.permission_code = 'work_order.manage'`)) {
+    const recipient = await loadAccessContext(tx, userId, context.organization.id);
+    if (!recipient || accessBasis(recipient, "work_order.manage", property) !== "staff") continue;
+    rows.push({
+      organizationId: context.organization.id,
+      recipientUserId: userId,
+      portal: "manager",
+      eventType: notice.eventType,
+      title: notice.title,
+      detail,
+      resourceType: "work_order",
+      resourceId: workOrder.id,
+      actorUserId: context.userId,
+    });
+  }
+  if (rows.length > 0) await tx.insert(notifications).values(rows);
+  return rows.length;
+}
+
+/**
+ * Tells the logins of the job's contractor company about their job (contractor
+ * portal): a new job, or a visit booked, moved or cancelled. Only the company
+ * the job is assigned to right now hears about it. Returns how many were created.
+ */
+export async function notifyJobContractor(
+  tx: Transaction,
+  context: AccessContext,
+  notice: { eventType: string; workOrderId: string; title: string; extra?: string },
+): Promise<number> {
+  const workOrder = await workOrderFacts(tx, notice.workOrderId);
+  // Contractors never see drafts.
+  if (!workOrder?.contractorId || workOrder.status === "draft") return 0;
+  const candidates = await tx.execute<{ user_id: string }>(sql`
+    select cu.user_id from contractors.contact_users cu
+    join contractors.contacts k on k.organization_id = cu.organization_id and k.id = cu.contact_id
+    where cu.organization_id = ${context.organization.id}::uuid and k.contractor_id = ${workOrder.contractorId}::uuid and k.active
+      and cu.user_id <> ${context.userId}::uuid`);
+  const detail = [`${workOrder.reference} · ${workOrder.title}`, notice.extra].filter(Boolean).join(" · ").slice(0, MAX_DETAIL);
+  const rows: (typeof notifications.$inferInsert)[] = [];
+  for (const { user_id: userId } of candidates.rows) {
+    const recipient = await loadAccessContext(tx, userId, context.organization.id);
+    if (!recipient || !actsForContractor(recipient, "job.view", workOrder.contractorId)) continue;
+    rows.push({
+      organizationId: context.organization.id,
+      recipientUserId: userId,
+      portal: "contractor",
+      eventType: notice.eventType,
+      title: notice.title,
+      detail,
+      resourceType: "work_order",
+      resourceId: workOrder.id,
+      actorUserId: context.userId,
+    });
+  }
+  if (rows.length > 0) await tx.insert(notifications).values(rows);
+  return rows.length;
+}
+
 /** Requests linked to a work order, for notices about the job. */
 export async function linkedRequestIds(tx: Transaction, workOrderId: string): Promise<string[]> {
   const result = await tx.execute<{ request_id: string }>(sql`
@@ -310,7 +418,9 @@ export async function markAllNotificationsRead(tx: Transaction, context: AccessC
 
 /** The screen a notification opens. Built from stored ids only, never from request input. */
 export function notificationPath(slug: string, target: { portal: Portal; resourceType: NotificationResource; resourceId: string }): string {
-  if (target.resourceType === "work_order") return `/o/${slug}/manager/work-orders/${target.resourceId}`;
+  if (target.resourceType === "work_order") {
+    return target.portal === "contractor" ? `/o/${slug}/contractor/jobs/${target.resourceId}` : `/o/${slug}/manager/work-orders/${target.resourceId}`;
+  }
   if (target.resourceType === "approval_request") return `/o/${slug}/${target.portal}/approvals/${target.resourceId}`;
   if (target.resourceType === "invoice") return `/o/${slug}/${target.portal}/invoices/${target.resourceId}`;
   if (target.resourceType === "conversation") return `/o/${slug}/${target.portal}/messages/${target.resourceId}`;

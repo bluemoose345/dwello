@@ -40,6 +40,8 @@ export interface NavItem {
   icon: NavIcon;
   /** Match nested routes (e.g. a property detail page highlights Properties). */
   matchPrefix?: boolean;
+  /** Also active under this path (e.g. a portal home whose detail pages live elsewhere). */
+  alsoMatch?: string;
   /** Items waiting on this person (shown as a count badge when above zero). */
   count?: number;
   /** Which server count keeps the badge current after navigating. */
@@ -95,7 +97,8 @@ export function SidebarNav({ items, label, countsUrl }: { items: NavItem[]; labe
     <nav className="dw-nav" aria-label={label}>
       {items.map((item) => {
         const Icon = ICONS[item.icon];
-        const active = item.matchPrefix ? pathname === item.href || pathname.startsWith(`${item.href}/`) : pathname === item.href;
+        const active =
+          pathname === item.href || (item.matchPrefix && pathname.startsWith(`${item.href}/`)) || (item.alsoMatch !== undefined && pathname.startsWith(`${item.alsoMatch}/`));
         const count = (item.countKey ? counts[item.countKey] : undefined) ?? item.count ?? 0;
         return (
           <Link key={item.href} href={item.href} className="dw-nav__link" aria-current={active ? "page" : undefined}>

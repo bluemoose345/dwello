@@ -4,6 +4,7 @@ import {
   APPOINTMENT_RESPONSE_TONES,
   APPOINTMENT_STATUS_LABELS,
   APPOINTMENT_STATUS_TONES,
+  CONTRACTOR_RESPONSE_LABELS,
   PRIORITY_LABELS,
   PRIORITY_TONES,
   STATUS_LABELS,
@@ -34,4 +35,10 @@ export function AppointmentStatusBadge({ status }: { status: AppointmentStatus }
 
 export function AppointmentResponseBadge({ response }: { response: AppointmentResponse }) {
   return <Badge tone={APPOINTMENT_RESPONSE_TONES[response]}>{APPOINTMENT_RESPONSE_LABELS[response]}</Badge>;
+}
+
+/** Staff screens: the contractor's own reply to a visit, once they have replied. */
+export function ContractorResponseBadge({ response }: { response: AppointmentResponse }) {
+  if (response === "pending") return null;
+  return <Badge tone={APPOINTMENT_RESPONSE_TONES[response]}>{CONTRACTOR_RESPONSE_LABELS[response]}</Badge>;
 }

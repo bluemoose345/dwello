@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { CalendarDays, Camera, ClipboardList, HardHat, Link2, MessageSquare, SlidersHorizontal } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { portalBase } from "@/components/shell/PortalLayout";
-import { AppointmentResponseBadge, AppointmentStatusBadge, PriorityBadge, RequestStatusBadge, WorkOrderStatusBadge } from "@/components/maintenance/RequestBadges";
+import { AppointmentResponseBadge, AppointmentStatusBadge, ContractorResponseBadge, PriorityBadge, RequestStatusBadge, WorkOrderStatusBadge } from "@/components/maintenance/RequestBadges";
 import { ScheduleVisitForm, VisitControls } from "@/components/maintenance/AppointmentActions";
 import { formatWindow } from "@/components/maintenance/format";
 import { PhotoGrid } from "@/components/maintenance/PhotoGrid";
@@ -195,10 +195,18 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
                       <li key={visit.id} className="dw-stack-sm">
                         <div className="dw-between">
                           <span className={visit.status === "cancelled" ? "dw-muted" : undefined}>{formatWindow(visit.startsAt, visit.endsAt, timezone)}</span>
-                          {visit.status === "scheduled" ? <AppointmentResponseBadge response={visit.tenantResponse} /> : <AppointmentStatusBadge status={visit.status} />}
+                          {visit.status === "scheduled" ? (
+                            <span className="dw-inline">
+                              <AppointmentResponseBadge response={visit.tenantResponse} />
+                              <ContractorResponseBadge response={visit.contractorResponse} />
+                            </span>
+                          ) : (
+                            <AppointmentStatusBadge status={visit.status} />
+                          )}
                         </div>
                         {visit.contractorName !== workOrder.contractorName ? <span className="dw-muted">{visit.contractorName}</span> : null}
                         {visit.tenantNote ? <div className="dw-text-block">{visit.tenantNote}</div> : null}
+                        {visit.contractorNote ? <div className="dw-text-block">{visit.contractorNote}</div> : null}
                         {workOrder.canManage && visit.status === "scheduled" ? (
                           <VisitControls
                             key={visit.rowVersion}

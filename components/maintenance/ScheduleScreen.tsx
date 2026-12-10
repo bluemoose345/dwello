@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { CalendarDays } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { portalBase } from "@/components/shell/PortalLayout";
-import { AppointmentResponseBadge } from "@/components/maintenance/RequestBadges";
+import { AppointmentResponseBadge, ContractorResponseBadge } from "@/components/maintenance/RequestBadges";
 import { formatLocalDay, formatTimes } from "@/components/maintenance/format";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -41,7 +41,10 @@ export async function ScheduleScreen({ slug }: { slug: string }) {
                       {[visit.unitNumber ? `${visit.propertyName}, Unit ${visit.unitNumber}` : visit.propertyName, visit.contractorName].join(" · ")}
                     </span>
                   </span>
-                  <AppointmentResponseBadge response={visit.tenantResponse} />
+                  <span className="dw-inline">
+                    <AppointmentResponseBadge response={visit.tenantResponse} />
+                    <ContractorResponseBadge response={visit.contractorResponse} />
+                  </span>
                 </li>
               ))}
             </ul>
