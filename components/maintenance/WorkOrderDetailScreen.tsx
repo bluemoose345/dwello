@@ -20,6 +20,8 @@ import { InvoicesCard } from "@/components/finance/InvoicesCard";
 import { DocumentsCard } from "@/components/documents/DocumentsCard";
 import { MessagesCard } from "@/components/messaging/MessagesCard";
 import { ContactLogCard } from "@/components/messaging/ContactLogCard";
+import { WorkOrderAssetsCard } from "@/components/assets/WorkOrderAssetsCard";
+import { workOrderAssets } from "@/modules/assets/service";
 import { listDocuments, staffOn } from "@/modules/documents/service";
 import { canUseMessages, listConversations } from "@/modules/messaging/service";
 import { canUseContactLog, listContactLog } from "@/modules/messaging/contact-log";
@@ -53,12 +55,13 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
     const documents = await listDocuments(tx, context, { viewer: "staff", target: { kind: "work_order", id: workOrder.id } });
     const conversations = canUseMessages(context, "manager") ? await listConversations(tx, context, { portal: "manager", view: "all", workOrderId: workOrder.id }) : [];
     const contacts = canUseContactLog(context) ? await listContactLog(tx, context, { target: { kind: "work_order", id: workOrder.id } }) : [];
+    const assets = await workOrderAssets(tx, context, workOrder);
     const quoted = new Set(quotes.map((quote) => quote.contractorId));
     const quoteContractors = canQuote ? (options ?? (await workOrderOptions(tx, context))).contractors.filter((contractor) => !quoted.has(contractor.id)) : null;
-    return { workOrder, options, linkable, visits, photos, quotes, quoteContractors, authorization, changes, invoices, documents, conversations, contacts };
+    return { workOrder, options, linkable, visits, photos, quotes, quoteContractors, authorization, changes, invoices, documents, conversations, contacts, assets };
   });
   if (!data) notFound();
-  const { workOrder, options, linkable, visits, photos, quotes, quoteContractors, authorization, changes, invoices, documents, conversations, contacts } = data;
+  const { workOrder, options, linkable, visits, photos, quotes, quoteContractors, authorization, changes, invoices, documents, conversations, contacts, assets } = data;
   const timezone = context.organization.timezone;
   const canSchedule = workOrder.canManage && Boolean(workOrder.contractorId) && SCHEDULABLE_STATUSES.includes(workOrder.status);
 
@@ -288,6 +291,7 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
               ) : null}
             </div>
           </Card>
+          {assets ? <WorkOrderAssetsCard orgSlug={slug} basePath={base} workOrderId={workOrder.id} data={assets} open={workOrder.status !== "cancelled"} /> : null}
         </div>
       </div>
     </>

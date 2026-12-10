@@ -74,6 +74,10 @@ export const PERMISSIONS = {
   "message.view": { category: "messaging", description: "Read conversations" },
   "message.send": { category: "messaging", description: "Start conversations and send messages" },
 
+  // Assets and warranties (spec 10). Owners see the assets of their properties.
+  "asset.view": { category: "assets", description: "View assets, warranties and claims" },
+  "asset.manage": { category: "assets", description: "Add and change assets, warranties and claims" },
+
   // Automation (spec 11). Rules and their history are organization-wide.
   "automation.view": { category: "automation", description: "View reminder rules and history" },
   "automation.manage": { category: "automation", description: "Change reminder rules and run them" },
@@ -121,6 +125,7 @@ const INVOICES_ALL: PermissionCode[] = ["invoice.view", "invoice.manage", "invoi
 const BUDGETS_ALL: PermissionCode[] = ["budget.view", "budget.manage"];
 const DOCUMENTS_ALL: PermissionCode[] = ["document.view", "document.manage"];
 const MESSAGES_ALL: PermissionCode[] = ["message.view", "message.send"];
+const ASSETS_ALL: PermissionCode[] = ["asset.view", "asset.manage"];
 
 const PORTFOLIO_WRITE: PermissionCode[] = [
   "property.create",
@@ -164,6 +169,7 @@ export const SYSTEM_ROLES = [
       ...BUDGETS_ALL,
       ...DOCUMENTS_ALL,
       ...MESSAGES_ALL,
+      ...ASSETS_ALL,
       "automation.view",
       "automation.manage",
     ],
@@ -190,6 +196,7 @@ export const SYSTEM_ROLES = [
       ...BUDGETS_ALL,
       ...DOCUMENTS_ALL,
       ...MESSAGES_ALL,
+      ...ASSETS_ALL,
       "automation.view",
     ],
   },
@@ -200,7 +207,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", ...PORTFOLIO_READ, ...MAINTENANCE_ALL, ...CONTRACTORS_ALL, ...QUOTES_ALL, ...APPROVALS_STAFF, ...DOCUMENTS_ALL, ...MESSAGES_ALL],
+    permissions: ["portal.manager.access", "organization.view", ...PORTFOLIO_READ, ...MAINTENANCE_ALL, ...CONTRACTORS_ALL, ...QUOTES_ALL, ...APPROVALS_STAFF, ...DOCUMENTS_ALL, ...MESSAGES_ALL, ...ASSETS_ALL],
   },
   {
     key: "technician",
@@ -209,7 +216,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "property.view", "unit.view", "contractor.view"],
+    permissions: ["portal.manager.access", "property.view", "unit.view", "contractor.view", "asset.view"],
   },
   {
     key: "admin_assistant",
@@ -227,6 +234,7 @@ export const SYSTEM_ROLES = [
       "request.comment",
       "work_order.view",
       "contractor.view",
+      "asset.view",
       ...DOCUMENTS_ALL,
       ...MESSAGES_ALL,
     ],
@@ -238,7 +246,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", "property.view", "unit.view", "work_order.view", "contractor.view", "quote.view", "approval.view", ...INVOICES_ALL, ...BUDGETS_ALL, ...DOCUMENTS_ALL],
+    permissions: ["portal.manager.access", "organization.view", "property.view", "unit.view", "work_order.view", "contractor.view", "quote.view", "approval.view", ...INVOICES_ALL, ...BUDGETS_ALL, ...DOCUMENTS_ALL, "asset.view"],
   },
   {
     key: "auditor",
@@ -247,7 +255,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", "audit.view", ...PORTFOLIO_READ, "request.view", "work_order.view", "contractor.view", "quote.view", "approval.view", "invoice.view", "budget.view", "document.view", "message.view", "automation.view"],
+    permissions: ["portal.manager.access", "organization.view", "audit.view", ...PORTFOLIO_READ, "request.view", "work_order.view", "contractor.view", "quote.view", "approval.view", "invoice.view", "budget.view", "document.view", "message.view", "automation.view", "asset.view"],
   },
   {
     key: "landlord",
@@ -256,7 +264,7 @@ export const SYSTEM_ROLES = [
     portal: "landlord",
     assignableScopes: ["organization"],
     relationship: "ownership",
-    permissions: ["portal.landlord.access", "property.view", "unit.view", "occupancy.view", "request.view", "work_order.view", "quote.view", "approval.view", "approval.decide", "approval.policy.manage", "invoice.view", ...BUDGETS_ALL, "document.view", ...MESSAGES_ALL],
+    permissions: ["portal.landlord.access", "property.view", "unit.view", "occupancy.view", "request.view", "work_order.view", "quote.view", "approval.view", "approval.decide", "approval.policy.manage", "invoice.view", ...BUDGETS_ALL, "document.view", ...MESSAGES_ALL, "asset.view"],
   },
   {
     key: "tenant",

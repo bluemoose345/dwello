@@ -8,6 +8,7 @@ import { can, holdsAnywhere, holdsAsStaff, type AccessContext } from "@/server/a
 import { canUseMessages } from "@/modules/messaging/service";
 import { canViewAutomation } from "@/modules/automation/service";
 import { canViewReports } from "@/modules/reports/service";
+import { canViewAssets } from "@/modules/assets/service";
 
 export function portalBase(slug: string, portal: Portal): string {
   return `/o/${slug}/${PORTALS[portal].path}`;
@@ -39,6 +40,7 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
     : [];
   const budgets: NavItem[] = holdsAnywhere(context, "budget.view") ? [{ href: `${base}/budgets`, label: "Budgets", icon: "budgets", matchPrefix: true }] : [];
   const reports: NavItem[] = (portal === "manager" || portal === "landlord") && canViewReports(context, portal) ? [{ href: `${base}/reports`, label: "Reports", icon: "reports" }] : [];
+  const assets: NavItem[] = (portal === "manager" || portal === "landlord") && canViewAssets(context, portal) ? [{ href: `${base}/assets`, label: "Assets", icon: "assets", matchPrefix: true }] : [];
   const documents: NavItem[] = (portal === "manager" ? holdsAsStaff(context, "document.view") : holdsAnywhere(context, "document.view"))
     ? [{ href: `${base}/documents`, label: "Documents", icon: "documents", matchPrefix: true }]
     : [];
@@ -65,6 +67,7 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
           ? [{ href: `${base}/contractors`, label: "Contractors", icon: "contractors" as const, matchPrefix: true }]
           : []),
         { href: `${base}/properties`, label: "Properties", icon: "properties", matchPrefix: true },
+        ...assets,
         ...(can(context, "membership.view") ? [{ href: `${base}/people`, label: "People", icon: "people" as const }] : []),
         ...reports,
         ...(canViewAutomation(context) ? [{ href: `${base}/automation`, label: "Automation", icon: "automation" as const }] : []),
@@ -82,6 +85,7 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
         ...reports,
         ...documents,
         { href: `${base}/properties`, label: "My Properties", icon: "properties", matchPrefix: true },
+        ...assets,
         notifications,
       ];
     case "tenant":
