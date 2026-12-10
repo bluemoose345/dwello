@@ -6,7 +6,7 @@ import { MAX_DOCUMENT_BYTES } from "@/modules/documents/labels";
 /**
  * Document intake (spec 11, 13.1). Only PDFs and images are accepted, checked
  * by their content rather than their name. Images are decoded and re-encoded
- * as JPEG with no metadata, like photos. PDFs are kept byte for byte, but any
+ * as WebP with no metadata, like photos. PDFs are kept byte for byte, but any
  * that carry scripts, launch actions, embedded files or interactive forms are
  * refused, since there is no malware scanner yet.
  */
@@ -18,7 +18,7 @@ const RISKY_PDF_NAMES = /\/(JavaScript|JS|Launch|EmbeddedFiles?|RichMedia|XFA|Su
 export class DocumentRejected extends Error {}
 
 export interface ProcessedDocument {
-  contentType: "application/pdf" | "image/jpeg";
+  contentType: "application/pdf" | "image/webp";
   bytes: Buffer;
   thumb: Buffer | null;
   width: number | null;
@@ -69,17 +69,17 @@ export async function processDocument(input: Buffer, name = ""): Promise<Process
     const base = () => sharp(input, { limitInputPixels: MAX_INPUT_PIXELS, failOn: "error" }).rotate().flatten({ background: "#ffffff" });
     const { data: bytes, info } = await base()
       .resize({ width: 2400, height: 2400, fit: "inside", withoutEnlargement: true })
-      .jpeg({ quality: 85, mozjpeg: true })
+      .webp({ quality: 82, effort: 5, smartSubsample: true })
       .toBuffer({ resolveWithObject: true });
-    const thumb = await base().resize({ width: 480, height: 480, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 75, mozjpeg: true }).toBuffer();
+    const thumb = await base().resize({ width: 480, height: 480, fit: "inside", withoutEnlargement: true }).webp({ quality: 70, effort: 5 }).toBuffer();
     return {
-      contentType: "image/jpeg",
+      contentType: "image/webp",
       bytes,
       thumb,
       width: info.width,
       height: info.height,
       sha256: createHash("sha256").update(bytes).digest("hex"),
-      originalName: cleanName(name, "jpg"),
+      originalName: cleanName(name, "webp"),
     };
   } catch {
     throw new DocumentRejected("The image couldn't be read.");

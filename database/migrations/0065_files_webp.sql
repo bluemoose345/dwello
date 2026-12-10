@@ -1,0 +1,2 @@
+ALTER TABLE "documents"."files" DROP CONSTRAINT "files_content_type_check";--> statement-breakpoint
+ALTER TABLE "documents"."files" ADD CONSTRAINT "files_content_type_check" CHECK ("documents"."files"."content_type" in ('image/jpeg', 'image/webp', 'application/pdf'));

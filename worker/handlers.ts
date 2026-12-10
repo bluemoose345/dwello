@@ -50,6 +50,8 @@ export const HANDLERS: Record<string, EventHandler> = {
   "portfolio.property.created": acknowledge,
   "identity.role_assignment.granted": acknowledge,
   "identity.role_assignment.revoked": acknowledge,
+  "identity.membership.suspended": acknowledge,
+  "identity.membership.reactivated": acknowledge,
   "maintenance.request.created": acknowledge,
   "maintenance.request.emergency": acknowledge,
   "maintenance.request.status_changed": acknowledge,

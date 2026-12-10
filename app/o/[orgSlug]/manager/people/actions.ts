@@ -8,6 +8,7 @@ import { createInvitation, invitationEmail, recordInvitationEmailed, renewInvita
 import { sendEmail } from "@/modules/email/outgoing";
 import { publicAppUrl } from "@/modules/google/service";
 import { invitationPath } from "@/modules/identity/invitation-tokens";
+import { addMemberAccess, removeMemberAccess, setMemberStatus, type MemberChangeResult } from "@/modules/identity/members";
 
 export interface InviteFormValues {
   email: string;
@@ -132,4 +133,43 @@ export async function emailInvitationAction(_previous: InvitationEmailState, for
     if (error instanceof AppError && error.status < 500) return { error: error.message };
     throw error;
   }
+}
+
+export interface MemberChangeState {
+  error?: string;
+  /** Bumped on success so the form can clear. */
+  done?: number;
+}
+
+async function memberChange(formData: FormData, change: (context: Awaited<ReturnType<typeof managerContext>>, membershipId: string) => Promise<MemberChangeResult>): Promise<MemberChangeState> {
+  const context = await managerContext(formData);
+  try {
+    const result = await change(context, text(formData, "membershipId", 64));
+    if (!result.ok) return { error: result.error.message };
+    refresh();
+    return { done: Date.now() };
+  } catch (error) {
+    if (error instanceof AppError && error.status < 500) return { error: error.message };
+    throw error;
+  }
+}
+
+export async function addMemberAccessAction(_previous: MemberChangeState, formData: FormData): Promise<MemberChangeState> {
+  return memberChange(formData, (context, membershipId) => {
+    const where = text(formData, "where", 64);
+    return inWorkspace(context, (tx) =>
+      addMemberAccess(tx, context, { membershipId, roleKey: text(formData, "roleKey", 64), propertyId: where && where !== "organization" ? where : null }),
+    );
+  });
+}
+
+export async function removeMemberAccessAction(_previous: MemberChangeState, formData: FormData): Promise<MemberChangeState> {
+  return memberChange(formData, (context, membershipId) =>
+    inWorkspace(context, (tx) => removeMemberAccess(tx, context, { membershipId, assignmentId: text(formData, "assignmentId", 64) })),
+  );
+}
+
+export async function setMemberStatusAction(_previous: MemberChangeState, formData: FormData): Promise<MemberChangeState> {
+  const status = text(formData, "status", 20) === "suspended" ? "suspended" : "active";
+  return memberChange(formData, (context, membershipId) => inWorkspace(context, (tx) => setMemberStatus(tx, context, { membershipId, status })));
 }

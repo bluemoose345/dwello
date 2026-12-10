@@ -15,7 +15,7 @@ import { contractors } from "@/modules/contractors/schema";
 export const documents = pgSchema("documents");
 
 export const FILE_KINDS = ["photo", "document"] as const;
-export const FILE_CONTENT_TYPES = ["image/jpeg", "application/pdf"] as const;
+export const FILE_CONTENT_TYPES = ["image/jpeg", "image/webp", "application/pdf"] as const;
 
 const inList = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(", "));
 

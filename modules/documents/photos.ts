@@ -16,14 +16,14 @@ export async function storePhotos(tx: Transaction, context: AccessContext, photo
   const ids: string[] = [];
   for (const photo of photos) {
     const fileId = randomUUID();
-    const storageKey = `${organizationId}/${fileId}/full.jpg`;
-    const thumbnailKey = `${organizationId}/${fileId}/thumb.jpg`;
+    const storageKey = `${organizationId}/${fileId}/full.webp`;
+    const thumbnailKey = `${organizationId}/${fileId}/thumb.webp`;
     await tx.execute(sql`
       insert into documents.files (id, organization_id, kind, storage_key, thumbnail_key, content_type, byte_size, sha256, width, height, original_name, uploaded_by)
-      values (${fileId}::uuid, ${organizationId}::uuid, 'photo', ${storageKey}, ${thumbnailKey}, 'image/jpeg', ${photo.full.byteLength},
+      values (${fileId}::uuid, ${organizationId}::uuid, 'photo', ${storageKey}, ${thumbnailKey}, 'image/webp', ${photo.full.byteLength},
         ${photo.sha256}, ${photo.width}, ${photo.height}, ${photo.originalName}, ${context.userId}::uuid)`);
-    await store.put(storageKey, photo.full, "image/jpeg");
-    await store.put(thumbnailKey, photo.thumb, "image/jpeg");
+    await store.put(storageKey, photo.full, "image/webp");
+    await store.put(thumbnailKey, photo.thumb, "image/webp");
     ids.push(fileId);
   }
   return ids;

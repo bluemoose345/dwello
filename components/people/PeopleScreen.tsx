@@ -1,4 +1,5 @@
 import { MailPlus, UserRound, Users } from "lucide-react";
+import Link from "next/link";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { portalBase } from "@/components/shell/PortalLayout";
 import { InviteForm } from "@/components/people/InviteForm";
@@ -111,7 +112,9 @@ export async function PeopleScreen({ slug }: { slug: string }) {
                   header: "Name",
                   render: (member) => (
                     <>
-                      <span className="dw-table__primary">{member.displayName}</span>
+                      <Link className="dw-table__primary" href={`${base}/people/${member.membershipId}`}>
+                        {member.displayName}
+                      </Link>
                       <span className="dw-table__secondary">{member.email}</span>
                     </>
                   ),

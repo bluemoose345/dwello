@@ -23,17 +23,17 @@ describe("document intake", () => {
     expect(pdfHasRiskyContent(pdf("<< /JSON (not a script) >>"))).toBe(false);
   });
 
-  it("re-encodes images as JPEG without metadata", async () => {
+  it("re-encodes images as WebP without metadata", async () => {
     const png = await sharp({ create: { width: 40, height: 30, channels: 3, background: "#cc3300" } })
       .withMetadata({ exif: { IFD0: { Copyright: "secret" } } })
       .png()
       .toBuffer();
     const result = await processDocument(png, "receipt.png");
-    expect(result.contentType).toBe("image/jpeg");
-    expect(result.originalName).toBe("receipt.jpg");
+    expect(result.contentType).toBe("image/webp");
+    expect(result.originalName).toBe("receipt.webp");
     expect(result.thumb).not.toBeNull();
     const metadata = await sharp(result.bytes).metadata();
-    expect(metadata.format).toBe("jpeg");
+    expect(metadata.format).toBe("webp");
     expect(metadata.exif).toBeUndefined();
   });
 
