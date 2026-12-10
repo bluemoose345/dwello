@@ -35,7 +35,7 @@ export async function JobScreen({ slug, workOrderId }: { slug: string; workOrder
     <>
       <PageHeader
         title={job.title}
-        breadcrumbs={[{ label: "Jobs", href: base }, { label: job.reference }]}
+        breadcrumbs={[{ label: "Jobs", href: base }, { label: job.title }]}
         actions={
           <span className="dw-inline">
             <PriorityBadge priority={job.priority} />
@@ -47,10 +47,6 @@ export async function JobScreen({ slug, workOrderId }: { slug: string; workOrder
         <Card title="Details" icon={<ClipboardList size={16} aria-hidden="true" />}>
           <div className="dw-stack">
             <dl className="dw-details">
-              <div>
-                <dt>Reference</dt>
-                <dd>{job.reference}</dd>
-              </div>
               {job.propertyName !== job.addressLine1 ? (
                 <div>
                   <dt>Property</dt>

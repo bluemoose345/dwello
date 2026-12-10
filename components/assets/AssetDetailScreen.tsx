@@ -341,7 +341,7 @@ export async function AssetDetailScreen({ slug, portal, assetId }: { slug: strin
                       {
                         key: "workOrder",
                         header: "Work Order",
-                        render: (claim) => (claim.workOrder ? <Link href={`${base}/work-orders/${claim.workOrder.id}`}>{claim.workOrder.reference}</Link> : "–"),
+                        render: (claim) => (claim.workOrder ? <Link href={`${base}/work-orders/${claim.workOrder.id}`}>{claim.workOrder.title}</Link> : "–"),
                       },
                       { key: "amount", header: "Amount", align: "right", render: (claim) => <span className="dw-nowrap">{money(claim.amount)}</span> },
                       {
@@ -375,7 +375,7 @@ export async function AssetDetailScreen({ slug, portal, assetId }: { slug: strin
                       orgSlug={slug}
                       today={today}
                       warranties={asset.warranties.map((warranty) => ({ id: warranty.id, label: `${warranty.provider} · ${formatDay(warranty.endsOn)}` }))}
-                      workOrders={asset.workOrders.map((workOrder) => ({ id: workOrder.id, label: `${workOrder.reference} · ${workOrder.title}` }))}
+                      workOrders={asset.workOrders.map((workOrder) => ({ id: workOrder.id, label: workOrder.title }))}
                     />
                   </Disclosure>
                 ) : null}
@@ -455,7 +455,7 @@ export async function AssetDetailScreen({ slug, portal, assetId }: { slug: strin
                       <Link className="dw-table__primary" href={`${base}/work-orders/${workOrder.id}`}>
                         {workOrder.title}
                       </Link>
-                      <span className="dw-table__secondary">{`${workOrder.reference} · ${formatDay(workOrder.createdAt.toISOString().slice(0, 10))}`}</span>
+                      <span className="dw-table__secondary">{formatDay(workOrder.createdAt.toISOString().slice(0, 10))}</span>
                     </div>
                     <WorkOrderStatusBadge status={workOrder.status as WorkOrderStatus} />
                   </li>

@@ -97,8 +97,9 @@ const toView = (row: AppointmentRow): AppointmentView => ({
   contractorNote: row.contractor_note,
   contractorName: row.contractor_name,
   localDate: row.local_date,
-  localStart: row.local_start,
-  localEnd: row.local_end,
+  // An all-day visit (midnight to midnight) has no times to show in the move form.
+  localStart: row.local_start === "00:00" && row.local_end === "00:00" ? "" : row.local_start,
+  localEnd: row.local_start === "00:00" && row.local_end === "00:00" ? "" : row.local_end,
 });
 
 function staffOn(context: AccessContext, permission: "work_order.view" | "work_order.manage", propertyId: string): boolean {
@@ -295,10 +296,16 @@ export async function myUpcomingVisits(
 // Changes
 // ---------------------------------------------------------------------------
 
+// Times are optional: a visit booked with neither runs all day.
+const optionalTime = z
+  .union([z.literal(""), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)])
+  .optional()
+  .transform((value) => value || null);
+
 const windowInput = z.object({
   date: z.iso.date(),
-  startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-  endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  startTime: optionalTime,
+  endTime: optionalTime,
   allowOverlap: z.boolean().optional(),
 });
 
@@ -317,16 +324,32 @@ function parseWindow<T extends z.ZodRawShape>(shape: T, raw: unknown) {
   return parsed.data;
 }
 
-/** The window as instants in the organization's time zone, checked for order and the future. */
-async function resolveWindow(tx: Transaction, context: AccessContext, input: { date: string; startTime: string; endTime: string }): Promise<{ startsAt: string; endsAt: string }> {
+/**
+ * The window as instants in the organization's time zone, checked for order.
+ * Past days are allowed, so visits that already happened can be recorded.
+ * With no times the visit runs from local midnight to the next.
+ */
+async function resolveWindow(
+  tx: Transaction,
+  context: AccessContext,
+  input: { date: string; startTime: string | null; endTime: string | null },
+): Promise<{ startsAt: string; endsAt: string }> {
   const timezone = context.organization.timezone;
-  const result = await tx.execute<{ starts_at: string; ends_at: string; ordered: boolean; future: boolean }>(sql`
-    select s.starts_at::text, e.ends_at::text, e.ends_at > s.starts_at as ordered, s.starts_at > now() as future
+  if (input.startTime === null && input.endTime === null) {
+    const result = await tx.execute<{ starts_at: string; ends_at: string }>(sql`
+      select (${input.date}::date::timestamp at time zone ${timezone})::text as starts_at,
+        ((${input.date}::date + 1)::timestamp at time zone ${timezone})::text as ends_at`);
+    const row = result.rows[0]!;
+    return { startsAt: row.starts_at, endsAt: row.ends_at };
+  }
+  if (input.startTime === null) throw validationFailed("Enter a start time.", { field: "startTime" });
+  if (input.endTime === null) throw validationFailed("Enter an end time.", { field: "endTime" });
+  const result = await tx.execute<{ starts_at: string; ends_at: string; ordered: boolean }>(sql`
+    select s.starts_at::text, e.ends_at::text, e.ends_at > s.starts_at as ordered
     from (select (${`${input.date} ${input.startTime}`}::timestamp at time zone ${timezone}) as starts_at) s,
       lateral (select (${`${input.date} ${input.endTime}`}::timestamp at time zone ${timezone}) as ends_at) e`);
   const row = result.rows[0]!;
   if (!row.ordered) throw validationFailed("End must be after start.", { field: "endTime" });
-  if (!row.future) throw validationFailed("Pick a time in the future.", { field: "date" });
   return { startsAt: row.starts_at, endsAt: row.ends_at };
 }
 

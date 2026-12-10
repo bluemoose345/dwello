@@ -201,7 +201,7 @@ export interface DueItem {
   assetName: string | null;
   dueOn: string;
   state: OccurrenceState;
-  workOrder: { id: string; reference: string; status: string } | null;
+  workOrder: { id: string; reference: string; title: string; status: string } | null;
   canManage: boolean;
 }
 
@@ -222,10 +222,11 @@ export async function dueOccurrences(tx: Transaction, context: AccessContext, po
     status: OccurrenceStatus;
     work_order_id: string | null;
     work_order_reference: string | null;
+    work_order_title: string | null;
     work_order_status: string | null;
   }>(sql`
     select o.id, s.id as schedule_id, s.name, s.property_id, p.name as property_name, u.unit_number, a.name as asset_name, o.due_on::text as due_on, o.status,
-      w.id as work_order_id, w.reference as work_order_reference, w.status as work_order_status
+      w.id as work_order_id, w.reference as work_order_reference, w.title as work_order_title, w.status as work_order_status
     from preventive.service_occurrences o
     join preventive.service_schedules s on s.id = o.schedule_id
     join portfolio.properties p on p.id = s.property_id
@@ -249,7 +250,7 @@ export async function dueOccurrences(tx: Transaction, context: AccessContext, po
     // Owners don't see draft work orders anywhere.
     workOrder:
       row.work_order_id && row.work_order_reference && row.work_order_status && (staff || row.work_order_status !== "draft")
-        ? { id: row.work_order_id, reference: row.work_order_reference, status: row.work_order_status }
+        ? { id: row.work_order_id, reference: row.work_order_reference, title: row.work_order_title ?? row.work_order_reference, status: row.work_order_status }
         : null,
     canManage: staff && canManagePreventiveAt(context, row.property_id),
   }));
@@ -261,7 +262,7 @@ export interface OccurrenceView {
   state: OccurrenceState;
   closedOn: string | null;
   note: string | null;
-  workOrder: { id: string; reference: string; status: string } | null;
+  workOrder: { id: string; reference: string; title: string; status: string } | null;
 }
 
 export interface ScheduleDetail extends ScheduleListItem {
@@ -299,10 +300,11 @@ export async function getSchedule(tx: Transaction, context: AccessContext, porta
     note: string | null;
     work_order_id: string | null;
     work_order_reference: string | null;
+    work_order_title: string | null;
     work_order_status: string | null;
     work_completed_on: string | null;
   }>(sql`
-    select o.id, o.due_on::text as due_on, o.status, o.closed_on::text as closed_on, o.note, w.id as work_order_id, w.reference as work_order_reference,
+    select o.id, o.due_on::text as due_on, o.status, o.closed_on::text as closed_on, o.note, w.id as work_order_id, w.reference as work_order_reference, w.title as work_order_title,
       w.status as work_order_status, (w.completed_at at time zone ${timezone})::date::text as work_completed_on
     from preventive.service_occurrences o left join maintenance.work_orders w on w.id = o.work_order_id
     where o.schedule_id = ${scheduleId}::uuid order by o.due_on desc limit 50`);
@@ -328,7 +330,7 @@ export async function getSchedule(tx: Transaction, context: AccessContext, porta
         note: staff ? item.note : null,
         workOrder:
           item.work_order_id && item.work_order_reference && item.work_order_status && (staff || item.work_order_status !== "draft")
-            ? { id: item.work_order_id, reference: item.work_order_reference, status: item.work_order_status }
+            ? { id: item.work_order_id, reference: item.work_order_reference, title: item.work_order_title ?? item.work_order_reference, status: item.work_order_status }
             : null,
       };
     }),

@@ -19,6 +19,7 @@ export const CONTRACTOR_TRADES = [
   "hvac",
   "handyman",
   "roofing",
+  "masonry",
   "landscaping",
   "pest_control",
   "cleaning",

@@ -2,12 +2,13 @@ import { KeyRound, UserRound } from "lucide-react";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { portalBase } from "@/components/shell/PortalLayout";
-import { AddAccessForm, MemberStatusButton, RemoveAccessButton } from "@/components/people/MemberControls";
+import { AddAccessForm, MemberPhoneForm, MemberStatusButton, RemoveAccessButton } from "@/components/people/MemberControls";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { can } from "@/server/authz/policy";
 import { getMemberDetail } from "@/modules/identity/members";
+import { formatPhone } from "@/server/format/phone";
 
 const STATUS: Record<string, { label: string; tone: "success" | "warning" | "neutral" }> = {
   active: { label: "Active", tone: "success" },
@@ -72,6 +73,12 @@ export async function MemberScreen({ slug, membershipId }: { slug: string; membe
                 <dt>Email Address</dt>
                 <dd>{member.email}</dd>
               </div>
+              {member.phone && !member.canEditPhone ? (
+                <div>
+                  <dt>Phone</dt>
+                  <dd>{formatPhone(member.phone)}</dd>
+                </div>
+              ) : null}
               {member.linkedRecord ? (
                 <div>
                   <dt>Record</dt>
@@ -83,6 +90,7 @@ export async function MemberScreen({ slug, membershipId }: { slug: string; membe
                 <dd>{member.lastSignInAt ? dateFormat.format(member.lastSignInAt) : "Never"}</dd>
               </div>
             </dl>
+            {member.canEditPhone ? <MemberPhoneForm orgSlug={slug} membershipId={member.membershipId} phone={member.phone} /> : null}
             {member.canSuspend ? <MemberStatusButton orgSlug={slug} membershipId={member.membershipId} status="suspended" /> : null}
             {member.canReactivate ? <MemberStatusButton orgSlug={slug} membershipId={member.membershipId} status="active" /> : null}
           </div>

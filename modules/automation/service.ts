@@ -152,10 +152,10 @@ async function overdueWorkOrders(tx: Transaction, { context, days, today }: Rule
     rule: "overdue_work_orders",
     resourceId: row.id,
     dueKey: row.target_date,
-    label: row.reference,
+    label: row.title,
     portal: "manager",
     title: "Work Order Overdue",
-    detail: `${row.reference} · ${row.title}`,
+    detail: row.title,
     target: { type: "work_order", id: row.id },
   }));
 }

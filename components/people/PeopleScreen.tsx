@@ -16,6 +16,7 @@ import { can } from "@/server/authz/policy";
 import { invitationOptions, listPendingInvitations } from "@/modules/identity/invitations";
 import { listMembers, type MemberView } from "@/modules/identity/people";
 import { canSendEmail } from "@/modules/email/outgoing";
+import { formatPhone } from "@/server/format/phone";
 
 const STATUS_LABELS: Record<string, { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
   active: { label: "Active", tone: "success" },
@@ -71,7 +72,7 @@ export async function PeopleScreen({ slug }: { slug: string }) {
                         return (
                           <>
                             <span className="dw-table__primary">{name ?? row.email}</span>
-                            {name ? <span className="dw-table__secondary">{row.email}</span> : null}
+                            <span className="dw-table__secondary">{[name ? row.email : null, formatPhone(row.phone)].filter(Boolean).join(" · ")}</span>
                           </>
                         );
                       },
@@ -115,7 +116,7 @@ export async function PeopleScreen({ slug }: { slug: string }) {
                       <Link className="dw-table__primary" href={`${base}/people/${member.membershipId}`}>
                         {member.displayName}
                       </Link>
-                      <span className="dw-table__secondary">{member.email}</span>
+                      <span className="dw-table__secondary">{[member.email, formatPhone(member.phone)].filter(Boolean).join(" · ")}</span>
                     </>
                   ),
                 },

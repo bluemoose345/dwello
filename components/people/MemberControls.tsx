@@ -5,10 +5,12 @@ import { useFormStatus } from "react-dom";
 import {
   addMemberAccessAction,
   removeMemberAccessAction,
+  setMemberPhoneAction,
   setMemberStatusAction,
   type MemberChangeState,
 } from "@/app/o/[orgSlug]/manager/people/actions";
 import { Alert } from "@/components/ui/Alert";
+import { PhoneField } from "@/components/ui/PhoneField";
 import { SelectField } from "@/components/ui/SelectField";
 import type { AddableRole } from "@/modules/identity/members";
 
@@ -33,6 +35,25 @@ export function RemoveAccessButton({ orgSlug, membershipId, assignmentId, label 
       <span>
         <SmallSubmit variant="quiet" pendingLabel="Removing…" label={`Remove ${label}`}>
           Remove
+        </SmallSubmit>
+      </span>
+    </form>
+  );
+}
+
+/** The member's phone number, digits only. */
+export function MemberPhoneForm({ orgSlug, membershipId, phone }: { orgSlug: string; membershipId: string; phone: string | null }) {
+  const [state, action] = useActionState<MemberChangeState, FormData>(setMemberPhoneAction, {});
+  return (
+    <form action={action} className="dw-stack-sm">
+      <input type="hidden" name="orgSlug" value={orgSlug} />
+      <input type="hidden" name="membershipId" value={membershipId} />
+      {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
+      {state.done ? <Alert tone="success">Saved</Alert> : null}
+      <PhoneField key={phone ?? ""} id="member-phone" name="phone" defaultValue={phone ?? ""} autoComplete="off" />
+      <span>
+        <SmallSubmit variant="secondary" pendingLabel="Saving…">
+          Save Phone
         </SmallSubmit>
       </span>
     </form>

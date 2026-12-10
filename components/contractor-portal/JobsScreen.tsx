@@ -50,7 +50,7 @@ export async function JobsScreen({ slug, view }: { slug: string; view?: string }
                       {item.title}
                     </Link>
                     <span className="dw-table__secondary">
-                      {[item.reference, item.propertyName, item.unitNumber ? `Unit ${item.unitNumber}` : null].filter(Boolean).join(" · ")}
+                      {[item.propertyName, item.unitNumber ? `Unit ${item.unitNumber}` : null].filter(Boolean).join(" · ")}
                     </span>
                   </div>
                 ),

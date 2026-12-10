@@ -51,8 +51,8 @@ function VisitWindowForm({
       {state.error ? <Alert tone={state.overlap ? "warning" : "danger"}>{state.error}</Alert> : null}
       <div className="dw-form-grid dw-form-grid--3">
         <Field id={`${idPrefix}-date`} name="date" label="Date" type="date" defaultValue={values.date} required />
-        <Field id={`${idPrefix}-start`} name="startTime" label="Start" type="time" step={900} defaultValue={values.startTime} required />
-        <Field id={`${idPrefix}-end`} name="endTime" label="End" type="time" step={900} defaultValue={values.endTime} required />
+        <Field id={`${idPrefix}-start`} name="startTime" label="Start" type="time" step={900} defaultValue={values.startTime} />
+        <Field id={`${idPrefix}-end`} name="endTime" label="End" type="time" step={900} defaultValue={values.endTime} />
       </div>
       {state.overlap ? <CheckField id={`${idPrefix}-overlap`} name="allowOverlap" label="Book Anyway" /> : null}
       <div className="dw-inline">

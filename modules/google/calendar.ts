@@ -10,6 +10,7 @@ import { canViewInspections, listInspections } from "@/modules/inspections/servi
 import { canViewPreventive, listSchedules } from "@/modules/preventive/service";
 import { localToday } from "@/modules/finance/quotes";
 import { APP_NAME } from "@/server/config/brand";
+import { allDayDate } from "@/components/maintenance/format";
 
 /**
  * What goes on a person's Dwello calendar in one workspace: the same visits,
@@ -102,6 +103,12 @@ interface Draft {
   when: { kind: "timed"; startsAt: Date; endsAt: Date } | { kind: "day"; date: string };
 }
 
+/** A visit booked without times becomes an all-day event. */
+function visitWhen(startsAt: Date, endsAt: Date, timeZone: string): Draft["when"] {
+  const day = allDayDate(startsAt, endsAt, timeZone);
+  return day ? { kind: "day", date: day } : { kind: "timed", startsAt, endsAt };
+}
+
 /**
  * Calendar items for one person in one workspace. Runs inside that person's
  * withScope() with their own access context; portals are the ones they hold.
@@ -131,7 +138,7 @@ export async function calendarItems(tx: Transaction, context: AccessContext, por
           summary: `Visit: ${visit.workOrderTitle}`,
           detail: visit.contractorName,
           link: link(`/manager/work-orders/${visit.workOrderId}`),
-          when: { kind: "timed", startsAt: visit.startsAt, endsAt: visit.endsAt },
+          when: visitWhen(visit.startsAt, visit.endsAt, timeZone),
         });
       }
     }
@@ -146,7 +153,7 @@ export async function calendarItems(tx: Transaction, context: AccessContext, por
           summary: `Visit: ${visit.requestTitle}`,
           detail: visit.contractorName,
           link: link(`/tenant/requests/${visit.requestId}`),
-          when: { kind: "timed", startsAt: visit.startsAt, endsAt: visit.endsAt },
+          when: visitWhen(visit.startsAt, visit.endsAt, timeZone),
         });
       }
     }

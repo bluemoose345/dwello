@@ -36,7 +36,7 @@ export async function ScheduleScreen({ slug }: { slug: string }) {
                 <li key={visit.id} className="dw-agenda__item">
                   <span className="dw-agenda__time dw-number">{formatTimes(visit.startsAt, visit.endsAt, timezone)}</span>
                   <span className="dw-stack-sm">
-                    <Link href={`${base}/work-orders/${visit.workOrderId}`}>{`${visit.workOrderReference} · ${visit.workOrderTitle}`}</Link>
+                    <Link href={`${base}/work-orders/${visit.workOrderId}`}>{visit.workOrderTitle}</Link>
                     <span className="dw-muted">
                       {[visit.unitNumber ? `${visit.propertyName}, Unit ${visit.unitNumber}` : visit.propertyName, visit.contractorName].join(" · ")}
                     </span>

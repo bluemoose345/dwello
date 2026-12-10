@@ -183,12 +183,29 @@ svg {
   display: none;
 }
 
+.dw-account--topbar {
+  margin-left: auto;
+}
+
 .dw-account__button {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   list-style: none;
-  border-radius: 50%;
+  border-radius: 999px;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+}
+
+.dw-account__label {
+  display: grid;
+  max-width: 220px;
+  line-height: 1.25;
+  text-align: right;
+}
+
+.dw-account--sidebar .dw-account__label {
+  display: none;
 }
 
 .dw-account__button::-webkit-details-marker {
@@ -323,7 +340,12 @@ svg {
   transition: background 140ms ease, color 140ms ease;
 }
 
-.dw-nav__link:hover,
+.dw-nav__link:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  text-decoration: none;
+}
+
 .dw-nav__link[aria-current="page"] {
   background: linear-gradient(90deg, #117da2, #12668d);
   color: #fff;
@@ -481,6 +503,10 @@ svg {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--dwello-space-2);
+}
+
+.dw-inline--end {
+  justify-content: flex-end;
 }
 
 .dw-between {
@@ -724,6 +750,14 @@ svg {
 /* Short numbers inside a table row (e.g. reminder days) */
 .dw-input--number {
   width: 6.5rem;
+}
+
+/* A compact input inside a table row (e.g. a move-out date) */
+.dw-input--small {
+  width: auto;
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 12px;
 }
 
 .dw-table .dw-check {
@@ -1008,6 +1042,20 @@ svg {
   width: 100%;
   border-collapse: collapse;
   text-align: left;
+}
+
+/* Tables in stacked cards line up: a wide first column, the rest equal. */
+.dw-table--aligned {
+  min-width: 720px;
+  table-layout: fixed;
+}
+
+.dw-table--aligned th:first-child {
+  width: 34%;
+}
+
+.dw-table--aligned td {
+  overflow-wrap: anywhere;
 }
 
 .dw-table th,

@@ -158,7 +158,7 @@ describeDb("sending email from a person's own Gmail", () => {
   it("drafts contractor email for staff of the property only, and logs what was sent", async () => {
     const draft = await as(ids.admin, (tx, ctx) => workOrderEmailDraft(tx, ctx, ids.workOrder));
     expect(draft).toMatchObject({ to: "office@plumbing.example", toName: "Mail Plumbing" });
-    expect(draft!.subject).toMatch(/^WO-\d+: Fix Leak$/u);
+    expect(draft!.subject).toBe("Fix Leak");
     expect(draft!.text).toContain("1 Test St, Testville");
     expect(draft!.text).toContain("Unit 2");
     expect(await as(ids.pm, (tx, ctx) => workOrderEmailDraft(tx, ctx, ids.workOrder))).toBeNull();

@@ -278,7 +278,7 @@ export async function notifyWorkOrderStaff(
   if (!workOrder) return 0;
   const permission = notice.permission ?? "work_order.manage";
   const property = { kind: "property" as const, propertyId: workOrder.propertyId };
-  const detail = [`${workOrder.reference} · ${workOrder.title}`, notice.extra].filter(Boolean).join(" · ").slice(0, MAX_DETAIL);
+  const detail = [workOrder.title, notice.extra].filter(Boolean).join(" · ").slice(0, MAX_DETAIL);
   const rows: (typeof notifications.$inferInsert)[] = [];
   for (const userId of await membersWith(tx, context, sql`ro.relationship is null and rp.permission_code = ${permission}`)) {
     const recipient = await loadAccessContext(tx, userId, context.organization.id);
@@ -312,7 +312,7 @@ export async function notifyJobContractor(
   const workOrder = await workOrderFacts(tx, notice.workOrderId);
   // Contractors never see drafts.
   if (!workOrder?.contractorId || workOrder.status === "draft") return 0;
-  const detail = [`${workOrder.reference} · ${workOrder.title}`, notice.extra].filter(Boolean).join(" · ").slice(0, MAX_DETAIL);
+  const detail = [workOrder.title, notice.extra].filter(Boolean).join(" · ").slice(0, MAX_DETAIL);
   const rows: (typeof notifications.$inferInsert)[] = [];
   for (const userId of await contractorLogins(tx, context, workOrder.contractorId)) {
     const recipient = await loadAccessContext(tx, userId, context.organization.id);

@@ -14,6 +14,8 @@ import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { holdsAsStaff } from "@/server/authz/policy";
 import { CONTRACTOR_STATUS_LABELS, CONTRACTOR_STATUS_TONES, TRADE_LABELS } from "@/modules/contractors/labels";
 import { canManageContractors, listContractors, type ContractorFilter, type ContractorListItem } from "@/modules/contractors/service";
+import { formatPhone } from "@/server/format/phone";
+import { canImportContacts } from "@/modules/contractors/contact-import";
 
 export function tradeList(trades: readonly string[]): string {
   return trades.map((trade) => TRADE_LABELS[trade as keyof typeof TRADE_LABELS] ?? trade).join(", ");
@@ -32,7 +34,18 @@ export async function ContractorsScreen({ slug, filter }: { slug: string; filter
       <PageHeader
         title="Contractors"
         breadcrumbs={[{ label: "Dashboard", href: portalBase(slug, "manager") }, { label: "Contractors" }]}
-        actions={canManageContractors(context) ? <ButtonLink href={`${base}/new`}>Add Contractor</ButtonLink> : undefined}
+        actions={
+          canManageContractors(context) ? (
+            <span className="dw-inline">
+              {canImportContacts(context) ? (
+                <ButtonLink href={`${base}/import`} variant="secondary">
+                  Import Contacts
+                </ButtonLink>
+              ) : null}
+              <ButtonLink href={`${base}/new`}>Add Contractor</ButtonLink>
+            </span>
+          ) : undefined
+        }
       />
       <Card>
         <form method="get" action={base} className="dw-form-row" role="search">
@@ -85,7 +98,7 @@ export async function ContractorsScreen({ slug, filter }: { slug: string; filter
                 header: "Contact",
                 render: (item) => (
                   <div>
-                    <span className="dw-nowrap">{item.phone ?? "–"}</span>
+                    <span className="dw-nowrap">{item.phone ? formatPhone(item.phone) : "–"}</span>
                     {item.email ? <span className="dw-table__secondary">{item.email}</span> : null}
                   </div>
                 ),

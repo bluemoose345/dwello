@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useId, useState } from "react";
 import {
   addChangeOrderAction,
   authorizeWorkAction,
@@ -104,41 +104,92 @@ export function ChangeOrderForm({
   );
 }
 
-/** Approve with a maximum and conditions, decline, or ask a question. */
-export function DecisionForm({ orgSlug, portal, approvalId, rowVersion, amount }: { orgSlug: string; portal: Portal; approvalId: string; rowVersion: number; amount: string }) {
+/**
+ * A Withdraw button that sits in another form's button row. Its own form only
+ * carries the hidden fields; the button submits it through the form attribute.
+ */
+function useWithdraw(orgSlug: string, approvalId: string, rowVersion: number | undefined) {
+  const [state, action, pending] = useActionState<ApprovalActionState, FormData>(withdrawApprovalAction, {});
+  const formId = useId();
+  if (rowVersion === undefined) return { form: null, button: null, error: null };
+  return {
+    form: (
+      <form id={formId} action={action} hidden>
+        <input type="hidden" name="orgSlug" value={orgSlug} />
+        <input type="hidden" name="approvalId" value={approvalId} />
+        <input type="hidden" name="rowVersion" value={rowVersion} />
+      </form>
+    ),
+    button: (
+      <button type="submit" form={formId} className="dw-button dw-button--secondary" disabled={pending} aria-disabled={pending}>
+        {pending ? "Withdrawing…" : "Withdraw"}
+      </button>
+    ),
+    error: state.error ?? null,
+  };
+}
+
+/** Approve with a maximum and conditions, decline, or ask a question; Withdraw joins the row when allowed. */
+export function DecisionForm({
+  orgSlug,
+  portal,
+  approvalId,
+  rowVersion,
+  amount,
+  withdrawRowVersion,
+}: {
+  orgSlug: string;
+  portal: Portal;
+  approvalId: string;
+  rowVersion: number;
+  amount: string;
+  withdrawRowVersion?: number;
+}) {
   const [state, action, pending] = useActionState<ApprovalActionState, FormData>(decideApprovalAction, {});
+  const withdraw = useWithdraw(orgSlug, approvalId, withdrawRowVersion);
+  const error = state.error ?? withdraw.error;
   return (
-    <form action={action} className="dw-stack">
-      <input type="hidden" name="orgSlug" value={orgSlug} />
-      <input type="hidden" name="portal" value={portal} />
-      <input type="hidden" name="approvalId" value={approvalId} />
-      <input type="hidden" name="rowVersion" value={rowVersion} />
-      {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
-      <Field id="decision-maximum" name="maximum" label="Maximum" inputMode="decimal" autoComplete="off" maxLength={20} defaultValue={state.values?.maximum ?? amount} />
-      <TextAreaField id="decision-conditions" name="conditions" label="Conditions" maxLength={2000} rows={2} defaultValue={state.values?.conditions} />
-      <TextAreaField id="decision-note" name="note" label="Note" maxLength={2000} rows={3} defaultValue={state.values?.note} />
-      <div className="dw-inline">
-        <Busy pending={pending} label="Approve" busy="Saving…" name="decision" value="approved" />
-        <Busy pending={pending} label="Decline" busy="Saving…" name="decision" value="declined" secondary />
-        <Busy pending={pending} label="Ask Question" busy="Sending…" name="decision" value="info_requested" secondary />
-      </div>
-    </form>
+    <>
+      <form action={action} className="dw-stack">
+        <input type="hidden" name="orgSlug" value={orgSlug} />
+        <input type="hidden" name="portal" value={portal} />
+        <input type="hidden" name="approvalId" value={approvalId} />
+        <input type="hidden" name="rowVersion" value={rowVersion} />
+        {error ? <Alert tone="danger">{error}</Alert> : null}
+        <Field id="decision-maximum" name="maximum" label="Maximum" inputMode="decimal" autoComplete="off" maxLength={20} defaultValue={state.values?.maximum ?? amount} />
+        <TextAreaField id="decision-conditions" name="conditions" label="Conditions" maxLength={2000} rows={2} defaultValue={state.values?.conditions} />
+        <TextAreaField id="decision-note" name="note" label="Note" maxLength={2000} rows={3} defaultValue={state.values?.note} />
+        <div className="dw-inline">
+          <Busy pending={pending} label="Approve" busy="Saving…" name="decision" value="approved" />
+          <Busy pending={pending} label="Decline" busy="Saving…" name="decision" value="declined" secondary />
+          <Busy pending={pending} label="Ask Question" busy="Sending…" name="decision" value="info_requested" secondary />
+          {withdraw.button}
+        </div>
+      </form>
+      {withdraw.form}
+    </>
   );
 }
 
-export function RespondForm({ orgSlug, approvalId, rowVersion }: { orgSlug: string; approvalId: string; rowVersion: number }) {
+export function RespondForm({ orgSlug, approvalId, rowVersion, withdrawRowVersion }: { orgSlug: string; approvalId: string; rowVersion: number; withdrawRowVersion?: number }) {
   const [state, action, pending] = useActionState<ApprovalActionState, FormData>(respondApprovalAction, {});
+  const withdraw = useWithdraw(orgSlug, approvalId, withdrawRowVersion);
+  const error = state.error ?? withdraw.error;
   return (
-    <form action={action} className="dw-stack">
-      <input type="hidden" name="orgSlug" value={orgSlug} />
-      <input type="hidden" name="approvalId" value={approvalId} />
-      <input type="hidden" name="rowVersion" value={rowVersion} />
-      {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
-      <TextAreaField id="approval-answer" name="note" label="Answer" maxLength={2000} rows={3} defaultValue={state.values?.note} required />
-      <div className="dw-inline">
-        <Busy pending={pending} label="Send Answer" busy="Sending…" />
-      </div>
-    </form>
+    <>
+      <form action={action} className="dw-stack">
+        <input type="hidden" name="orgSlug" value={orgSlug} />
+        <input type="hidden" name="approvalId" value={approvalId} />
+        <input type="hidden" name="rowVersion" value={rowVersion} />
+        {error ? <Alert tone="danger">{error}</Alert> : null}
+        <TextAreaField id="approval-answer" name="note" label="Answer" maxLength={2000} rows={3} defaultValue={state.values?.note} required />
+        <div className="dw-inline">
+          <Busy pending={pending} label="Send Answer" busy="Sending…" />
+          {withdraw.button}
+        </div>
+      </form>
+      {withdraw.form}
+    </>
   );
 }
 

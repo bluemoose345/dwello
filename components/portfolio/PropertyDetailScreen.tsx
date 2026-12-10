@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { DoorOpen, Building2, Files } from "lucide-react";
+import { DoorOpen, Building2, Files, KeyRound, Users } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { portalBase } from "@/components/shell/PortalLayout";
 import { formatAddress } from "@/components/portfolio/PropertyTable";
@@ -15,6 +15,10 @@ import type { Portal } from "@/server/authz/catalog";
 import { getProperty, listUnits, type UnitView } from "@/modules/portfolio/service";
 import { LimitsCard } from "@/components/finance/LimitsCard";
 import { propertyLimits } from "@/modules/finance/approvals";
+import { propertyPeople, type TenantView } from "@/modules/portfolio/people";
+import { AddTenantForm, ChangeOwnerForm, MoveOutButton } from "@/components/portfolio/PropertyPeopleForms";
+import { Disclosure } from "@/components/ui/Disclosure";
+import { formatPhone } from "@/server/format/phone";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -34,13 +38,17 @@ export async function PropertyDetailScreen({ slug, portal, propertyId }: { slug:
     const limits = property && property.basis !== "occupant" ? await propertyLimits(tx, context, propertyId) : null;
     const documents =
       property && property.basis !== "occupant" ? await listDocuments(tx, context, { viewer: portal === "manager" ? "staff" : "owners", propertyId }) : [];
-    return { property, units, limits, documents };
+    const people = property && portal === "manager" ? await propertyPeople(tx, context, propertyId) : null;
+    return { property, units, limits, documents, people };
   });
-  const { property, units, limits, documents } = data;
+  const { property, units, limits, documents, people } = data;
   if (!property || property.basis === "occupant" || !units) notFound();
 
   const base = portalBase(slug, portal);
   const occupied = units.filter((unit) => unit.occupied).length;
+  const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
+  const formatDate = (iso: string | null) => (iso ? dateFormat.format(new Date(`${iso}T00:00:00Z`)) : "–");
+  const contact = (person: { email: string | null; phone: string | null }) => [formatPhone(person.phone), person.email].filter(Boolean).join(" · ");
 
   return (
     <>
@@ -88,6 +96,82 @@ export async function PropertyDetailScreen({ slug, portal, propertyId }: { slug:
           </div>
         </dl>
       </Card>
+      {people ? (
+        <div className="dw-grid dw-grid--2">
+          <Card title={people.owners.length > 1 ? `Owners (${people.owners.length})` : "Owner"} icon={<KeyRound size={16} aria-hidden="true" />}>
+            <div className="dw-stack">
+              {people.owners.length === 0 ? (
+                <EmptyState title="No Owner" />
+              ) : (
+                <dl className="dw-details">
+                  {people.owners.map((owner) => (
+                    <div key={owner.ownershipId}>
+                      <dt>Since {formatDate(owner.startsOn)}</dt>
+                      <dd>
+                        <span className="dw-table__primary">{owner.name}</span>
+                        {contact(owner) ? <span className="dw-table__secondary">{contact(owner)}</span> : null}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              {people.canChangeOwner && (people.parties.length > 0 || people.canAddParty) ? (
+                <Disclosure label={people.owners.length === 0 ? "Add Owner" : "Change Owner"}>
+                  <ChangeOwnerForm orgSlug={slug} propertyId={property.id} parties={people.parties} canAdd={people.canAddParty} today={people.today} />
+                </Disclosure>
+              ) : null}
+            </div>
+          </Card>
+          <Card title={`Tenants (${people.tenants.length})`} icon={<Users size={16} aria-hidden="true" />}>
+            <div className="dw-stack">
+              {people.tenants.length === 0 ? (
+                <EmptyState title="No Tenants" />
+              ) : (
+                <DataTable<TenantView>
+                  caption="Tenants"
+                  rows={people.tenants}
+                  rowKey={(tenant) => tenant.memberId}
+                  columns={[
+                    {
+                      key: "name",
+                      header: "Name",
+                      render: (tenant) => (
+                        <div>
+                          <span className="dw-table__primary">{tenant.name}</span>
+                          {contact(tenant) ? <span className="dw-table__secondary">{contact(tenant)}</span> : null}
+                        </div>
+                      ),
+                    },
+                    { key: "unit", header: "Unit", render: (tenant) => tenant.unitNumber },
+                    {
+                      key: "dates",
+                      header: "Dates",
+                      render: (tenant) => (tenant.movesOut ? `${formatDate(tenant.movedIn)} – ${formatDate(tenant.movesOut)}` : `${formatDate(tenant.movedIn)} –`),
+                    },
+                    ...(people.canManageTenants
+                      ? [
+                          {
+                            key: "actions",
+                            header: "Actions",
+                            align: "right" as const,
+                            render: (tenant: TenantView) => (
+                              <MoveOutButton orgSlug={slug} propertyId={property.id} memberId={tenant.memberId} name={tenant.name} today={people.today} />
+                            ),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              )}
+              {people.canManageTenants && people.units.length > 0 && (people.parties.length > 0 || people.canAddParty) ? (
+                <Disclosure label="Add Tenant">
+                  <AddTenantForm orgSlug={slug} propertyId={property.id} units={people.units} parties={people.parties} canAdd={people.canAddParty} today={people.today} />
+                </Disclosure>
+              ) : null}
+            </div>
+          </Card>
+        </div>
+      ) : null}
       <Card title="Units" icon={<DoorOpen size={16} aria-hidden="true" />} padded={units.length === 0}>
         {units.length === 0 ? (
           <EmptyState title="No Units" />

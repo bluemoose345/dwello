@@ -8,11 +8,12 @@ import { createInvitation, invitationEmail, recordInvitationEmailed, renewInvita
 import { sendEmail } from "@/modules/email/outgoing";
 import { publicAppUrl } from "@/modules/google/service";
 import { invitationPath } from "@/modules/identity/invitation-tokens";
-import { addMemberAccess, removeMemberAccess, setMemberStatus, type MemberChangeResult } from "@/modules/identity/members";
+import { addMemberAccess, removeMemberAccess, setMemberPhone, setMemberStatus, type MemberChangeResult } from "@/modules/identity/members";
 
 export interface InviteFormValues {
   email: string;
   displayName: string;
+  phone: string;
   roleKey: string;
   scope: string;
   propertyId: string;
@@ -58,6 +59,7 @@ export async function createInvitationAction(_previous: InvitationLinkState, for
   const values: InviteFormValues = {
     email: text(formData, "email", 320),
     displayName: text(formData, "displayName", 200),
+    phone: text(formData, "phone", 40),
     roleKey: text(formData, "roleKey", 64),
     scope: text(formData, "scope", 20),
     propertyId: text(formData, "propertyId", 64),
@@ -69,6 +71,7 @@ export async function createInvitationAction(_previous: InvitationLinkState, for
       createInvitation(tx, context, {
         email: values.email,
         displayName: values.displayName || undefined,
+        phone: values.phone || undefined,
         roleKey: values.roleKey,
         scope: values.scope,
         propertyId: values.scope === "property" ? values.propertyId || undefined : undefined,
@@ -172,4 +175,8 @@ export async function removeMemberAccessAction(_previous: MemberChangeState, for
 export async function setMemberStatusAction(_previous: MemberChangeState, formData: FormData): Promise<MemberChangeState> {
   const status = text(formData, "status", 20) === "suspended" ? "suspended" : "active";
   return memberChange(formData, (context, membershipId) => inWorkspace(context, (tx) => setMemberStatus(tx, context, { membershipId, status })));
+}
+
+export async function setMemberPhoneAction(_previous: MemberChangeState, formData: FormData): Promise<MemberChangeState> {
+  return memberChange(formData, (context, membershipId) => inWorkspace(context, (tx) => setMemberPhone(tx, context, { membershipId, phone: text(formData, "phone", 40) })));
 }

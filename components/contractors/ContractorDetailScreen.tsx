@@ -1,9 +1,10 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Building, ShieldCheck, Users } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { portalBase } from "@/components/shell/PortalLayout";
 import { tradeList } from "@/components/contractors/ContractorsScreen";
-import { AddComplianceForm, AddContactForm, ComplianceRowActions, RemoveContactButton } from "@/components/contractors/ContractorActions";
+import { AddComplianceForm, AddContactForm, ComplianceRowActions, EditContactForm, RemoveContactButton } from "@/components/contractors/ContractorActions";
 import { Badge } from "@/components/ui/Badge";
 import { ButtonLink } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -21,8 +22,9 @@ import {
   CONTRACTOR_STATUS_TONES,
 } from "@/modules/contractors/labels";
 import { getContractor, type ComplianceView, type ContactView } from "@/modules/contractors/service";
+import { formatPhone, phoneDigits } from "@/server/format/phone";
 
-export async function ContractorDetailScreen({ slug, contractorId }: { slug: string; contractorId: string }) {
+export async function ContractorDetailScreen({ slug, contractorId, editContactId = null }: { slug: string; contractorId: string; editContactId?: string | null }) {
   const { context } = await requirePortal(slug, "manager");
   if (!holdsAsStaff(context, "contractor.view")) notFound();
   const data = await inWorkspace(context, async (tx) => {
@@ -34,6 +36,7 @@ export async function ContractorDetailScreen({ slug, contractorId }: { slug: str
   const { contractor, documents } = data;
 
   const base = `${portalBase(slug, "manager")}/contractors`;
+  const editing = editContactId ? (contractor.contacts.find((contact) => contact.id === editContactId) ?? null) : null;
   const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
   const formatDate = (iso: string | null) => (iso ? dateFormat.format(new Date(`${iso}T00:00:00Z`)) : "–");
   const address = [contractor.addressLine1, contractor.city, [contractor.region, contractor.postalCode].filter(Boolean).join(" ")].filter(Boolean).join(", ");
@@ -71,7 +74,7 @@ export async function ContractorDetailScreen({ slug, contractorId }: { slug: str
             </div>
             <div>
               <dt>Phone</dt>
-              <dd>{contractor.phone ?? "–"}</dd>
+              <dd>{contractor.phone ? <a href={`tel:${phoneDigits(contractor.phone)}`}>{formatPhone(contractor.phone)}</a> : "–"}</dd>
             </div>
             <div>
               <dt>Email Address</dt>
@@ -118,7 +121,7 @@ export async function ContractorDetailScreen({ slug, contractorId }: { slug: str
                     render: (contact) => (
                       <div>
                         <span className="dw-table__primary">{contact.name}</span>
-                        <span className="dw-table__secondary">{[contact.phone, contact.email].filter(Boolean).join(" · ")}</span>
+                        <span className="dw-table__secondary">{[formatPhone(contact.phone), contact.email].filter(Boolean).join(" · ")}</span>
                       </div>
                     ),
                   },
@@ -133,12 +136,32 @@ export async function ContractorDetailScreen({ slug, contractorId }: { slug: str
                     ),
                   },
                   ...(contractor.canManage
-                    ? [{ key: "actions", header: "Actions", align: "right" as const, render: (contact: ContactView) => <RemoveContactButton orgSlug={slug} contactId={contact.id} name={contact.name} /> }]
+                    ? [
+                        {
+                          key: "actions",
+                          header: "Actions",
+                          align: "right" as const,
+                          render: (contact: ContactView) => (
+                            <span className="dw-inline dw-inline--end">
+                              <Link
+                                href={`${base}/${contractor.id}?contact=${contact.id}`}
+                                className="dw-button dw-button--quiet dw-button--small"
+                                aria-label={`Edit ${contact.name}`}
+                                scroll={false}
+                              >
+                                Edit
+                              </Link>
+                              <RemoveContactButton orgSlug={slug} contactId={contact.id} name={contact.name} />
+                            </span>
+                          ),
+                        },
+                      ]
                     : []),
                 ]}
               />
             ) : null}
-            {contractor.canManage ? <AddContactForm orgSlug={slug} contractorId={contractor.id} /> : null}
+            {contractor.canManage && editing ? <EditContactForm key={editing.id} orgSlug={slug} contact={editing} cancelHref={`${base}/${contractor.id}`} /> : null}
+            {contractor.canManage && !editing ? <AddContactForm orgSlug={slug} contractorId={contractor.id} /> : null}
           </div>
         </Card>
 

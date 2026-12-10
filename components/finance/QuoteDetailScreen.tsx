@@ -59,7 +59,7 @@ export async function QuoteDetailScreen({ slug, workOrderId, quoteId }: { slug: 
         breadcrumbs={[
           { label: "Dashboard", href: base },
           { label: "Work Orders", href: `${base}/work-orders` },
-          { label: quote.workOrder.reference, href: workOrderPath },
+          { label: quote.workOrder.title, href: workOrderPath },
           { label: quote.reference },
         ]}
         actions={<QuoteBadges status={quote.status} expired={latest?.expired} />}

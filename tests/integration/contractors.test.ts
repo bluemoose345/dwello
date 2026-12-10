@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Pool } from "pg";
 import type { Database } from "@/server/db/client";
 import { withScope } from "@/server/db/scope";
@@ -17,6 +17,7 @@ import {
   normalizeCompanyName,
   retireComplianceItem,
   retireContact,
+  updateContact,
   updateContractor,
   verifyComplianceItem,
 } from "@/modules/contractors/service";
@@ -98,6 +99,13 @@ describeDb("contractor directory", () => {
     expect(audit).toHaveLength(1);
   });
 
+  it("keeps phone numbers as 10 digits", async () => {
+    await expect(as(ids.admin, (tx, context) => createContractor(tx, context, { name: "Short Phone Co", phone: "555-0101" }))).rejects.toMatchObject({ code: "validation_failed" });
+    const created = await as(ids.admin, (tx, context) => createContractor(tx, context, { name: "Digits Co", phone: "+1 (330) 555-0199" }));
+    const stored = await db.execute<{ phone: string }>(sql`select phone from contractors.contractors where id = ${created.id}::uuid`);
+    expect(stored.rows[0]!.phone).toBe("3305550199");
+  });
+
   it("flags likely duplicates by name, phone or email unless confirmed", async () => {
     await expect(as(ids.admin, (tx, context) => createContractor(tx, context, { name: "ACME Plumbing" }))).rejects.toMatchObject({
       code: "conflict",
@@ -175,6 +183,36 @@ describeDb("contractor directory", () => {
     expect(detail.contacts.map((contact) => contact.name)).toEqual(["Billy Billing"]);
     await expect(as(ids.admin, (tx, context) => addContact(tx, context, { contractorId: item!.id, name: "X", role: "boss" }))).rejects.toMatchObject({
       code: "validation_failed",
+    });
+  });
+
+  it("edits a contact's name, role, phone, email and primary flag", async () => {
+    const [item] = await as(ids.admin, (tx, context) => listContractors(tx, context, { q: "Acme Plumbing LLC" }));
+    const added = await as(ids.admin, (tx, context) => addContact(tx, context, { contractorId: item!.id, name: "Erin Edit", role: "dispatch" }));
+    const contractorId = await as(ids.admin, (tx, context) =>
+      updateContact(tx, context, { contactId: added.id, name: "Erin Edited", role: "technician", phone: "(216) 555-0177", email: "Erin@Acme.test", isPrimary: true }),
+    );
+    expect(contractorId).toBe(item!.id);
+    const detail = (await as(ids.admin, (tx, context) => getContractor(tx, context, item!.id)))!;
+    expect(detail.contacts.find((contact) => contact.id === added.id)).toMatchObject({
+      name: "Erin Edited",
+      role: "technician",
+      phone: "2165550177",
+      email: "erin@acme.test",
+      isPrimary: true,
+    });
+    expect(detail.contacts.filter((contact) => contact.isPrimary)).toHaveLength(1);
+    const audit = await db.select().from(auditLogs).where(and(eq(auditLogs.resourceId, item!.id), eq(auditLogs.action, "contractor.contact_updated")));
+    expect(audit.at(-1)?.details).toMatchObject({ contactId: added.id, changed: ["name", "role", "phone", "email", "isPrimary"] });
+    await expect(as(ids.admin, (tx, context) => updateContact(tx, context, { contactId: added.id, name: "Erin", role: "technician", phone: "555" }))).rejects.toMatchObject({
+      code: "validation_failed",
+    });
+    await expect(as(ids.assistant, (tx, context) => updateContact(tx, context, { contactId: added.id, name: "Nope", role: "technician" }))).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    await as(ids.admin, (tx, context) => retireContact(tx, context, added.id));
+    await expect(as(ids.admin, (tx, context) => updateContact(tx, context, { contactId: added.id, name: "Gone", role: "technician" }))).rejects.toMatchObject({
+      code: "not_found",
     });
   });
 

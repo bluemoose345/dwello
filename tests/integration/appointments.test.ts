@@ -8,6 +8,7 @@ import type { AccessContext } from "@/server/authz/policy";
 import { auditLogs } from "@/server/audit/schema";
 import { occupancies, occupancyMembers, propertyOwnerships } from "@/modules/portfolio/schema";
 import { appointments } from "@/modules/maintenance/schema";
+import { allDayDate, formatWindow } from "@/components/maintenance/format";
 import { createContractor, addContact, updateContractor, getContractor } from "@/modules/contractors/service";
 import { createRequest, getRequest } from "@/modules/maintenance/requests";
 import { assignContractor, changeWorkOrderStatus, createWorkOrder, getWorkOrder } from "@/modules/maintenance/work-orders";
@@ -132,8 +133,8 @@ describeDb("appointments", () => {
       as(ids.admin, (tx, context) => scheduleAppointment(tx, context, { workOrderId, date: day(5), startTime: "12:00", endTime: "09:00" })),
     ).rejects.toMatchObject({ code: "validation_failed", message: "End must be after start." });
     await expect(
-      as(ids.admin, (tx, context) => scheduleAppointment(tx, context, { workOrderId, date: day(-2), startTime: "09:00", endTime: "10:00" })),
-    ).rejects.toMatchObject({ code: "validation_failed", message: "Pick a time in the future." });
+      as(ids.admin, (tx, context) => scheduleAppointment(tx, context, { workOrderId, date: day(5), startTime: "09:00", endTime: "" })),
+    ).rejects.toMatchObject({ code: "validation_failed", message: "Enter an end time." });
     await expect(
       as(ids.admin, (tx, context) => scheduleAppointment(tx, context, { workOrderId, date: "next tuesday", startTime: "09:00", endTime: "10:00" })),
     ).rejects.toMatchObject({ code: "validation_failed", message: "Enter a date." });
@@ -147,6 +148,21 @@ describeDb("appointments", () => {
     await expect(
       as(ids.otherAdmin, (tx, context) => scheduleAppointment(tx, context, { workOrderId, date: day(5), startTime: "09:00", endTime: "10:00" }), ids.otherOrg),
     ).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("records past visits and visits without times, which run all day", async () => {
+    const workOrderId = await assignedWorkOrder();
+    const past = await as(ids.admin, (tx, context) => scheduleAppointment(tx, context, { workOrderId, date: day(-30), startTime: "08:00", endTime: "16:00", allowOverlap: true }));
+    const allDay = await as(ids.admin, (tx, context) => scheduleAppointment(tx, context, { workOrderId, date: day(-29), startTime: "", endTime: "", allowOverlap: true }));
+    const list = await visits(workOrderId);
+    const timed = list.find((visit) => visit.id === past.id)!;
+    expect([timed.localDate, timed.localStart, timed.localEnd]).toEqual([day(-30), "08:00", "16:00"]);
+    const whole = list.find((visit) => visit.id === allDay.id)!;
+    expect([whole.localDate, whole.localStart, whole.localEnd]).toEqual([day(-29), "", ""]);
+    const timezone = await as(ids.admin, async (_tx, context) => context.organization.timezone);
+    expect(allDayDate(whole.startsAt, whole.endsAt, timezone)).toBe(day(-29));
+    expect(formatWindow(whole.startsAt, whole.endsAt, timezone)).toMatch(/· All Day$/);
+    expect(allDayDate(timed.startsAt, timed.endsAt, timezone)).toBeNull();
   });
 
   it("warns about double booking unless told to book anyway", async () => {

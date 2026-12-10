@@ -109,7 +109,7 @@ export async function ConversationScreen({ slug, portal, conversationId }: { slu
                   <dt>Work Order</dt>
                   <dd>
                     <Link href={`${base}/work-orders/${conversation.workOrder.id}`}>
-                      {conversation.workOrder.reference} {conversation.workOrder.title}
+                      {conversation.workOrder.title}
                     </Link>
                   </dd>
                 </div>

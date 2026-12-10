@@ -10,6 +10,7 @@ import { TabLinks } from "@/components/ui/TabLinks";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { holdsAnywhere, holdsAsStaff } from "@/server/authz/policy";
 import { listWorkOrders } from "@/modules/maintenance/work-orders";
+import { canImportWorkOrders } from "@/modules/maintenance/work-order-import";
 
 /** Work orders: staff in the manager portal, owners (their properties, read-only) in the landlord portal. */
 export async function WorkOrdersScreen({ slug, view, portal = "manager" }: { slug: string; view?: string; portal?: "manager" | "landlord" }) {
@@ -25,7 +26,18 @@ export async function WorkOrdersScreen({ slug, view, portal = "manager" }: { slu
       <PageHeader
         title="Work Orders"
         breadcrumbs={[{ label: "Dashboard", href: base }, { label: "Work Orders" }]}
-        actions={!owners && holdsAsStaff(context, "work_order.manage") ? <ButtonLink href={`${listPath}/new`}>New Work Order</ButtonLink> : undefined}
+        actions={
+          !owners && holdsAsStaff(context, "work_order.manage") ? (
+            <span className="dw-inline">
+              {canImportWorkOrders(context) ? (
+                <ButtonLink href={`${listPath}/import`} variant="secondary">
+                  Import
+                </ButtonLink>
+              ) : null}
+              <ButtonLink href={`${listPath}/new`}>New Work Order</ButtonLink>
+            </span>
+          ) : undefined
+        }
       />
       <TabLinks
         label="Work Order Views"

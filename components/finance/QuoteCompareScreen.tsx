@@ -101,7 +101,7 @@ export async function QuoteCompareScreen({ slug, workOrderId }: { slug: string; 
         breadcrumbs={[
           { label: "Dashboard", href: base },
           { label: "Work Orders", href: `${base}/work-orders` },
-          { label: data.workOrder.reference, href: workOrderPath },
+          { label: data.workOrder.title, href: workOrderPath },
           { label: "Compare" },
         ]}
       />

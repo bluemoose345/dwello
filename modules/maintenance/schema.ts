@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, boolean, check, date, foreignKey, index, pgSchema, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, boolean, check, date, foreignKey, index, numeric, pgSchema, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { actorColumns, timestamps } from "@/server/db/columns";
 import { organizations, parties, users } from "@/modules/identity/schema";
 import { occupancies, properties, units } from "@/modules/portfolio/schema";
@@ -214,6 +214,10 @@ export const workOrders = maintenance.table(
     contractorContactId: uuid("contractor_contact_id"),
     targetDate: date("target_date"),
     accessNotes: text("access_notes"),
+    /** Recorded by hand or from an imported work list; invoices remain the formal charge. */
+    startedOn: date("started_on"),
+    estimatedCost: numeric("estimated_cost", { precision: 12, scale: 2 }),
+    actualCost: numeric("actual_cost", { precision: 12, scale: 2 }),
     authorizedAt: timestamp("authorized_at", { withTimezone: true }),
     authorizedBy: uuid("authorized_by").references(() => users.id),
     completedAt: timestamp("completed_at", { withTimezone: true }),
@@ -253,6 +257,7 @@ export const workOrders = maintenance.table(
     check("work_orders_title_length", sql`char_length(btrim(${t.title})) between 1 and 120`),
     check("work_orders_description_length", sql`char_length(btrim(${t.description})) between 1 and 4000`),
     check("work_orders_access_notes_length", sql`${t.accessNotes} is null or char_length(${t.accessNotes}) <= 1000`),
+    check("work_orders_costs_check", sql`coalesce(${t.estimatedCost}, 0) >= 0 and coalesce(${t.actualCost}, 0) >= 0`),
     check("work_orders_contact_needs_contractor", sql`${t.contractorContactId} is null or ${t.contractorId} is not null`),
     check(
       "work_orders_assigned_has_contractor",
@@ -382,7 +387,8 @@ export const appointments = maintenance.table(
     check("appointments_status_check", sql`${t.status} in (${inList(APPOINTMENT_STATUSES)})`),
     check("appointments_response_check", sql`${t.tenantResponse} in (${inList(APPOINTMENT_RESPONSES)})`),
     check("appointments_contractor_response_check", sql`${t.contractorResponse} in (${inList(APPOINTMENT_RESPONSES)})`),
-    check("appointments_window_check", sql`${t.endsAt} > ${t.startsAt} and ${t.endsAt} - ${t.startsAt} <= interval '24 hours'`),
+    // 25 hours: an all-day visit on the day clocks fall back runs midnight to midnight.
+    check("appointments_window_check", sql`${t.endsAt} > ${t.startsAt} and ${t.endsAt} - ${t.startsAt} <= interval '25 hours'`),
     index("appointments_org_start_idx").on(t.organizationId, t.startsAt),
     index("appointments_work_order_idx").on(t.organizationId, t.workOrderId),
     index("appointments_contractor_idx").on(t.organizationId, t.contractorId, t.startsAt),

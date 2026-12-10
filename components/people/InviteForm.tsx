@@ -11,6 +11,7 @@ import {
 import { Alert } from "@/components/ui/Alert";
 import { CopyField } from "@/components/ui/CopyField";
 import { Field } from "@/components/ui/Field";
+import { PhoneField } from "@/components/ui/PhoneField";
 import { SelectField } from "@/components/ui/SelectField";
 import type { InvitationOptions } from "@/modules/identity/invitations";
 
@@ -205,6 +206,7 @@ function InviteFields({ orgSlug, options, initial }: { orgSlug: string; options:
         value={displayName}
         onChange={(event) => setDisplayName(event.target.value)}
       />
+      <PhoneField id="invite-phone" name="phone" autoComplete="off" defaultValue={initial?.phone ?? ""} />
     </>
   );
 }

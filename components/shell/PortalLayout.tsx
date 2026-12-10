@@ -13,6 +13,7 @@ import { canViewPreventive } from "@/modules/preventive/service";
 import { canViewInspections } from "@/modules/inspections/service";
 import { canExportWorkspace } from "@/server/backup/export";
 import { canViewQuoteRequests } from "@/modules/finance/contractor-work";
+import { canViewRent } from "@/modules/rent/service";
 
 export function portalBase(slug: string, portal: Portal): string {
   return `/o/${slug}/${PORTALS[portal].path}`;
@@ -71,6 +72,7 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
         ...approvals,
         ...invoices,
         ...budgets,
+        ...(canViewRent(context) ? [{ href: `${base}/rent`, label: "Rent", icon: "rent" as const }] : []),
         ...documents,
         ...(holdsAsStaff(context, "contractor.view")
           ? [{ href: `${base}/contractors`, label: "Contractors", icon: "contractors" as const, matchPrefix: true }]

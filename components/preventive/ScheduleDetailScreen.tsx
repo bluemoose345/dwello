@@ -155,7 +155,7 @@ export async function ScheduleDetailScreen({ slug, portal, scheduleId }: { slug:
                     <OccurrenceActions orgSlug={slug} occurrenceId={item.id} name={schedule.name} />
                   ) : item.workOrder ? (
                     <span className="dw-inline">
-                      {manager ? <Link href={`${base}/work-orders/${item.workOrder.id}`}>{item.workOrder.reference}</Link> : item.workOrder.reference}
+                      {manager ? <Link href={`${base}/work-orders/${item.workOrder.id}`}>{item.workOrder.title}</Link> : item.workOrder.title}
                       <WorkOrderStatusBadge status={item.workOrder.status as WorkOrderStatus} />
                     </span>
                   ) : (

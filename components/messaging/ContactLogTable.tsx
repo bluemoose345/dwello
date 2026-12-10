@@ -38,7 +38,7 @@ export function ContactLogTable({ orgSlug, entries, basePath, timezone }: { orgS
                 {entry.workOrder ? (
                   <>
                     {" · "}
-                    <Link href={`${basePath}/work-orders/${entry.workOrder.id}`}>{entry.workOrder.reference}</Link>
+                    <Link href={`${basePath}/work-orders/${entry.workOrder.id}`}>{entry.workOrder.title}</Link>
                   </>
                 ) : null}
                 {entry.request ? (

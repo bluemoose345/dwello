@@ -22,6 +22,7 @@ import { getRequest, isOpenStatus, type RequestEventView } from "@/modules/maint
 import { workOrdersForRequest } from "@/modules/maintenance/work-orders";
 import { appointmentsForRequest } from "@/modules/maintenance/appointments";
 import { listRequestPhotos } from "@/modules/maintenance/photos";
+import { formatPhone, phoneDigits } from "@/server/format/phone";
 
 function eventTitle(event: RequestEventView): string {
   switch (event.eventType) {
@@ -197,7 +198,7 @@ export async function RequestDetailScreen({ slug, portal, requestId }: { slug: s
                   {workOrders.map((order) => (
                     <li key={order.id ?? order.reference} className="dw-between">
                       <span>
-                        <Link href={`${base}/work-orders/${order.id}`}>{order.reference}</Link> · {order.contractorName ?? "Unassigned"}
+                        <Link href={`${base}/work-orders/${order.id}`}>{order.title}</Link> · {order.contractorName ?? "Unassigned"}
                       </span>
                       <WorkOrderStatusBadge status={order.status} />
                     </li>
@@ -236,7 +237,7 @@ export async function RequestDetailScreen({ slug, portal, requestId }: { slug: s
                 {workOrders.map((order, index) => (
                   <li key={index} className="dw-between">
                     <span>{order.contractorName}</span>
-                    {order.contractorPhone ? <a href={`tel:${order.contractorPhone}`}>{order.contractorPhone}</a> : null}
+                    {order.contractorPhone ? <a href={`tel:${phoneDigits(order.contractorPhone)}`}>{formatPhone(order.contractorPhone)}</a> : null}
                   </li>
                 ))}
               </ul>

@@ -32,11 +32,11 @@ export async function NewMessageScreen({ slug, portal, workOrderId, kind }: { sl
         title="New Message"
         breadcrumbs={
           workOrder
-            ? [{ label: "Dashboard", href: base }, { label: "Work Orders", href: `${base}/work-orders` }, { label: workOrder.reference, href: `${base}/work-orders/${workOrder.id}` }, { label: "New Message" }]
+            ? [{ label: "Dashboard", href: base }, { label: "Work Orders", href: `${base}/work-orders` }, { label: workOrder.title, href: `${base}/work-orders/${workOrder.id}` }, { label: "New Message" }]
             : [{ label: portal === "tenant" ? "My Home" : "Dashboard", href: base }, { label: "Messages", href: `${base}/messages` }, { label: "New Message" }]
         }
       />
-      <Card title={workOrder ? `${workOrder.reference} ${workOrder.title}` : "Message"} icon={<MessageSquare size={16} aria-hidden="true" />}>
+      <Card title={workOrder ? workOrder.title : "Message"} icon={<MessageSquare size={16} aria-hidden="true" />}>
         <NewMessageForm orgSlug={slug} portal={portal} locations={locations} workOrderId={workOrder?.id} defaultKind={defaultKind} />
       </Card>
     </>

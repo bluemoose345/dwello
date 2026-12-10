@@ -261,7 +261,7 @@ export interface ClaimView {
   status: ClaimStatus;
   amount: number | null;
   note: string | null;
-  workOrder: { id: string; reference: string } | null;
+  workOrder: { id: string; reference: string; title: string } | null;
 }
 
 export interface AssetEventView {
@@ -349,8 +349,8 @@ export async function getAsset(tx: Transaction, context: AccessContext, portal: 
   const warrantyRows = await tx.execute<{ id: string; provider: string; coverage: WarrantyCoverage; starts_on: string; ends_on: string; registration_number: string | null; terms: string | null }>(sql`
     select w.id, w.provider, w.coverage, w.starts_on::text as starts_on, w.ends_on::text as ends_on, w.registration_number, w.terms
     from assets.warranties w where w.asset_id = ${assetId}::uuid order by w.ends_on desc, w.created_at desc`);
-  const claimRows = await tx.execute<{ id: string; warranty_id: string; claimed_on: string; status: ClaimStatus; amount: string | null; note: string | null; work_order_id: string | null; work_order_reference: string | null }>(sql`
-    select c.id, c.warranty_id, c.claimed_on::text as claimed_on, c.status, c.amount::text as amount, c.note, c.work_order_id, wo.reference as work_order_reference
+  const claimRows = await tx.execute<{ id: string; warranty_id: string; claimed_on: string; status: ClaimStatus; amount: string | null; note: string | null; work_order_id: string | null; work_order_reference: string | null; work_order_title: string | null }>(sql`
+    select c.id, c.warranty_id, c.claimed_on::text as claimed_on, c.status, c.amount::text as amount, c.note, c.work_order_id, wo.reference as work_order_reference, wo.title as work_order_title
     from assets.warranty_claims c
     join assets.warranties w on w.id = c.warranty_id
     left join maintenance.work_orders wo on wo.id = c.work_order_id
@@ -373,7 +373,7 @@ export async function getAsset(tx: Transaction, context: AccessContext, portal: 
         status: claim.status,
         amount: claim.amount === null ? null : decimalToCents(claim.amount),
         note: claim.note,
-        workOrder: staff && claim.work_order_id && claim.work_order_reference ? { id: claim.work_order_id, reference: claim.work_order_reference } : null,
+        workOrder: staff && claim.work_order_id && claim.work_order_reference ? { id: claim.work_order_id, reference: claim.work_order_reference, title: claim.work_order_title ?? claim.work_order_reference } : null,
       })),
   }));
 

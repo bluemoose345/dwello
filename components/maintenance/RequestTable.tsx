@@ -52,5 +52,5 @@ export function RequestTable({
     { key: "reported", header: "Reported", render: (request) => <span className="dw-nowrap">{dateFormat.format(request.createdAt)}</span> },
   ];
 
-  return <DataTable caption="Requests" columns={columns} rows={requests} rowKey={(request) => request.id} />;
+  return <DataTable caption="Requests" columns={columns} rows={requests} rowKey={(request) => request.id} aligned />;
 }

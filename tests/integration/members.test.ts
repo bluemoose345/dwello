@@ -5,7 +5,7 @@ import type { Database } from "@/server/db/client";
 import { withScope } from "@/server/db/scope";
 import { loadAccessContext } from "@/server/authz/access-context";
 import type { AccessContext } from "@/server/authz/policy";
-import { addMemberAccess, getMemberDetail, removeMemberAccess, setMemberStatus } from "@/modules/identity/members";
+import { addMemberAccess, getMemberDetail, removeMemberAccess, setMemberPhone, setMemberStatus } from "@/modules/identity/members";
 import { TEST_DATABASE_URL, addMember, assignRole, createOrganization, createProperty, createTestDatabase, createUser } from "@/tests/support/db";
 
 const describeDb = TEST_DATABASE_URL ? describe : describe.skip;
@@ -125,5 +125,17 @@ describeDb("member page (change access, suspend)", () => {
     const audit = await db.execute<{ action: string }>(sql`
       select action from audit.audit_logs where organization_id = ${ids.org}::uuid and action like 'membership.%' and outcome = 'success' order by occurred_at`);
     expect(audit.rows.map((row) => row.action)).toEqual(["membership.suspended", "membership.reactivated"]);
+  });
+  it("keeps phone numbers as digits: an administrator for anyone, everyone for themselves", async () => {
+    expect(await errorOf(as(ids.admin, (tx, context) => setMemberPhone(tx, context, { membershipId: ids.staffMembership, phone: "(216) 555-0123" })))).toBe("none");
+    expect(await errorOf(as(ids.staff, (tx, context) => setMemberPhone(tx, context, { membershipId: ids.staffMembership, phone: "216.555.0199" })))).toBe("none");
+    expect(await errorOf(as(ids.staff, (tx, context) => setMemberPhone(tx, context, { membershipId: ids.pmMembership, phone: "2165550100" })))).toBe("forbidden");
+    expect(await errorOf(as(ids.admin, (tx, context) => setMemberPhone(tx, context, { membershipId: ids.pmMembership, phone: "12345" })))).toBe("validation_failed");
+    const detail = await as(ids.admin, (tx, context) => getMemberDetail(tx, context, ids.staffMembership));
+    expect(detail).toMatchObject({ phone: "2165550199", canEditPhone: true });
+    const audit = await db.execute<{ details: Record<string, unknown> }>(sql`
+      select details from audit.audit_logs where organization_id = ${ids.org}::uuid and action = 'membership.phone_changed' order by occurred_at`);
+    expect(audit.rows).toHaveLength(2);
+    expect(JSON.stringify(audit.rows)).not.toContain("555");
   });
 });
