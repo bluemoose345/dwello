@@ -1603,6 +1603,29 @@ svg {
   overflow-wrap: anywhere;
 }
 
+/* Editable line items: one row per line, inputs fill their cells. */
+.dw-lines td {
+  vertical-align: middle;
+}
+
+.dw-lines .dw-input,
+.dw-lines .dw-select {
+  width: 100%;
+  min-width: 0;
+}
+
+.dw-lines__kind {
+  min-width: 140px;
+}
+
+.dw-lines__description {
+  min-width: 220px;
+}
+
+.dw-lines__number {
+  width: 120px;
+}
+
 /* Tablet */
 
 @media (max-width: 1180px) {

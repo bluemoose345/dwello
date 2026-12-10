@@ -7,8 +7,8 @@ import { workOrders } from "@/modules/maintenance/schema";
 import { properties } from "@/modules/portfolio/schema";
 
 /**
- * Finance (spec 6): quotes, approvals and change orders; invoices and
- * payments follow. Money is numeric(12,2) in the organization's currency and
+ * Finance (spec 6): quotes, approvals, change orders and invoices; payments
+ * and budgets follow. Money is numeric(12,2) in the organization's currency and
  * is never handled as floating point: the service works in whole cents.
  *
  * A quote is one contractor's bid for one work order. Each figure the
@@ -325,5 +325,129 @@ export const workAuthorizations = finance.table(
     check("work_authorizations_emergency_note", sql`${t.kind} <> 'emergency' or ${t.note} is not null`),
     check("work_authorizations_conditions_length", noteLength(t.conditions)),
     check("work_authorizations_note_length", noteLength(t.note)),
+  ],
+);
+
+/**
+ * Invoices (spec 6): the contractor's actual charge. An invoice belongs to one
+ * property and is allocated to its work orders. Lines, allocations and
+ * reviews are insert-only; a wrong invoice is voided (with a reason) and
+ * recorded again, so posted facts are never rewritten. The contractor's
+ * invoice number is unique per contractor among invoices that aren't void.
+ */
+export const INVOICE_STATUSES = ["received", "verified", "disputed", "voided"] as const;
+export const INVOICE_LINE_KINDS = ["labour", "materials", "equipment", "travel", "other"] as const;
+export const INVOICE_REVIEW_OUTCOMES = ["verified", "disputed", "voided"] as const;
+
+export const invoices = finance.table(
+  "invoices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    reference: text("reference").notNull(),
+    propertyId: uuid("property_id").notNull(),
+    contractorId: uuid("contractor_id").notNull(),
+    /** The contractor's own invoice number. */
+    externalReference: text("external_reference").notNull(),
+    invoiceDate: date("invoice_date").notNull(),
+    dueOn: date("due_on"),
+    receivedOn: date("received_on").notNull(),
+    currency: text("currency").notNull(),
+    subtotal: numeric("subtotal", { precision: 12, scale: 2 }).notNull(),
+    tax: money("tax"),
+    total: numeric("total", { precision: 12, scale: 2 }).notNull(),
+    status: text("status").notNull().default("received"),
+    ...timestamps(),
+    ...actorColumns(),
+  },
+  (t) => [
+    unique("invoices_org_id_key").on(t.organizationId, t.id),
+    unique("invoices_org_reference_key").on(t.organizationId, t.reference),
+    uniqueIndex("invoices_contractor_number_idx")
+      .on(t.organizationId, t.contractorId, sql`lower(${t.externalReference})`)
+      .where(sql`${t.status} <> 'voided'`),
+    index("invoices_status_idx").on(t.organizationId, t.status, t.dueOn),
+    index("invoices_property_idx").on(t.organizationId, t.propertyId, t.invoiceDate),
+    index("invoices_contractor_idx").on(t.organizationId, t.contractorId, t.invoiceDate),
+    foreignKey({ name: "invoices_property_fk", columns: [t.organizationId, t.propertyId], foreignColumns: [properties.organizationId, properties.id] }),
+    foreignKey({ name: "invoices_contractor_fk", columns: [t.organizationId, t.contractorId], foreignColumns: [contractors.organizationId, contractors.id] }),
+    check("invoices_external_reference_length", sql`char_length(${t.externalReference}) between 1 and 100`),
+    check("invoices_currency_check", sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check("invoices_amounts_check", sql`${t.subtotal} >= 0 and ${t.tax} >= 0 and ${t.total} = ${t.subtotal} + ${t.tax} and ${t.total} > 0`),
+    check("invoices_due_check", sql`${t.dueOn} is null or ${t.dueOn} >= ${t.invoiceDate}`),
+    check("invoices_status_check", sql`${t.status} in (${inList(INVOICE_STATUSES)})`),
+  ],
+);
+
+export const invoiceLineItems = finance.table(
+  "invoice_line_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    invoiceId: uuid("invoice_id").notNull(),
+    lineNumber: integer("line_number").notNull(),
+    kind: text("kind").notNull(),
+    description: text("description").notNull(),
+    quantity: numeric("quantity", { precision: 10, scale: 2 }).notNull(),
+    unitPrice: numeric("unit_price", { precision: 12, scale: 2 }).notNull(),
+    amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("invoice_line_items_number_key").on(t.organizationId, t.invoiceId, t.lineNumber),
+    foreignKey({ name: "invoice_line_items_invoice_fk", columns: [t.organizationId, t.invoiceId], foreignColumns: [invoices.organizationId, invoices.id] }),
+    check("invoice_line_items_number_check", sql`${t.lineNumber} > 0`),
+    check("invoice_line_items_kind_check", sql`${t.kind} in (${inList(INVOICE_LINE_KINDS)})`),
+    check("invoice_line_items_description_length", sql`char_length(${t.description}) between 1 and 500`),
+    check("invoice_line_items_amount_check", sql`${t.quantity} > 0 and ${t.unitPrice} >= 0 and ${t.amount} = round(${t.quantity} * ${t.unitPrice}, 2)`),
+  ],
+);
+
+export const invoiceAllocations = finance.table(
+  "invoice_allocations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    invoiceId: uuid("invoice_id").notNull(),
+    workOrderId: uuid("work_order_id").notNull(),
+    amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("invoice_allocations_work_order_key").on(t.organizationId, t.invoiceId, t.workOrderId),
+    index("invoice_allocations_work_order_idx").on(t.organizationId, t.workOrderId),
+    foreignKey({ name: "invoice_allocations_invoice_fk", columns: [t.organizationId, t.invoiceId], foreignColumns: [invoices.organizationId, invoices.id] }),
+    foreignKey({ name: "invoice_allocations_work_order_fk", columns: [t.organizationId, t.workOrderId], foreignColumns: [workOrders.organizationId, workOrders.id] }),
+    check("invoice_allocations_amount_check", sql`${t.amount} > 0`),
+  ],
+);
+
+/** Each verification, dispute or void, with the checks as they stood then. */
+export const invoiceVerifications = finance.table(
+  "invoice_verifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    invoiceId: uuid("invoice_id").notNull(),
+    outcome: text("outcome").notNull(),
+    checks: jsonb("checks").notNull(),
+    note: text("note"),
+    actorUserId: uuid("actor_user_id").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("invoice_verifications_invoice_idx").on(t.organizationId, t.invoiceId, t.createdAt),
+    foreignKey({ name: "invoice_verifications_invoice_fk", columns: [t.organizationId, t.invoiceId], foreignColumns: [invoices.organizationId, invoices.id] }),
+    check("invoice_verifications_outcome_check", sql`${t.outcome} in (${inList(INVOICE_REVIEW_OUTCOMES)})`),
+    check("invoice_verifications_note_check", sql`${t.outcome} = 'verified' or ${t.note} is not null`),
+    check("invoice_verifications_note_length", noteLength(t.note)),
   ],
 );

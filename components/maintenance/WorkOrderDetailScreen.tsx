@@ -15,6 +15,8 @@ import { QuotesCard } from "@/components/finance/QuotesCard";
 import { AuthorizationCard } from "@/components/finance/AuthorizationCard";
 import { ChangeOrdersCard } from "@/components/finance/ChangeOrdersCard";
 import { workOrderChanges } from "@/modules/finance/change-orders";
+import { InvoicesCard } from "@/components/finance/InvoicesCard";
+import { workOrderInvoices } from "@/modules/finance/invoices";
 import { workOrderAuthorization } from "@/modules/finance/approvals";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { holdsAsStaff } from "@/server/authz/policy";
@@ -61,6 +63,8 @@ function eventTitle(event: WorkOrderEventView): string {
       return `Approval Withdrawn · ${event.toValue ?? ""}`;
     case "change_order_added":
       return `Change Added · ${event.toValue ?? ""}`;
+    case "invoice_recorded":
+      return `Invoice Recorded · ${event.toValue ?? ""}`;
     default:
       return "Updated";
   }
@@ -80,12 +84,13 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
     const canQuote = canManageQuotes(context, workOrder.propertyId) && QUOTABLE_STATUSES.includes(workOrder.status) && !workOrder.authorizedAt;
     const authorization = await workOrderAuthorization(tx, context, workOrder);
     const changes = await workOrderChanges(tx, context, workOrder);
+    const invoices = await workOrderInvoices(tx, context, workOrder);
     const quoted = new Set(quotes.map((quote) => quote.contractorId));
     const quoteContractors = canQuote ? (options ?? (await workOrderOptions(tx, context))).contractors.filter((contractor) => !quoted.has(contractor.id)) : null;
-    return { workOrder, options, linkable, visits, photos, quotes, quoteContractors, authorization, changes };
+    return { workOrder, options, linkable, visits, photos, quotes, quoteContractors, authorization, changes, invoices };
   });
   if (!data) notFound();
-  const { workOrder, options, linkable, visits, photos, quotes, quoteContractors, authorization, changes } = data;
+  const { workOrder, options, linkable, visits, photos, quotes, quoteContractors, authorization, changes, invoices } = data;
   const timezone = context.organization.timezone;
   const canSchedule = workOrder.canManage && Boolean(workOrder.contractorId) && SCHEDULABLE_STATUSES.includes(workOrder.status);
 
@@ -170,6 +175,10 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
 
           {changes && (changes.items.length > 0 || changes.canAuthorize || changes.canRequest) ? (
             <ChangeOrdersCard orgSlug={slug} basePath={base} workOrderId={workOrder.id} rowVersion={workOrder.rowVersion} data={changes} />
+          ) : null}
+
+          {invoices && (invoices.items.length > 0 || invoices.canRecord) ? (
+            <InvoicesCard basePath={base} workOrderId={workOrder.id} data={invoices} currency={context.organization.currency} />
           ) : null}
 
           {photos.length > 0 ? (

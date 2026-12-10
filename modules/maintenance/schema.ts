@@ -191,6 +191,7 @@ export const WORK_ORDER_EVENT_TYPES = [
   "approval_info_requested",
   "approval_withdrawn",
   "change_order_added",
+  "invoice_recorded",
 ] as const;
 
 export const workOrders = maintenance.table(

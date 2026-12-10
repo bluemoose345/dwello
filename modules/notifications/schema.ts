@@ -12,7 +12,7 @@ import { organizations, users } from "@/modules/identity/schema";
 export const messaging = pgSchema("messaging");
 
 export const NOTIFICATION_PORTALS = ["manager", "landlord", "tenant"] as const;
-export const NOTIFICATION_RESOURCES = ["maintenance_request", "work_order", "approval_request"] as const;
+export const NOTIFICATION_RESOURCES = ["maintenance_request", "work_order", "approval_request", "invoice"] as const;
 
 export const notifications = messaging.table(
   "notifications",
@@ -40,7 +40,7 @@ export const notifications = messaging.table(
     index("notifications_recipient_idx").on(t.organizationId, t.recipientUserId, t.createdAt),
     index("notifications_unread_idx").on(t.organizationId, t.recipientUserId).where(sql`${t.readAt} is null`),
     check("notifications_portal_check", sql`${t.portal} in ('manager', 'landlord', 'tenant')`),
-    check("notifications_resource_check", sql`${t.resourceType} in ('maintenance_request', 'work_order', 'approval_request')`),
+    check("notifications_resource_check", sql`${t.resourceType} in ('maintenance_request', 'work_order', 'approval_request', 'invoice')`),
     check("notifications_title_length", sql`char_length(${t.title}) between 1 and 80`),
     check("notifications_detail_length", sql`${t.detail} is null or char_length(${t.detail}) <= 300`),
   ],

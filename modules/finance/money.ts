@@ -42,3 +42,23 @@ export function formatMoney(cents: number, currency: string): string {
 export function moneyInput(cents: number): string {
   return cents === 0 ? "" : centsToDecimal(cents);
 }
+
+/** Parses a quantity such as "2", "1.5" or "0.25" into hundredths (numeric(10,2)). Zero, empty or anything else is null. */
+export function parseQuantity(input: string | null | undefined): number | null {
+  const cleaned = (input ?? "").replace(/[\s,]/g, "");
+  const match = /^(\d{1,8})(?:\.(\d{1,2}))?$/.exec(cleaned);
+  if (!match) return null;
+  const hundredths = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
+  return hundredths > 0 ? hundredths : null;
+}
+
+/** Quantity (hundredths) × unit price (cents), rounded half up to whole cents, as Postgres round(numeric, 2) does. */
+export function lineAmount(quantityHundredths: number, unitCents: number): number {
+  const product = BigInt(quantityHundredths) * BigInt(unitCents);
+  return Number((product + BigInt(50)) / BigInt(100));
+}
+
+/** A quantity in hundredths for display, e.g. 150 → "1.5", 200 → "2". */
+export function formatQuantity(hundredths: number): string {
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(hundredths / 100);
+}

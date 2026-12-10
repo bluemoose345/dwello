@@ -16,7 +16,7 @@ import { notifications } from "@/modules/notifications/schema";
  * than that person may see (no internal notes, costs or other tenants).
  */
 
-export type NotificationResource = "maintenance_request" | "work_order" | "approval_request";
+export type NotificationResource = "maintenance_request" | "work_order" | "approval_request" | "invoice";
 
 interface RequestFacts {
   id: string;
@@ -189,6 +189,46 @@ export async function notifyAboutApproval(tx: Transaction, context: AccessContex
   return rows.length;
 }
 
+/** Tells staff who verify invoices at the property about an invoice (manager portal). Returns how many were created. */
+export async function notifyInvoiceVerifiers(
+  tx: Transaction,
+  context: AccessContext,
+  notice: { eventType: string; invoiceId: string; propertyId: string; title: string; detail: string },
+): Promise<number> {
+  const result = await tx.execute<{ user_id: string }>(sql`
+    select distinct m.user_id
+    from identity.organization_memberships m
+    join identity.users u on u.id = m.user_id
+    join identity.role_assignments ra on ra.membership_id = m.id
+    join identity.roles ro on ro.id = ra.role_id
+    join identity.role_permissions rp on rp.role_id = ro.id
+    where m.organization_id = ${context.organization.id}::uuid
+      and m.status = 'active' and m.effective_from <= now() and (m.effective_until is null or m.effective_until > now())
+      and u.status = 'active'
+      and ra.revoked_at is null and ra.effective_from <= now() and (ra.effective_until is null or ra.effective_until > now())
+      and m.user_id <> ${context.userId}::uuid
+      and ro.relationship is null and rp.permission_code = 'invoice.verify'`);
+  const property = { kind: "property" as const, propertyId: notice.propertyId };
+  const rows: (typeof notifications.$inferInsert)[] = [];
+  for (const { user_id: userId } of result.rows) {
+    const recipient = await loadAccessContext(tx, userId, context.organization.id);
+    if (!recipient || accessBasis(recipient, "invoice.verify", property) !== "staff") continue;
+    rows.push({
+      organizationId: context.organization.id,
+      recipientUserId: userId,
+      portal: "manager",
+      eventType: notice.eventType,
+      title: notice.title,
+      detail: notice.detail.slice(0, MAX_DETAIL),
+      resourceType: "invoice",
+      resourceId: notice.invoiceId,
+      actorUserId: context.userId,
+    });
+  }
+  if (rows.length > 0) await tx.insert(notifications).values(rows);
+  return rows.length;
+}
+
 /** Requests linked to a work order, for notices about the job. */
 export async function linkedRequestIds(tx: Transaction, workOrderId: string): Promise<string[]> {
   const result = await tx.execute<{ request_id: string }>(sql`
@@ -272,5 +312,6 @@ export async function markAllNotificationsRead(tx: Transaction, context: AccessC
 export function notificationPath(slug: string, target: { portal: Portal; resourceType: NotificationResource; resourceId: string }): string {
   if (target.resourceType === "work_order") return `/o/${slug}/manager/work-orders/${target.resourceId}`;
   if (target.resourceType === "approval_request") return `/o/${slug}/${target.portal}/approvals/${target.resourceId}`;
+  if (target.resourceType === "invoice") return `/o/${slug}/${target.portal}/invoices/${target.resourceId}`;
   return `/o/${slug}/${target.portal}/requests/${target.resourceId}`;
 }

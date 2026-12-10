@@ -31,6 +31,9 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
   const approvals: NavItem[] = holdsAnywhere(context, "approval.view")
     ? [{ href: `${base}/approvals`, label: "Approvals", icon: "approvals", matchPrefix: true, count: counts.approvals, countKey: "approvals", countUnit: "Pending" }]
     : [];
+  const invoices: NavItem[] = holdsAnywhere(context, "invoice.view")
+    ? [{ href: `${base}/invoices`, label: "Invoices", icon: "invoices", matchPrefix: true, count: counts.invoices, countKey: "invoices", countUnit: "To Verify" }]
+    : [];
   switch (portal) {
     case "manager":
       return [
@@ -43,6 +46,7 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
             ]
           : []),
         ...approvals,
+        ...invoices,
         ...(holdsAsStaff(context, "contractor.view")
           ? [{ href: `${base}/contractors`, label: "Contractors", icon: "contractors" as const, matchPrefix: true }]
           : []),
@@ -55,6 +59,7 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
         { href: base, label: "Dashboard", icon: "dashboard" },
         ...requests,
         ...approvals,
+        ...invoices,
         { href: `${base}/properties`, label: "My Properties", icon: "properties", matchPrefix: true },
         notifications,
       ];

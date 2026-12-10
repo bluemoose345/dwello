@@ -6,8 +6,9 @@ import { requestSummary } from "@/modules/maintenance/requests";
 import { rescheduleRequestCount } from "@/modules/maintenance/appointments";
 import { unreadNotificationCount } from "@/modules/notifications/service";
 import { pendingApprovalCount } from "@/modules/finance/approvals";
+import { invoicesToVerifyCount } from "@/modules/finance/invoices";
 
-export type NavCountKey = "requests" | "schedule" | "approvals" | "notifications";
+export type NavCountKey = "requests" | "schedule" | "approvals" | "invoices" | "notifications";
 export type NavCounts = Record<NavCountKey, number>;
 
 /** The badges in a portal's navigation: work waiting on this person, in one transaction. */
@@ -21,6 +22,8 @@ export function navCounts(context: AccessContext, portal: Portal): Promise<NavCo
     schedule: portal === "manager" && holdsAsStaff(context, "work_order.view") ? await rescheduleRequestCount(tx, context) : 0,
     // Approvers see how many requests wait on their decision.
     approvals: portal !== "tenant" && holdsAnywhere(context, "approval.decide") ? await pendingApprovalCount(tx, context) : 0,
+    // Staff who verify invoices see how many wait on verification.
+    invoices: portal === "manager" && holdsAsStaff(context, "invoice.verify") ? await invoicesToVerifyCount(tx, context) : 0,
     notifications: await unreadNotificationCount(tx, context),
   }));
 }
