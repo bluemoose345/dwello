@@ -7,11 +7,13 @@ import { DecisionForm, RespondForm, WithdrawForm } from "@/components/finance/Ap
 import { ApprovalStatusBadge } from "@/components/finance/QuoteBadges";
 import { QuoteCompareTable } from "@/components/finance/QuoteCompareScreen";
 import { formatDay } from "@/components/maintenance/WorkOrderTable";
+import { WarrantyDetail } from "@/components/assets/WarrantyDetail";
 import { Card } from "@/components/ui/Card";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { accessBasis } from "@/server/authz/policy";
 import { APPROVAL_ACTION_LABELS } from "@/modules/finance/labels";
 import { centsToDecimal, formatMoney } from "@/modules/finance/money";
+import { coveringWarranties } from "@/modules/assets/service";
 import { getApproval } from "@/modules/finance/approvals";
 import { quotesForWorkOrder } from "@/modules/finance/quotes";
 import { CATEGORY_LABELS, PRIORITY_LABELS, label } from "@/modules/maintenance/labels";
@@ -23,10 +25,11 @@ export async function ApprovalDetailScreen({ slug, portal, approvalId }: { slug:
     const approval = await getApproval(tx, context, approvalId);
     if (!approval) return null;
     const quotes = await quotesForWorkOrder(tx, context, { id: approval.workOrderId, propertyId: approval.propertyId });
-    return { approval, quotes };
+    const warranties = await coveringWarranties(tx, context, approval.propertyId, [approval.workOrderId]);
+    return { approval, quotes, warranties };
   });
   if (!data) notFound();
-  const { approval, quotes } = data;
+  const { approval, quotes, warranties } = data;
 
   const base = portalBase(slug, portal);
   const staff = portal === "manager" && accessBasis(context, "work_order.view", { kind: "property", propertyId: approval.propertyId }) === "staff";
@@ -85,6 +88,7 @@ export async function ApprovalDetailScreen({ slug, portal, approvalId }: { slug:
                   <dt>Priority</dt>
                   <dd>{label(PRIORITY_LABELS, approval.workOrderPriority)}</dd>
                 </div>
+                <WarrantyDetail warranties={warranties} />
                 {approval.quoteReference ? (
                   <div>
                     <dt>Quote</dt>

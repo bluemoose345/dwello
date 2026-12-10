@@ -787,6 +787,49 @@ export async function workOrderAssets(tx: Transaction, context: AccessContext, w
   };
 }
 
+export interface CoveringWarranty {
+  assetId: string;
+  assetName: string;
+  state: WarrantyState;
+  provider: string;
+  coverage: WarrantyCoverage;
+  endsOn: string;
+}
+
+/**
+ * Warranties in force today on the assets linked to some work orders at one
+ * property, so whoever approves or pays sees possible coverage first (spec 10).
+ * Staff and owners only, like the asset register.
+ */
+export async function coveringWarranties(tx: Transaction, context: AccessContext, propertyId: string, workOrderIds: string[]): Promise<CoveringWarranty[]> {
+  if (workOrderIds.length === 0) return [];
+  const basis = accessBasis(context, "asset.view", property(propertyId));
+  if (basis !== "staff" && basis !== "owner") return [];
+  const today = localToday(context.organization.timezone);
+  const ids = sql.join(
+    workOrderIds.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+  const found = await tx.execute<{ asset_id: string; name: string; provider: string; coverage: WarrantyCoverage; starts_on: string; ends_on: string }>(sql`
+    select distinct on (a.id) a.id as asset_id, a.name, w.provider, w.coverage, w.starts_on::text as starts_on, w.ends_on::text as ends_on
+    from assets.work_order_assets l
+    join assets.assets a on a.id = l.asset_id
+    join assets.warranties w on w.asset_id = a.id
+    where l.work_order_id in (${ids}) and l.removed_at is null and a.property_id = ${propertyId}::uuid
+      and w.starts_on <= ${today}::date and w.ends_on >= ${today}::date
+    order by a.id, w.ends_on desc`);
+  return found.rows
+    .map((row) => ({
+      assetId: row.asset_id,
+      assetName: row.name,
+      state: warrantyState({ startsOn: row.starts_on, endsOn: row.ends_on }, today),
+      provider: row.provider,
+      coverage: row.coverage,
+      endsOn: row.ends_on,
+    }))
+    .sort((a, b) => a.assetName.localeCompare(b.assetName));
+}
+
 const linkInput = z.object({ workOrderId: z.uuid(), assetId: z.uuid() });
 
 async function linkTarget(tx: Transaction, context: AccessContext, raw: unknown) {
