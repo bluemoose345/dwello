@@ -141,6 +141,20 @@
       "when": 1796862890462,
       "tag": "0019_work_order_quote_events",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796864327067,
+      "tag": "0020_approvals",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796864336490,
+      "tag": "0021_approvals_security",
+      "breakpoints": true
     }
   ]
 }

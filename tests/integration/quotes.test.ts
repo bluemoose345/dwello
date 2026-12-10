@@ -149,7 +149,7 @@ describeDb("quotes", () => {
     await expect(as(ids.otherAdmin, (tx, context) => requestQuote(tx, context, { workOrderId: workOrder.id, contractorId: ids.acme }), ids.otherOrg)).rejects.toMatchObject({ code: "not_found" });
   });
 
-  it("selects one with a reason, declines and keeps the rest", async () => {
+  it("selects one with a reason and keeps the rest open until the work is authorized", async () => {
     const workOrder = await newWorkOrder();
     const acme = await ask(workOrder.id, ids.acme);
     const beta = await ask(workOrder.id, ids.beta);
@@ -166,21 +166,35 @@ describeDb("quotes", () => {
     ).rejects.toMatchObject({ message: "Record the quote first." });
     await as(ids.admin, (tx, context) => selectQuote(tx, context, { quoteId: acme.id, versionId: latest.latest!.id, rowVersion: latest.rowVersion, note: "Earliest start; warranty." }));
 
-    const list = await as(ids.admin, (tx, context) => quotesForWorkOrder(tx, context, { id: workOrder.id, propertyId: ids.propA }));
+    let list = await as(ids.admin, (tx, context) => quotesForWorkOrder(tx, context, { id: workOrder.id, propertyId: ids.propA }));
     expect(list.map((item) => [item.contractorName, item.status, item.decisionNote])).toEqual([
       ["Juliet Roofing", "selected", "Earliest start; warranty."],
-      ["Kilo Roofs", "declined", "Another quote selected."],
-      ["Lima Gutters", "declined", "Another quote selected."],
+      ["Kilo Roofs", "received", null],
+      ["Lima Gutters", "requested", null],
     ]);
     expect(list[0]!.selectedVersionId).toBe(latest.latest!.id);
     expect(list[1]!.latest!.total).toBe(25000);
     expect(await workOrderStatus(workOrder.id)).toBe("awaiting_authorization");
-
     await expect(record(acme.id, { labour: "300" })).rejects.toMatchObject({ code: "conflict", message: "This quote is closed." });
-    const declined = (await quote(beta.id))!;
-    await expect(as(ids.admin, (tx, context) => selectQuote(tx, context, { quoteId: beta.id, versionId: declined.latest!.id, rowVersion: declined.rowVersion, note: "x" }))).rejects.toMatchObject({
-      code: "conflict",
+
+    // Switching the choice puts the first one back.
+    const other = (await quote(beta.id))!;
+    await as(ids.admin, (tx, context) => selectQuote(tx, context, { quoteId: beta.id, versionId: other.latest!.id, rowVersion: other.rowVersion, note: "Cheaper." }));
+    list = await as(ids.admin, (tx, context) => quotesForWorkOrder(tx, context, { id: workOrder.id, propertyId: ids.propA }));
+    expect(list.map((item) => item.status)).toEqual(["received", "selected", "requested"]);
+
+    // Assigning the selected contractor authorizes the work; the rest are declined and kept.
+    const current = (await as(ids.admin, (tx, context) => getWorkOrder(tx, context, workOrder.id)))!;
+    await expect(as(ids.admin, (tx, context) => assignContractor(tx, context, { workOrderId: workOrder.id, contractorId: ids.acme, rowVersion: current.rowVersion }))).rejects.toMatchObject({
+      message: "Assign Kilo Roofs, whose quote was selected.",
     });
+    await as(ids.admin, (tx, context) => assignContractor(tx, context, { workOrderId: workOrder.id, contractorId: ids.beta, rowVersion: current.rowVersion }));
+    list = await as(ids.admin, (tx, context) => quotesForWorkOrder(tx, context, { id: workOrder.id, propertyId: ids.propA }));
+    expect(list.map((item) => [item.contractorName, item.status, item.decisionNote])).toEqual([
+      ["Juliet Roofing", "declined", "Another quote selected."],
+      ["Kilo Roofs", "selected", "Cheaper."],
+      ["Lima Gutters", "declined", "Another quote selected."],
+    ]);
   });
 
   it("refuses an expired or outdated version", async () => {

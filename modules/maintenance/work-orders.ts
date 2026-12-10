@@ -1,6 +1,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { recordAudit } from "@/server/audit/record";
+import { ensureAuthorized } from "@/modules/finance/authority";
 import { accessBasis, propertyFilter, type AccessContext } from "@/server/authz/policy";
 import type { PermissionCode } from "@/server/authz/catalog";
 import type { Transaction } from "@/server/db/scope";
@@ -439,14 +440,6 @@ async function checkContractor(tx: Transaction, contractorId: string, contactId:
   return contractor.name;
 }
 
-/** Delegated authorization: recorded once, by whoever first authorizes or assigns. */
-async function recordAuthorization(tx: Transaction, context: AccessContext, workOrderId: string): Promise<void> {
-  const result = await tx.execute(sql`
-    update maintenance.work_orders set authorized_at = now(), authorized_by = ${context.userId}::uuid
-    where id = ${workOrderId}::uuid and authorized_at is null returning id`);
-  if (result.rows.length > 0) await audit(tx, context, "work_order.authorized", workOrderId, { basis: "delegated" });
-}
-
 /**
  * Cancels the work order's scheduled visits (all, or only those booked with
  * contractors other than keepContractorId). Returns how many were cancelled.
@@ -591,7 +584,7 @@ export async function createWorkOrder(tx: Transaction, context: AccessContext, r
   }
   if (contractorName) {
     await workOrderEvent(tx, context, created.id, { eventType: "assigned", toValue: contractorName });
-    await recordAuthorization(tx, context, created.id);
+    await ensureAuthorized(tx, context, { id: created.id, propertyId: input.propertyId, priority: input.priority }, { contractorId: input.contractorId });
     await audit(tx, context, "work_order.assigned", created.id, { contractorId: input.contractorId });
     await syncRequests(tx, context, created.id, status, { notify: false });
     await notifyContractorAssigned(tx, context, created.id);
@@ -650,7 +643,7 @@ export async function applyWorkOrderStatus(tx: Transaction, context: AccessConte
       closed_at = case when ${to} in ('closed', 'cancelled') then now() when ${to} = 'reopened' then null else closed_at end,
       updated_by = ${context.userId}::uuid
     where id = ${current.id}::uuid`);
-  if (to === "authorized" || to === "assigned") await recordAuthorization(tx, context, current.id);
+  if (to === "authorized" || to === "assigned") await ensureAuthorized(tx, context, current, { contractorId: current.contractorId });
   await workOrderEvent(tx, context, current.id, { eventType: "status_changed", fromValue: current.status, toValue: to, body: note });
   await audit(tx, context, "work_order.status_changed", current.id, { from: current.status, to });
   await syncRequests(tx, context, current.id, to);
@@ -688,7 +681,7 @@ export async function assignContractor(tx: Transaction, context: AccessContext, 
       status = ${nextStatus}, updated_by = ${context.userId}::uuid
     where id = ${current.id}::uuid`);
   await workOrderEvent(tx, context, current.id, { eventType: "assigned", toValue: name });
-  await recordAuthorization(tx, context, current.id);
+  await ensureAuthorized(tx, context, current, { contractorId: input.contractorId });
   await audit(tx, context, "work_order.assigned", current.id, { contractorId: input.contractorId, previousContractorId: current.contractorId });
   if (nextStatus !== current.status) {
     await workOrderEvent(tx, context, current.id, { eventType: "status_changed", fromValue: current.status, toValue: nextStatus });

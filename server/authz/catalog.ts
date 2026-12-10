@@ -54,6 +54,11 @@ export const PERMISSIONS = {
   // Finance (spec 6). Never held by tenants or technicians.
   "quote.view": { category: "finance", description: "View contractor quotes" },
   "quote.manage": { category: "finance", description: "Request, record, select and decline quotes" },
+  "work_order.authorize": { category: "finance", description: "Authorize work within the property's approval limits" },
+  "approval.view": { category: "finance", description: "View approval requests" },
+  "approval.request": { category: "finance", description: "Ask for approval of work above the limits" },
+  "approval.decide": { category: "finance", description: "Approve, decline or question work", security: true },
+  "approval.policy.manage": { category: "finance", description: "Set a property's approval limits", security: true },
 } as const satisfies Record<string, { category: string; description: string; security?: boolean }>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -93,6 +98,7 @@ const PORTFOLIO_READ: PermissionCode[] = ["property.view", "unit.view", "occupan
 const MAINTENANCE_ALL: PermissionCode[] = ["request.view", "request.create", "request.comment", "request.triage", "work_order.view", "work_order.manage", "appointment.respond"];
 const CONTRACTORS_ALL: PermissionCode[] = ["contractor.view", "contractor.manage"];
 const QUOTES_ALL: PermissionCode[] = ["quote.view", "quote.manage"];
+const APPROVALS_STAFF: PermissionCode[] = ["approval.view", "approval.request"];
 
 const PORTFOLIO_WRITE: PermissionCode[] = [
   "property.create",
@@ -128,6 +134,10 @@ export const SYSTEM_ROLES = [
       ...MAINTENANCE_ALL,
       ...CONTRACTORS_ALL,
       ...QUOTES_ALL,
+      ...APPROVALS_STAFF,
+      "work_order.authorize",
+      "approval.decide",
+      "approval.policy.manage",
     ],
   },
   {
@@ -146,6 +156,8 @@ export const SYSTEM_ROLES = [
       ...MAINTENANCE_ALL,
       ...CONTRACTORS_ALL,
       ...QUOTES_ALL,
+      ...APPROVALS_STAFF,
+      "work_order.authorize",
     ],
   },
   {
@@ -155,7 +167,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", ...PORTFOLIO_READ, ...MAINTENANCE_ALL, ...CONTRACTORS_ALL, ...QUOTES_ALL],
+    permissions: ["portal.manager.access", "organization.view", ...PORTFOLIO_READ, ...MAINTENANCE_ALL, ...CONTRACTORS_ALL, ...QUOTES_ALL, ...APPROVALS_STAFF],
   },
   {
     key: "technician",
@@ -191,7 +203,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", "property.view", "unit.view", "work_order.view", "contractor.view", "quote.view"],
+    permissions: ["portal.manager.access", "organization.view", "property.view", "unit.view", "work_order.view", "contractor.view", "quote.view", "approval.view"],
   },
   {
     key: "auditor",
@@ -200,7 +212,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", "audit.view", ...PORTFOLIO_READ, "request.view", "work_order.view", "contractor.view", "quote.view"],
+    permissions: ["portal.manager.access", "organization.view", "audit.view", ...PORTFOLIO_READ, "request.view", "work_order.view", "contractor.view", "quote.view", "approval.view"],
   },
   {
     key: "landlord",
@@ -209,7 +221,7 @@ export const SYSTEM_ROLES = [
     portal: "landlord",
     assignableScopes: ["organization"],
     relationship: "ownership",
-    permissions: ["portal.landlord.access", "property.view", "unit.view", "occupancy.view", "request.view", "quote.view"],
+    permissions: ["portal.landlord.access", "property.view", "unit.view", "occupancy.view", "request.view", "quote.view", "approval.view", "approval.decide", "approval.policy.manage"],
   },
   {
     key: "tenant",

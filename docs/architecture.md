@@ -145,11 +145,31 @@ administrator copies the link and sends it themselves.
   figures received. Versions are insert-only (no UPDATE grant), so a selection always points at the exact figures
   chosen. Money is `numeric(12,2)`, handled as integer cents in TypeScript and read back as text; a check constraint
   keeps `total = labour + materials + equipment + travel - discount + tax`.
-- Staff with `quote.manage` for the property request, record, select (reason required) and decline. Selecting declines
-  the other open quotes, keeps them, and moves the work order to Awaiting Authorization. Expired versions (past Valid
-  Until in the organization's time zone) can't be selected until a new version is recorded.
-- Quotes can change only while the work order is Draft, Awaiting Quote, Awaiting Authorization or Reopened.
+- Staff with `quote.manage` for the property request, record, select (reason required) and decline. Selecting moves
+  the work order to Awaiting Authorization; the selection can change until the work is authorized, and the other open
+  quotes are declined only then. Expired versions (past Valid Until in the organization's time zone) can't be
+  selected until a new version is recorded.
+- Quotes can change only while the work order is Draft, Awaiting Quote or Awaiting Authorization and not yet
+  authorized, and not while an approval request is open.
 - `quote.view`: managers, accounts, auditors and owners of the property. Tenants and technicians never see quotes.
+
+## Approvals and authorization (spec 6)
+
+- `finance.approval_policies` holds one row per property: approval limit, emergency limit and quotes required. A
+  property without a row has no limits. Owners (landlord with `approval.policy.manage`) and administrators set them.
+- Work is authorized before a contractor is assigned or the work order moves to Authorized. Every authorization is a
+  row in the insert-only `finance.work_authorizations` ledger with its kind (delegated, emergency or approved), the
+  exact quote version, the amount and a JSON snapshot of the authority used (permission, basis, limits). The
+  authorized total is the sum of the ledger.
+- Delegated: staff with `work_order.authorize` within the limit. Emergency: emergency priority within the emergency
+  limit, reason required, owners notified. Anything else needs an approval request (APR reference, one open per work
+  order, quotes required enforced) decided by `approval.decide` holders: approve (maximum at least the amount, quote
+  version unchanged), decline (reason; the quote is declined and the work order goes back to Awaiting Quote) or ask a
+  question (status Info Requested until staff answer). Requests and decisions are insert-only apart from the
+  request's status.
+- Assigning someone other than the selected quote's contractor, or using an expired quote, is refused.
+- The Approvals page lists requests for decision makers in the manager and landlord portals; the nav badge counts
+  open requests.
 
 ## Styles
 

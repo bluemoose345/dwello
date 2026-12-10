@@ -6,6 +6,7 @@ import type { Transaction } from "@/server/db/scope";
 import { AppError, forbidden, notFoundError, validationFailed } from "@/server/http/errors";
 import { MONEY_FIELDS, QUOTE_STATUSES } from "@/modules/finance/schema";
 import { centsToDecimal, decimalToCents, parseCents } from "@/modules/finance/money";
+import { openApproval } from "@/modules/finance/authority";
 import { applyWorkOrderStatus, workOrderEvent, type LockedWorkOrder, type WorkOrderStatus } from "@/modules/maintenance/work-orders";
 
 /**
@@ -15,15 +16,16 @@ import { applyWorkOrderStatus, workOrderEvent, type LockedWorkOrder, type WorkOr
  * reason; the others are declined and kept. Landlords may view quotes for
  * properties they own. Tenants and technicians never see quotes.
  *
- * Selecting a quote moves the work order to Awaiting Authorization; assigning
- * the contractor (or, later, an approval) authorizes the work.
+ * Selecting a quote moves the work order to Awaiting Authorization. The
+ * choice can change until the work is authorized (within the delegated limit,
+ * or by approval); then the other open quotes are declined and kept.
  */
 
 export type QuoteStatus = (typeof QUOTE_STATUSES)[number];
 export type MoneyField = (typeof MONEY_FIELDS)[number];
 
-/** Work order statuses in which quotes may be requested, recorded or selected. */
-export const QUOTABLE_STATUSES: readonly WorkOrderStatus[] = ["draft", "awaiting_quote", "awaiting_authorization", "reopened"];
+/** Work order statuses in which quotes may be requested, recorded or selected (before the work is authorized). */
+export const QUOTABLE_STATUSES: readonly WorkOrderStatus[] = ["draft", "awaiting_quote", "awaiting_authorization"];
 
 export interface QuoteVersionView {
   id: string;
@@ -227,8 +229,9 @@ export async function workOrderQuotes(
 
 export async function getQuote(tx: Transaction, context: AccessContext, quoteId: string): Promise<QuoteDetail | null> {
   if (!z.uuid().safeParse(quoteId).success) return null;
-  const found = await tx.execute<{ id: string; reference: string; title: string; property_id: string; status: WorkOrderStatus }>(sql`
-    select w.id, w.reference, w.title, w.property_id, w.status from finance.quotes q join maintenance.work_orders w on w.id = q.work_order_id
+  const found = await tx.execute<{ id: string; reference: string; title: string; property_id: string; status: WorkOrderStatus; authorized: boolean }>(sql`
+    select w.id, w.reference, w.title, w.property_id, w.status, w.authorized_at is not null as authorized
+    from finance.quotes q join maintenance.work_orders w on w.id = q.work_order_id
     where q.id = ${quoteId}::uuid`);
   const workOrder = found.rows[0];
   if (!workOrder || !canView(context, workOrder.property_id)) return null;
@@ -241,7 +244,7 @@ export async function getQuote(tx: Transaction, context: AccessContext, quoteId:
     ...toQuote(row),
     versions: versions.rows.map(toVersion),
     workOrder: { id: workOrder.id, reference: workOrder.reference, title: workOrder.title, propertyId: workOrder.property_id, status: workOrder.status },
-    canManage: canManageQuotes(context, workOrder.property_id) && QUOTABLE_STATUSES.includes(workOrder.status),
+    canManage: canManageQuotes(context, workOrder.property_id) && QUOTABLE_STATUSES.includes(workOrder.status) && !workOrder.authorized,
   };
 }
 
@@ -252,12 +255,21 @@ export async function getQuote(tx: Transaction, context: AccessContext, quoteId:
 /** Locks a work order whose quotes the caller may manage (not found when they may not see it). */
 async function lockWorkOrder(tx: Transaction, context: AccessContext, workOrderId: string): Promise<LockedWorkOrder> {
   if (!z.uuid().safeParse(workOrderId).success) throw notFoundError();
-  const result = await tx.execute<{ id: string; property_id: string; status: WorkOrderStatus; priority: string; contractor_id: string | null; row_version: number }>(sql`
-    select w.id, w.property_id, w.status, w.priority, w.contractor_id, w.row_version from maintenance.work_orders w where w.id = ${workOrderId}::uuid for update`);
+  const result = await tx.execute<{
+    id: string;
+    property_id: string;
+    status: WorkOrderStatus;
+    priority: string;
+    contractor_id: string | null;
+    row_version: number;
+    authorized: boolean;
+  }>(sql`
+    select w.id, w.property_id, w.status, w.priority, w.contractor_id, w.row_version, w.authorized_at is not null as authorized
+    from maintenance.work_orders w where w.id = ${workOrderId}::uuid for update`);
   const row = result.rows[0];
   if (!row || (!canView(context, row.property_id) && accessBasis(context, "work_order.view", { kind: "property", propertyId: row.property_id }) !== "staff")) throw notFoundError();
   if (!canManageQuotes(context, row.property_id)) throw forbidden();
-  if (!QUOTABLE_STATUSES.includes(row.status)) throw new AppError("conflict", "Quotes can't be changed at this stage.");
+  if (!QUOTABLE_STATUSES.includes(row.status) || row.authorized) throw new AppError("conflict", "Quotes can't be changed at this stage.");
   return { id: row.id, propertyId: row.property_id, status: row.status, priority: row.priority, contractorId: row.contractor_id, rowVersion: Number(row.row_version) };
 }
 
@@ -391,9 +403,9 @@ export async function recordQuoteVersion(tx: Transaction, context: AccessContext
 const selectInput = z.object({ quoteId: z.uuid(), versionId: z.uuid(), rowVersion: z.number().int().positive(), note: z.string().trim().min(1).max(2000) });
 
 /**
- * Selects a quote's latest version with the reason. Every other open quote on
- * the work order is declined (and kept), and the work order moves to
- * Awaiting Authorization.
+ * Selects a quote's latest version with the reason. A quote selected earlier
+ * on the same work order goes back to Received. The work order moves to
+ * Awaiting Authorization. Not while an approval request is open.
  */
 export async function selectQuote(tx: Transaction, context: AccessContext, raw: unknown): Promise<void> {
   const parsed = selectInput.safeParse(raw);
@@ -404,6 +416,7 @@ export async function selectQuote(tx: Transaction, context: AccessContext, raw: 
   const input = parsed.data;
   const { workOrder, quote } = await lockQuote(tx, context, input.quoteId, input.rowVersion);
   if (quote.status !== "received") throw new AppError("conflict", quote.status === "requested" ? "Record the quote first." : "This quote is closed.");
+  if (await openApproval(tx, workOrder.id)) throw new AppError("conflict", "Withdraw the approval request first.");
   const latest = await tx.execute<{ id: string; version: number; total: string; expired: boolean }>(sql`
     select v.id, v.version, v.total,
       coalesce(v.valid_until < ${localToday(context.organization.timezone)}::date, false) as expired
@@ -413,19 +426,18 @@ export async function selectQuote(tx: Transaction, context: AccessContext, raw: 
   if (version.id !== input.versionId) throw versionConflict();
   if (version.expired) throw new AppError("conflict", "This quote has expired. Record a new version first.");
 
-  const declined = await tx.execute<{ id: string; contractor_name: string }>(sql`
-    update finance.quotes q set status = 'declined', decision_note = 'Another quote selected.', decided_at = now(),
-      decided_by = ${context.userId}::uuid, updated_by = ${context.userId}::uuid
-    from contractors.contractors c
-    where q.work_order_id = ${workOrder.id}::uuid and q.id <> ${quote.id}::uuid and q.status in ('requested', 'received') and c.id = q.contractor_id
-    returning q.id, c.name as contractor_name`);
+  const previous = await tx.execute<{ id: string }>(sql`
+    update finance.quotes set status = 'received', selected_version_id = null, decision_note = null, decided_at = null,
+      decided_by = null, updated_by = ${context.userId}::uuid
+    where work_order_id = ${workOrder.id}::uuid and id <> ${quote.id}::uuid and status = 'selected'
+    returning id`);
   await tx.execute(sql`
     update finance.quotes set status = 'selected', selected_version_id = ${version.id}::uuid, decision_note = ${input.note},
       decided_at = now(), decided_by = ${context.userId}::uuid, updated_by = ${context.userId}::uuid
     where id = ${quote.id}::uuid`);
   await workOrderEvent(tx, context, workOrder.id, { eventType: "quote_selected", toValue: `${quote.contractor_name} (${quote.reference} v${version.version})`, body: input.note });
-  await audit(tx, context, "quote.selected", quote.id, { version: Number(version.version), total: version.total, declined: declined.rows.map((row) => row.id) });
-  for (const row of declined.rows) await audit(tx, context, "quote.declined", row.id, { reason: "another_selected", selected: quote.id });
+  await audit(tx, context, "quote.selected", quote.id, { version: Number(version.version), total: version.total, replaced: previous.rows.map((row) => row.id) });
+  for (const row of previous.rows) await audit(tx, context, "quote.deselected", row.id, { selected: quote.id });
   if (workOrder.status === "draft" || workOrder.status === "awaiting_quote") await applyWorkOrderStatus(tx, context, workOrder, "awaiting_authorization");
 }
 
@@ -437,9 +449,10 @@ export async function declineQuote(tx: Transaction, context: AccessContext, raw:
   if (!parsed.success) throw validationFailed("Check the quote and try again.");
   const input = parsed.data;
   const { workOrder, quote } = await lockQuote(tx, context, input.quoteId, input.rowVersion);
-  if (quote.status !== "requested" && quote.status !== "received") throw new AppError("conflict", "This quote is closed.");
+  if (quote.status === "declined") throw new AppError("conflict", "This quote is closed.");
+  if (quote.status === "selected" && (await openApproval(tx, workOrder.id))) throw new AppError("conflict", "Withdraw the approval request first.");
   await tx.execute(sql`
-    update finance.quotes set status = 'declined', decision_note = ${input.note ?? null}, decided_at = now(),
+    update finance.quotes set status = 'declined', selected_version_id = null, decision_note = ${input.note ?? null}, decided_at = now(),
       decided_by = ${context.userId}::uuid, updated_by = ${context.userId}::uuid
     where id = ${quote.id}::uuid`);
   await workOrderEvent(tx, context, workOrder.id, { eventType: "quote_declined", toValue: `${quote.contractor_name} (${quote.reference})`, body: input.note ?? null });

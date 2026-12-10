@@ -184,6 +184,12 @@ export const WORK_ORDER_EVENT_TYPES = [
   "quote_received",
   "quote_selected",
   "quote_declined",
+  "authorized",
+  "approval_requested",
+  "approval_approved",
+  "approval_declined",
+  "approval_info_requested",
+  "approval_withdrawn",
 ] as const;
 
 export const workOrders = maintenance.table(

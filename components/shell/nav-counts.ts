@@ -5,8 +5,9 @@ import { holdsAnywhere, holdsAsStaff, type AccessContext } from "@/server/authz/
 import { requestSummary } from "@/modules/maintenance/requests";
 import { rescheduleRequestCount } from "@/modules/maintenance/appointments";
 import { unreadNotificationCount } from "@/modules/notifications/service";
+import { pendingApprovalCount } from "@/modules/finance/approvals";
 
-export type NavCountKey = "requests" | "schedule" | "notifications";
+export type NavCountKey = "requests" | "schedule" | "approvals" | "notifications";
 export type NavCounts = Record<NavCountKey, number>;
 
 /** The badges in a portal's navigation: work waiting on this person, in one transaction. */
@@ -18,6 +19,8 @@ export function navCounts(context: AccessContext, portal: Portal): Promise<NavCo
         ? (await requestSummary(tx, context)).unreviewed
         : 0,
     schedule: portal === "manager" && holdsAsStaff(context, "work_order.view") ? await rescheduleRequestCount(tx, context) : 0,
+    // Approvers see how many requests wait on their decision.
+    approvals: portal !== "tenant" && holdsAnywhere(context, "approval.decide") ? await pendingApprovalCount(tx, context) : 0,
     notifications: await unreadNotificationCount(tx, context),
   }));
 }
