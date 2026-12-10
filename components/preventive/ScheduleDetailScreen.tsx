@@ -36,7 +36,7 @@ export async function ScheduleDetailScreen({ slug, portal, scheduleId }: { slug:
     <>
       <PageHeader
         title={schedule.name}
-        breadcrumbs={[{ label: "Dashboard", href: base }, { label: "Preventive Maintenance", href: path }, { label: schedule.name }]}
+        breadcrumbs={[{ label: "Dashboard", href: base }, { label: "Maintenance", href: path }, { label: schedule.name }]}
         actions={
           <span className="dw-inline">
             <Badge tone={SCHEDULE_STATUS_TONES[schedule.status]}>{SCHEDULE_STATUS_LABELS[schedule.status]}</Badge>

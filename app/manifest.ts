@@ -1,10 +1,11 @@
 import type { MetadataRoute } from "next";
+import { APP_NAME } from "@/server/config/brand";
 
-/** Installable web app: name, colours and the Dwello icon. */
+/** Installable web app: name, colours and the app icon. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Dwello",
-    short_name: "Dwello",
+    name: APP_NAME,
+    short_name: APP_NAME,
     start_url: "/",
     display: "standalone",
     background_color: "#09243d",

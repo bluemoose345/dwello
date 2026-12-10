@@ -8,6 +8,7 @@ import { loadAccessContext } from "@/server/authz/access-context";
 import { holdsAnywhere, type AccessContext } from "@/server/authz/policy";
 import { withScope, type Transaction } from "@/server/db/scope";
 import { organizationMemberships, organizations, userProfiles } from "@/modules/identity/schema";
+import { APP_NAME } from "@/server/config/brand";
 
 export interface WorkspaceSummary {
   organizationId: string;
@@ -83,7 +84,7 @@ export const getWorkspaceAccess = cache(async (slug: string): Promise<WorkspaceA
       .where(eq(userProfiles.userId, user.id));
     return {
       organizationId: organization?.id,
-      displayName: profile?.displayName ?? "Dwello user",
+      displayName: profile?.displayName ?? `${APP_NAME} User`,
       photoUrl: profile?.photoUpdatedAt ? `/account/photo?v=${profile.photoUpdatedAt.getTime()}` : null,
     };
   });

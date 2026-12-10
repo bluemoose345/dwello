@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { PreventiveScreen } from "@/components/preventive/PreventiveScreen";
 
-export const metadata: Metadata = { title: "Preventive Maintenance" };
+export const metadata: Metadata = { title: "Maintenance" };
 
 const one = (value: string | string[] | undefined) => (typeof value === "string" ? value : undefined);
 

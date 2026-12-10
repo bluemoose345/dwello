@@ -55,7 +55,7 @@ export async function ScheduleFormScreen({ slug, scheduleId, assetId }: { slug: 
         title={title}
         breadcrumbs={[
           { label: "Dashboard", href: portalBase(slug, "manager") },
-          { label: "Preventive Maintenance", href: base },
+          { label: "Maintenance", href: base },
           ...(schedule ? [{ label: schedule.name, href: `${base}/${schedule.id}` }] : []),
           { label: title },
         ]}

@@ -24,6 +24,7 @@ import {
 } from "@/server/google/api";
 import { decryptToken, encryptToken } from "@/server/google/token-crypto";
 import { calendarItems, type CalendarItem, type CalendarSourceType } from "@/modules/google/calendar";
+import { APP_NAME } from "@/server/config/brand";
 
 /**
  * Each person's own Google connection (spec 9: calendar integration; spec 10:
@@ -33,7 +34,7 @@ import { calendarItems, type CalendarItem, type CalendarSourceType } from "@/mod
  * database transaction.
  */
 
-export const CALENDAR_NAME = "Dwello";
+export const CALENDAR_NAME = APP_NAME;
 const DEFAULT_TIME_ZONE = "America/New_York";
 /** Google calls per sync; the next sync carries on from where this one stopped. */
 const MAX_CALLS = 300;

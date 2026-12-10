@@ -10,6 +10,7 @@ import type { Portal } from "@/server/authz/catalog";
 import { googleConnection } from "@/modules/google/service";
 import { dailyEmailEnabled } from "@/modules/google/digest";
 import { emailRoute } from "@/modules/email/outgoing";
+import { APP_NAME } from "@/server/config/brand";
 
 const HOME_LABEL: Record<Portal, string> = { manager: "Dashboard", landlord: "Dashboard", tenant: "My Home", contractor: "Jobs" };
 
@@ -83,7 +84,7 @@ export async function AccountScreen({ slug, portal, outcome }: { slug: string; p
             <dl className="dw-details">
               <div>
                 <dt>Sends From</dt>
-                <dd>{route === "gmail" ? "Gmail" : "Dwello"}</dd>
+                <dd>{route === "gmail" ? "Gmail" : APP_NAME}</dd>
               </div>
               <div>
                 <dt>Daily Email</dt>

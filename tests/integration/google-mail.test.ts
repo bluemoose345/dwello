@@ -141,9 +141,9 @@ describeDb("sending email from a person's own Gmail", () => {
     expect(built.ok).toBe(true);
     if (!built.ok) return;
     expect(built.email.to).toBe("new.person@example.com");
-    expect(built.email.subject).toBe("Join Mail Org on Dwello");
+    expect(built.email.subject).toBe("Join Mail Org on Dwellorz");
     expect(built.email.text).toContain(`https://dwello.example/invite/${created.token}`);
-    expect(built.email.text).toContain("Mia Müller invited you to Mail Org on Dwello as Property Manager.");
+    expect(built.email.text).toContain("Mia Müller invited you to Mail Org on Dwellorz as Property Manager.");
 
     // Another invitation's token, or a made-up one, is refused.
     const other = await as(ids.admin, (tx, ctx) => createInvitation(tx, ctx, { email: "other.person@example.com", roleKey: "auditor", scope: "organization" }));
@@ -198,7 +198,7 @@ describeDb("sending email from a person's own Gmail", () => {
     expect(sent.length).toBe(before + 1);
     const message = decode(sent.at(-1)!.raw);
     expect(message.to).toBe(`Mia Müller <sender-${ids.admin.slice(0, 6)}@gmail.example>`);
-    expect(message.subject).toBe("Dwello: 1 New Notification");
+    expect(message.subject).toBe("Dwellorz: 1 New Notification");
     expect(message.text).toContain("Work Order Assigned");
     expect(message.text).toContain(`https://dwello.example/o/`);
     expect(message.text).not.toContain("Too Old");

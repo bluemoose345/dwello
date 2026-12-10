@@ -9,6 +9,7 @@ import { myUpcomingVisits, upcomingAppointments } from "@/modules/maintenance/ap
 import { canViewInspections, listInspections } from "@/modules/inspections/service";
 import { canViewPreventive, listSchedules } from "@/modules/preventive/service";
 import { localToday } from "@/modules/finance/quotes";
+import { APP_NAME } from "@/server/config/brand";
 
 /**
  * What goes on a person's Dwello calendar in one workspace: the same visits,
@@ -195,7 +196,7 @@ export async function calendarItems(tx: Transaction, context: AccessContext, por
       start: draft.when.kind === "timed" ? { dateTime: draft.when.startsAt.toISOString(), timeZone } : { date: draft.when.date },
       end: draft.when.kind === "timed" ? { dateTime: draft.when.endsAt.toISOString(), timeZone } : { date: nextDay(draft.when.date) },
       transparency: draft.when.kind === "timed" ? "opaque" : "transparent",
-      ...(draft.link ? { source: { title: "Dwello", url: draft.link } } : {}),
+      ...(draft.link ? { source: { title: APP_NAME, url: draft.link } } : {}),
     };
     return {
       organizationId: context.organization.id,

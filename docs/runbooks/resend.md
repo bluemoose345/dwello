@@ -2,7 +2,7 @@
 
 Gmail is used whenever the person has connected Google. Otherwise Dwello sends
 through Resend from one shared address (`EMAIL_FROM`), shown as
-"<Their Name> via Dwello", with replies going to the person's sign-in email.
+"<Their Name> via Dwellorz", with replies going to the person's sign-in email.
 Sending stays the same as with Gmail: only on the person's own click (Email
 Invitation, Email Contractor) or their own Daily Email to their own sign-in
 address. Resend is called with `fetch` (`server/email/resend.ts`); no SDK.
@@ -22,7 +22,7 @@ Without both variables set, Resend is off and only Gmail works.
    **Sending access**, domain = that domain. The key is shown once.
 5. Vercel > Settings > Environment Variables (Production only, Sensitive):
    - `RESEND_API_KEY`: the key.
-   - `EMAIL_FROM`: an address on the verified domain, e.g. `dwello@mail.<domain>`.
+   - `EMAIL_FROM`: an address on the verified domain, e.g. `dwellorz@mail.<domain>`.
    Redeploy.
 
 `RESEND_TEST_ORIGIN` points Resend at a local fake in tests; it is ignored
