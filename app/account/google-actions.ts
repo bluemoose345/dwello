@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { getCurrentUser } from "@/server/auth/current-user";
+import { setEmailDigest } from "@/modules/google/digest";
 import { disconnectGoogle, googleDeps, syncCalendar } from "@/modules/google/service";
 
 /** Google actions act only on the signed-in person's own connection. */
@@ -22,5 +23,12 @@ export async function disconnectGoogleAction(): Promise<void> {
   const user = await getCurrentUser();
   if (!user) return;
   await disconnectGoogle(user.id, googleDeps());
+  refresh();
+}
+
+export async function setDailyEmailAction(formData: FormData): Promise<void> {
+  const user = await getCurrentUser();
+  if (!user) return;
+  await setEmailDigest(user.id, formData.get("enabled") === "on");
   refresh();
 }

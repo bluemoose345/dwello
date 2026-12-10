@@ -393,6 +393,20 @@
       "when": 1796902259031,
       "tag": "0055_google_connections_security",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796904984511,
+      "tag": "0056_google_email_digest",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796904985706,
+      "tag": "0057_google_email_digest_security",
+      "breakpoints": true
     }
   ]
 }

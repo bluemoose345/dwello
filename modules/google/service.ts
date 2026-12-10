@@ -82,6 +82,7 @@ export interface GoogleConnectionView {
   status: "active" | "revoked";
   canSendEmail: boolean;
   hasCalendar: boolean;
+  emailDigest: boolean;
   connectedAt: Date;
   syncedAt: Date | null;
   syncError: string | null;
@@ -97,11 +98,12 @@ type ConnectionRow = {
   connected_at: Date | string;
   synced_at: Date | string | null;
   sync_error: string | null;
+  email_digest: boolean;
 };
 
 async function connectionRow(tx: Transaction, userId: string): Promise<ConnectionRow | null> {
   const result = await tx.execute<ConnectionRow>(sql`
-    select google_subject, google_email, scopes, refresh_token, status, calendar_id, connected_at, synced_at, sync_error
+    select google_subject, google_email, scopes, refresh_token, status, calendar_id, connected_at, synced_at, sync_error, email_digest
     from identity.google_connections where user_id = ${userId}::uuid`);
   return result.rows[0] ?? null;
 }
@@ -116,6 +118,7 @@ export async function googleConnection(userId: string, database?: Database): Pro
     status: row.status,
     canSendEmail: row.scopes.includes(GMAIL_SEND_SCOPE),
     hasCalendar: row.scopes.includes(CALENDAR_SCOPE) && row.calendar_id !== null,
+    emailDigest: row.email_digest,
     connectedAt: new Date(row.connected_at),
     syncedAt: row.synced_at === null ? null : new Date(row.synced_at),
     syncError: row.sync_error,
@@ -123,7 +126,7 @@ export async function googleConnection(userId: string, database?: Database): Pro
 }
 
 /** The person's active workspaces (ids and time zones), in their own scope. */
-async function activeWorkspaces(userId: string, database?: Database): Promise<{ organizationId: string; timezone: string }[]> {
+export async function activeWorkspaces(userId: string, database?: Database): Promise<{ organizationId: string; timezone: string }[]> {
   const result = await withScope(
     { userId },
     (tx) =>

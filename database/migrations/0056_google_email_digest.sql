@@ -1,0 +1,2 @@
+ALTER TABLE "identity"."google_connections" ADD COLUMN "email_digest" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "identity"."google_connections" ADD COLUMN "digest_sent_at" timestamp with time zone;

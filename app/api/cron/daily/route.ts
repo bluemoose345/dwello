@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { runReminders } from "@/modules/automation/service";
+import { sendDigests } from "@/modules/google/digest";
 import { syncCalendars } from "@/modules/google/service";
 
 export const maxDuration = 300;
@@ -26,6 +27,8 @@ export async function GET(request: NextRequest) {
   const summary = await runReminders();
   // New preventive dates first, then everyone's Dwello calendar.
   const calendars = await syncCalendars();
-  const failed = summary.failed + calendars.failed;
-  return NextResponse.json({ status: failed > 0 ? "partial" : "ok", ...summary, calendars }, { headers: NO_STORE });
+  // Then each opted-in person's Daily Email, from and to their own Gmail.
+  const emails = await sendDigests();
+  const failed = summary.failed + calendars.failed + emails.failed;
+  return NextResponse.json({ status: failed > 0 ? "partial" : "ok", ...summary, calendars, emails }, { headers: NO_STORE });
 }

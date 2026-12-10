@@ -1,7 +1,7 @@
 import { CalendarDays } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { portalBase } from "@/components/shell/PortalLayout";
-import { DisconnectGoogleButton, SyncNowButton } from "@/components/account/GoogleButtons";
+import { DailyEmailButton, DisconnectGoogleButton, SyncNowButton } from "@/components/account/GoogleButtons";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
@@ -53,6 +53,15 @@ export async function AccountScreen({ slug, portal, outcome }: { slug: string; p
                   <dt>Calendar</dt>
                   <dd>{active ? <OnOff on={google.hasCalendar} /> : <Badge tone="danger">Access Removed</Badge>}</dd>
                 </div>
+                {active && google.canSendEmail ? (
+                  <div>
+                    <dt>Daily Email</dt>
+                    <dd className="dw-inline">
+                      <OnOff on={google.emailDigest} />
+                      <DailyEmailButton enabled={google.emailDigest} />
+                    </dd>
+                  </div>
+                ) : null}
                 {google.hasCalendar ? (
                   <div>
                     <dt>Last Synced</dt>

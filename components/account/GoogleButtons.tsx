@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormStatus } from "react-dom";
-import { disconnectGoogleAction, syncGoogleCalendarAction } from "@/app/account/google-actions";
+import { disconnectGoogleAction, setDailyEmailAction, syncGoogleCalendarAction } from "@/app/account/google-actions";
 
 function PendingButton({ children, pendingLabel, variant }: { children: string; pendingLabel: string; variant: "secondary" | "quiet" }) {
   const { pending } = useFormStatus();
@@ -27,6 +27,17 @@ export function DisconnectGoogleButton() {
     <form action={disconnectGoogleAction}>
       <PendingButton variant="quiet" pendingLabel="Disconnecting…">
         Disconnect
+      </PendingButton>
+    </form>
+  );
+}
+
+export function DailyEmailButton({ enabled }: { enabled: boolean }) {
+  return (
+    <form action={setDailyEmailAction}>
+      <input type="hidden" name="enabled" value={enabled ? "off" : "on"} />
+      <PendingButton variant={enabled ? "quiet" : "secondary"} pendingLabel="Saving…">
+        {enabled ? "Turn Off" : "Turn On"}
       </PendingButton>
     </form>
   );

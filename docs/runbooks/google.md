@@ -43,6 +43,18 @@ Both need `message.send` or `membership.invite` as before, plus Gmail granted.
 If Google has removed access, the connection is marked and the person is asked
 to reconnect.
 
+## Daily Email
+
+Off until the person turns it on (Account > Google > Daily Email). The daily
+run (`/api/cron/daily`) then sends that person one email with their new unread
+notifications since the last one (at most the last 24 hours, 50 items), from
+their own Gmail to that same Gmail address. Nobody else is emailed. Nothing
+new means no email. `automation.email_digest_users()` gives the scheduler ids
+only; each digest is read in that person's own scope.
+
+Resend is not wired in: without a domain of your own it can only email the
+Resend account owner.
+
 ## One-time setup (Google Cloud, free)
 
 1. In the Google Cloud console create a project (e.g. "Dwello").
