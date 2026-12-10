@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { notFound } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { requireUser, type CurrentUser } from "@/server/auth/current-user";
 import { getSystemRole, PORTALS, type Portal } from "@/server/authz/catalog";
 import { loadAccessContext } from "@/server/authz/access-context";
@@ -18,6 +18,22 @@ export interface WorkspaceSummary {
 
 export function portalsFor(context: AccessContext): Portal[] {
   return (Object.keys(PORTALS) as Portal[]).filter((portal) => holdsAnywhere(context, PORTALS[portal].permission));
+}
+
+/** Whether the user is an active member of an organization other than this one. */
+export async function hasOtherWorkspace(tx: Transaction, userId: string, organizationId: string): Promise<boolean> {
+  const found = await tx
+    .select({ id: organizationMemberships.id })
+    .from(organizationMemberships)
+    .where(and(eq(organizationMemberships.userId, userId), eq(organizationMemberships.status, "active"), ne(organizationMemberships.organizationId, organizationId)))
+    .limit(1);
+  return found.length > 0;
+}
+
+/** Switch Workspace shows only when there is somewhere else to go: another portal here or another workspace. */
+export async function canSwitchWorkspace(context: AccessContext): Promise<boolean> {
+  if (portalsFor(context).length > 1) return true;
+  return withScope({ userId: context.userId }, (tx) => hasOtherWorkspace(tx, context.userId, context.organization.id));
 }
 
 /** Organizations where the user has an active membership, with the portals they may open. */
