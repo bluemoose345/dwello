@@ -145,6 +145,23 @@ administrator copies the link and sends it themselves.
   PDFs are served without a sandbox CSP (browser viewers refuse one), images with it.
 - Invoice verification checks that a copy is filed: a document linked to the invoice that isn't archived.
 
+## Messaging (spec 11)
+
+- Tables (`messaging` schema): `conversations` (kind, subject, property, optional unit, work order and household),
+  insert-only `messages`, and `conversation_participants` (one row per person who has opened or written in it, with
+  their own read, star and archive state). The runtime role may only bump `last_message_at` and those three columns.
+- The kind fixes who takes part: `tenant` conversations belong to one household (occupancy, fixed when started, so the
+  next household never sees them), `owner` conversations to the property's current owners, `internal` ones to staff
+  only. Staff with `message.view` on the property see every kind in the manager portal; landlords and tenants see only
+  their own kind in their portal. Every read and write re-checks this for the portal it comes from.
+- Read receipts come from `last_read_at`: opening a conversation marks it read and clears the reader's notices about
+  it. "Seen" shows under the reader's own latest message once someone on the other side (anyone else, when internal)
+  has read it. This replaces the spec's per-message `message_read_receipts`.
+- A new message returns the conversation to everyone's inbox and sends a "New Message" notice: to the other side, and
+  to staff who already take part (or, when none do, every staff member who may answer at the property). Someone who
+  hasn't read the earlier messages isn't notified again.
+- Deferred: drafts, attachments, contractor threads (Phase 6 portal) and announcements.
+
 ## Notifications (spec 10)
 
 - In-app only for now (`messaging.notifications`). There is no worker on Vercel Hobby, so notifications are written in

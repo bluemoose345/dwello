@@ -69,6 +69,10 @@ export const PERMISSIONS = {
   // Documents (spec 11). Owners and tenants also need a grant on each document.
   "document.view": { category: "documents", description: "View documents" },
   "document.manage": { category: "documents", description: "Upload, share and archive documents" },
+
+  // Conversations (spec 11). Owners and tenants only reach conversations of their own kind.
+  "message.view": { category: "messaging", description: "Read conversations" },
+  "message.send": { category: "messaging", description: "Start conversations and send messages" },
 } as const satisfies Record<string, { category: string; description: string; security?: boolean }>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -112,6 +116,7 @@ const APPROVALS_STAFF: PermissionCode[] = ["approval.view", "approval.request"];
 const INVOICES_ALL: PermissionCode[] = ["invoice.view", "invoice.manage", "invoice.verify", "payment.manage"];
 const BUDGETS_ALL: PermissionCode[] = ["budget.view", "budget.manage"];
 const DOCUMENTS_ALL: PermissionCode[] = ["document.view", "document.manage"];
+const MESSAGES_ALL: PermissionCode[] = ["message.view", "message.send"];
 
 const PORTFOLIO_WRITE: PermissionCode[] = [
   "property.create",
@@ -154,6 +159,7 @@ export const SYSTEM_ROLES = [
       ...INVOICES_ALL,
       ...BUDGETS_ALL,
       ...DOCUMENTS_ALL,
+      ...MESSAGES_ALL,
     ],
   },
   {
@@ -177,6 +183,7 @@ export const SYSTEM_ROLES = [
       ...INVOICES_ALL,
       ...BUDGETS_ALL,
       ...DOCUMENTS_ALL,
+      ...MESSAGES_ALL,
     ],
   },
   {
@@ -186,7 +193,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", ...PORTFOLIO_READ, ...MAINTENANCE_ALL, ...CONTRACTORS_ALL, ...QUOTES_ALL, ...APPROVALS_STAFF, ...DOCUMENTS_ALL],
+    permissions: ["portal.manager.access", "organization.view", ...PORTFOLIO_READ, ...MAINTENANCE_ALL, ...CONTRACTORS_ALL, ...QUOTES_ALL, ...APPROVALS_STAFF, ...DOCUMENTS_ALL, ...MESSAGES_ALL],
   },
   {
     key: "technician",
@@ -214,6 +221,7 @@ export const SYSTEM_ROLES = [
       "work_order.view",
       "contractor.view",
       ...DOCUMENTS_ALL,
+      ...MESSAGES_ALL,
     ],
   },
   {
@@ -232,7 +240,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", "audit.view", ...PORTFOLIO_READ, "request.view", "work_order.view", "contractor.view", "quote.view", "approval.view", "invoice.view", "budget.view", "document.view"],
+    permissions: ["portal.manager.access", "organization.view", "audit.view", ...PORTFOLIO_READ, "request.view", "work_order.view", "contractor.view", "quote.view", "approval.view", "invoice.view", "budget.view", "document.view", "message.view"],
   },
   {
     key: "landlord",
@@ -241,7 +249,7 @@ export const SYSTEM_ROLES = [
     portal: "landlord",
     assignableScopes: ["organization"],
     relationship: "ownership",
-    permissions: ["portal.landlord.access", "property.view", "unit.view", "occupancy.view", "request.view", "work_order.view", "quote.view", "approval.view", "approval.decide", "approval.policy.manage", "invoice.view", ...BUDGETS_ALL, "document.view"],
+    permissions: ["portal.landlord.access", "property.view", "unit.view", "occupancy.view", "request.view", "work_order.view", "quote.view", "approval.view", "approval.decide", "approval.policy.manage", "invoice.view", ...BUDGETS_ALL, "document.view", ...MESSAGES_ALL],
   },
   {
     key: "tenant",
@@ -250,7 +258,7 @@ export const SYSTEM_ROLES = [
     portal: "tenant",
     assignableScopes: ["organization"],
     relationship: "occupancy",
-    permissions: ["portal.tenant.access", "property.view", "unit.view", "occupancy.view", "request.view", "request.create", "request.comment", "appointment.respond", "document.view"],
+    permissions: ["portal.tenant.access", "property.view", "unit.view", "occupancy.view", "request.view", "request.create", "request.comment", "appointment.respond", "document.view", ...MESSAGES_ALL],
   },
 ] as const satisfies readonly SystemRoleDefinition[];
 

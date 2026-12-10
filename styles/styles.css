@@ -1558,6 +1558,85 @@ svg {
   background: var(--dwello-blue-600);
 }
 
+a.dw-notice:hover {
+  text-decoration: none;
+}
+
+.dw-notice__star {
+  margin-right: 5px;
+  color: var(--dwello-warning);
+  fill: currentColor;
+  vertical-align: -1px;
+}
+
+/* Toolbar above a list: view tabs on one side, search on the other. */
+.dw-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dwello-space-3);
+}
+
+.dw-toolbar .dw-search {
+  flex: 0 1 300px;
+}
+
+/* Conversation: messages as bubbles, the reader's own on the right. */
+.dw-messages {
+  display: grid;
+  gap: var(--dwello-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dw-message {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  max-width: min(78%, 640px);
+}
+
+.dw-message--mine {
+  justify-self: end;
+  justify-items: end;
+}
+
+.dw-message__meta,
+.dw-message__seen {
+  color: var(--dwello-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.dw-message__body {
+  padding: 9px 13px;
+  border: 1px solid var(--dwello-border);
+  border-radius: var(--dwello-radius-md);
+  border-bottom-left-radius: 4px;
+  background: var(--dwello-surface-soft);
+  color: var(--dwello-ink);
+  font-size: 14px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dw-message--mine .dw-message__body {
+  border-color: var(--dwello-blue-600);
+  border-bottom-right-radius: 4px;
+  border-bottom-left-radius: var(--dwello-radius-md);
+  background: var(--dwello-blue-600);
+  color: #fff;
+}
+
+@media (max-width: 640px) {
+  .dw-message {
+    max-width: 92%;
+  }
+}
+
 /* Money breakdown: itemized amounts with the total underneath. */
 .dw-amounts {
   display: grid;
