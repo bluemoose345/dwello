@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { CalendarCheck } from "lucide-react";
-import { EMPTY_SCHEDULE, ScheduleForm, type ScheduleFormValues } from "@/components/preventive/ScheduleForm";
+import { ScheduleForm } from "@/components/preventive/ScheduleForm";
+import { EMPTY_SCHEDULE, type ScheduleFormValues } from "@/components/preventive/schedule-values";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { portalBase } from "@/components/shell/PortalLayout";
 import { Card } from "@/components/ui/Card";
