@@ -6,6 +6,8 @@ import type { PermissionCode } from "@/server/authz/catalog";
 import type { Transaction } from "@/server/db/scope";
 import { AppError, forbidden, notFoundError, validationFailed } from "@/server/http/errors";
 import { enqueueEvent } from "@/server/outbox/enqueue";
+import { notifyAboutRequest } from "@/modules/notifications/service";
+import { STATUS_LABELS } from "@/modules/maintenance/labels";
 import {
   REQUEST_CATEGORIES,
   REQUEST_PRIORITIES,
@@ -511,6 +513,13 @@ export async function createRequest(
     actorUserId: context.userId,
     payload: { reference, priority: input.priority },
   });
+  const emergency = input.priority === "emergency";
+  await notifyAboutRequest(tx, context, {
+    eventType: emergency ? "request.emergency" : "request.created",
+    requestId: created.id,
+    staff: { permission: "request.triage", title: emergency ? "Emergency Request" : "New Request" },
+    ...(emergency ? { owner: { title: "Emergency Request" } } : {}),
+  });
   return { id: created.id, reference };
 }
 
@@ -611,6 +620,7 @@ export async function changeRequestStatus(tx: Transaction, context: AccessContex
     actorUserId: context.userId,
     payload: { from: request.status, to },
   });
+  await notifyAboutRequest(tx, context, { eventType: "request.status_changed", requestId: request.id, occupant: { title: `Request ${STATUS_LABELS[to]}` } });
 }
 
 const priorityInput = z.object({ requestId: z.uuid(), priority: z.enum(REQUEST_PRIORITIES), rowVersion: z.number().int().positive() });
@@ -682,6 +692,15 @@ export async function addRequestComment(tx: Transaction, context: AccessContext,
     actorUserId: context.userId,
     payload: {},
   });
+  if (!input.internal) {
+    // Staff replies go to the household; the household's messages go to staff.
+    const fromStaff = requestBasis(context, "request.comment", request) === "staff";
+    await notifyAboutRequest(tx, context, {
+      eventType: "request.comment_added",
+      requestId: request.id,
+      ...(fromStaff ? { occupant: { title: "New Message" } } : { staff: { permission: "request.triage", title: "New Message" } }),
+    });
+  }
 }
 
 /** A tenant withdraws their own request before anyone has reviewed it. */
@@ -714,5 +733,11 @@ export async function cancelOwnRequest(tx: Transaction, context: AccessContext, 
     resourceId: request.id,
     outcome: "success",
     details: {},
+  });
+  await notifyAboutRequest(tx, context, {
+    eventType: "request.cancelled",
+    requestId: request.id,
+    staff: { permission: "request.triage", title: "Request Cancelled" },
+    occupant: { title: "Request Cancelled" },
   });
 }

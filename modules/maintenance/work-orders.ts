@@ -6,6 +6,7 @@ import type { PermissionCode } from "@/server/authz/catalog";
 import type { Transaction } from "@/server/db/scope";
 import { AppError, forbidden, notFoundError, validationFailed } from "@/server/http/errors";
 import { enqueueEvent } from "@/server/outbox/enqueue";
+import { linkedRequestIds, notifyAboutRequest } from "@/modules/notifications/service";
 import {
   REQUEST_CATEGORIES,
   REQUEST_PRIORITIES,
@@ -468,11 +469,22 @@ async function cancelOpenVisits(tx: Transaction, context: AccessContext, workOrd
       payload: { workOrderId },
     });
   }
+  if (cancelled.rows.length > 0) {
+    for (const requestId of await linkedRequestIds(tx, workOrderId)) {
+      await notifyAboutRequest(tx, context, { eventType: "appointment.cancelled", requestId, occupant: { title: "Visit Cancelled" } });
+    }
+  }
   return cancelled.rows.length;
 }
 
 /** Moves linked requests along with the job: open requests go In Progress; finished jobs complete them. */
-async function syncRequests(tx: Transaction, context: AccessContext, workOrderId: string, workOrderStatus: WorkOrderStatus): Promise<void> {
+async function syncRequests(
+  tx: Transaction,
+  context: AccessContext,
+  workOrderId: string,
+  workOrderStatus: WorkOrderStatus,
+  options: { notify?: boolean } = {},
+): Promise<void> {
   let from: string[];
   let to: "in_progress" | "completed";
   if (["assigned", "scheduled", "in_progress"].includes(workOrderStatus)) {
@@ -520,6 +532,20 @@ async function syncRequests(tx: Transaction, context: AccessContext, workOrderId
       outcome: "success",
       details: { from: request.status, to, workOrderId },
     });
+    if (options.notify !== false) {
+      await notifyAboutRequest(tx, context, {
+        eventType: "request.status_changed",
+        requestId: request.id,
+        occupant: { title: to === "completed" ? "Request Completed" : "Request In Progress" },
+      });
+    }
+  }
+}
+
+/** Tells the households on a job's requests that a contractor has it. */
+async function notifyContractorAssigned(tx: Transaction, context: AccessContext, workOrderId: string): Promise<void> {
+  for (const requestId of await linkedRequestIds(tx, workOrderId)) {
+    await notifyAboutRequest(tx, context, { eventType: "request.contractor_assigned", requestId, occupant: { title: "Contractor Assigned" } });
   }
 }
 
@@ -566,7 +592,8 @@ export async function createWorkOrder(tx: Transaction, context: AccessContext, r
     await event(tx, context, created.id, { eventType: "assigned", toValue: contractorName });
     await recordAuthorization(tx, context, created.id);
     await audit(tx, context, "work_order.assigned", created.id, { contractorId: input.contractorId });
-    await syncRequests(tx, context, created.id, status);
+    await syncRequests(tx, context, created.id, status, { notify: false });
+    await notifyContractorAssigned(tx, context, created.id);
   }
   await enqueueEvent(tx, {
     organizationId: context.organization.id,
@@ -664,8 +691,9 @@ export async function assignContractor(tx: Transaction, context: AccessContext, 
   await audit(tx, context, "work_order.assigned", current.id, { contractorId: input.contractorId, previousContractorId: current.contractorId });
   if (nextStatus !== current.status) {
     await event(tx, context, current.id, { eventType: "status_changed", fromValue: current.status, toValue: nextStatus });
-    await syncRequests(tx, context, current.id, nextStatus);
+    await syncRequests(tx, context, current.id, nextStatus, { notify: false });
   }
+  if (current.contractorId !== input.contractorId) await notifyContractorAssigned(tx, context, current.id);
 }
 
 const priorityInput = z.object({ workOrderId: z.uuid(), priority: z.enum(REQUEST_PRIORITIES), rowVersion: z.number().int().positive() });

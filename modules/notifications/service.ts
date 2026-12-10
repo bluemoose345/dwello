@@ -1,0 +1,213 @@
+import { sql } from "drizzle-orm";
+import { z } from "zod";
+import type { Transaction } from "@/server/db/scope";
+import type { PermissionCode, Portal } from "@/server/authz/catalog";
+import { accessBasis, type AccessContext } from "@/server/authz/policy";
+import { loadAccessContext } from "@/server/authz/access-context";
+import { requestBasis } from "@/modules/maintenance/requests";
+import { notifications } from "@/modules/notifications/schema";
+
+/**
+ * In-app notifications (spec 10). They are written in the same transaction as
+ * the change they report, so they can't be lost or sent for a change that
+ * rolled back. Each recipient is checked with the same policy the screens use
+ * at that moment: a notification only goes to someone who may open the record,
+ * never to the person who made the change, and its text never carries more
+ * than that person may see (no internal notes, costs or other tenants).
+ */
+
+export type NotificationResource = "maintenance_request" | "work_order";
+
+interface RequestFacts {
+  id: string;
+  reference: string;
+  title: string;
+  propertyId: string;
+  unitId: string | null;
+  occupancyId: string | null;
+}
+
+export interface RequestNotice {
+  eventType: string;
+  requestId: string;
+  /** Staff holding this permission for the property. Staff open a work order instead when one is given. */
+  staff?: { permission: PermissionCode; title: string; workOrderId?: string };
+  /** Landlords who own the property. */
+  owner?: { title: string };
+  /** The tenants of the home the request is for. */
+  occupant?: { title: string };
+  /** Added after the reference and title, e.g. a visit window. */
+  extra?: string;
+}
+
+const MAX_DETAIL = 300;
+
+async function requestFacts(tx: Transaction, requestId: string): Promise<RequestFacts | null> {
+  const result = await tx.execute<{ id: string; reference: string; title: string; property_id: string; unit_id: string | null; occupancy_id: string | null }>(sql`
+    select r.id, r.reference, r.title, r.property_id, r.unit_id, r.occupancy_id from maintenance.requests r where r.id = ${requestId}::uuid`);
+  const row = result.rows[0];
+  return row
+    ? { id: row.id, reference: row.reference, title: row.title, propertyId: row.property_id, unitId: row.unit_id, occupancyId: row.occupancy_id }
+    : null;
+}
+
+/**
+ * Members (other than the actor) holding a permission through a current role
+ * assignment of the right kind. A cheap first cut; each one is then checked
+ * against the record with the full policy.
+ */
+async function candidates(tx: Transaction, context: AccessContext, notice: RequestNotice): Promise<string[]> {
+  const kinds: ReturnType<typeof sql>[] = [];
+  if (notice.staff) kinds.push(sql`(ro.relationship is null and rp.permission_code = ${notice.staff.permission})`);
+  if (notice.owner) kinds.push(sql`(ro.relationship = 'ownership' and rp.permission_code = 'request.view')`);
+  if (notice.occupant) kinds.push(sql`(ro.relationship = 'occupancy' and rp.permission_code = 'request.view')`);
+  if (kinds.length === 0) return [];
+  const result = await tx.execute<{ user_id: string }>(sql`
+    select distinct m.user_id
+    from identity.organization_memberships m
+    join identity.users u on u.id = m.user_id
+    join identity.role_assignments ra on ra.membership_id = m.id
+    join identity.roles ro on ro.id = ra.role_id
+    join identity.role_permissions rp on rp.role_id = ro.id
+    where m.organization_id = ${context.organization.id}::uuid
+      and m.status = 'active' and m.effective_from <= now() and (m.effective_until is null or m.effective_until > now())
+      and u.status = 'active'
+      and ra.revoked_at is null and ra.effective_from <= now() and (ra.effective_until is null or ra.effective_until > now())
+      and m.user_id <> ${context.userId}::uuid
+      and (${sql.join(kinds, sql` or `)})`);
+  return result.rows.map((row) => row.user_id);
+}
+
+/** Notifies everyone who should hear about a change to a request. Returns how many were created. */
+export async function notifyAboutRequest(tx: Transaction, context: AccessContext, notice: RequestNotice): Promise<number> {
+  const request = await requestFacts(tx, notice.requestId);
+  if (!request) return 0;
+  const ref = { propertyId: request.propertyId, unitId: request.unitId, occupancyId: request.occupancyId };
+  const property = { kind: "property" as const, propertyId: request.propertyId };
+  const detail = [`${request.reference} · ${request.title}`, notice.extra].filter(Boolean).join(" · ").slice(0, MAX_DETAIL);
+
+  const rows: (typeof notifications.$inferInsert)[] = [];
+  for (const userId of await candidates(tx, context, notice)) {
+    const recipient = await loadAccessContext(tx, userId, context.organization.id);
+    if (!recipient) continue;
+    const basis = requestBasis(recipient, "request.view", ref);
+    let portal: Portal | null = null;
+    let title = "";
+    let resourceType: NotificationResource = "maintenance_request";
+    let resourceId = request.id;
+    if (notice.staff && basis === "staff" && accessBasis(recipient, notice.staff.permission, property) === "staff") {
+      if (notice.staff.workOrderId) {
+        if (accessBasis(recipient, "work_order.view", property) !== "staff") continue;
+        resourceType = "work_order";
+        resourceId = notice.staff.workOrderId;
+      }
+      portal = "manager";
+      title = notice.staff.title;
+    } else if (notice.owner && basis === "owner") {
+      portal = "landlord";
+      title = notice.owner.title;
+    } else if (notice.occupant && basis === "occupant") {
+      portal = "tenant";
+      title = notice.occupant.title;
+    }
+    if (!portal) continue;
+    rows.push({
+      organizationId: context.organization.id,
+      recipientUserId: userId,
+      portal,
+      eventType: notice.eventType,
+      title,
+      detail,
+      resourceType,
+      resourceId,
+      actorUserId: context.userId,
+    });
+  }
+  if (rows.length > 0) await tx.insert(notifications).values(rows);
+  return rows.length;
+}
+
+/** Requests linked to a work order, for notices about the job. */
+export async function linkedRequestIds(tx: Transaction, workOrderId: string): Promise<string[]> {
+  const result = await tx.execute<{ request_id: string }>(sql`
+    select l.request_id from maintenance.work_order_requests l where l.work_order_id = ${workOrderId}::uuid order by l.created_at`);
+  return result.rows.map((row) => row.request_id);
+}
+
+// ---------------------------------------------------------------------------
+// The recipient's own notifications
+// ---------------------------------------------------------------------------
+
+export interface NotificationView {
+  id: string;
+  portal: Portal;
+  title: string;
+  detail: string | null;
+  resourceType: NotificationResource;
+  resourceId: string;
+  createdAt: Date;
+  read: boolean;
+}
+
+export async function listNotifications(tx: Transaction, context: AccessContext, limit = 100): Promise<NotificationView[]> {
+  const result = await tx.execute<{
+    id: string;
+    portal: Portal;
+    title: string;
+    detail: string | null;
+    resource_type: NotificationResource;
+    resource_id: string;
+    created_at: string | Date;
+    read_at: string | Date | null;
+  }>(sql`
+    select n.id, n.portal, n.title, n.detail, n.resource_type, n.resource_id, n.created_at, n.read_at
+    from messaging.notifications n
+    where n.organization_id = ${context.organization.id}::uuid and n.recipient_user_id = ${context.userId}::uuid
+    order by n.created_at desc, n.id
+    limit ${limit}`);
+  return result.rows.map((row) => ({
+    id: row.id,
+    portal: row.portal,
+    title: row.title,
+    detail: row.detail,
+    resourceType: row.resource_type,
+    resourceId: row.resource_id,
+    createdAt: new Date(row.created_at),
+    read: row.read_at !== null,
+  }));
+}
+
+export async function unreadNotificationCount(tx: Transaction, context: AccessContext): Promise<number> {
+  const result = await tx.execute<{ count: string }>(sql`
+    select count(*) as count from messaging.notifications n
+    where n.organization_id = ${context.organization.id}::uuid and n.recipient_user_id = ${context.userId}::uuid and n.read_at is null`);
+  return Number(result.rows[0]?.count ?? 0);
+}
+
+/** Marks one of the caller's notifications read and returns where it points, or null when it isn't theirs. */
+export async function openNotification(
+  tx: Transaction,
+  context: AccessContext,
+  notificationId: string,
+): Promise<{ portal: Portal; resourceType: NotificationResource; resourceId: string } | null> {
+  if (!z.uuid().safeParse(notificationId).success) return null;
+  const result = await tx.execute<{ portal: Portal; resource_type: NotificationResource; resource_id: string }>(sql`
+    update messaging.notifications set read_at = coalesce(read_at, now())
+    where id = ${notificationId}::uuid and organization_id = ${context.organization.id}::uuid and recipient_user_id = ${context.userId}::uuid
+    returning portal, resource_type, resource_id`);
+  const row = result.rows[0];
+  return row ? { portal: row.portal, resourceType: row.resource_type, resourceId: row.resource_id } : null;
+}
+
+export async function markAllNotificationsRead(tx: Transaction, context: AccessContext): Promise<number> {
+  const result = await tx.execute(sql`
+    update messaging.notifications set read_at = now()
+    where organization_id = ${context.organization.id}::uuid and recipient_user_id = ${context.userId}::uuid and read_at is null`);
+  return result.rowCount ?? 0;
+}
+
+/** The screen a notification opens. Built from stored ids only, never from request input. */
+export function notificationPath(slug: string, target: { portal: Portal; resourceType: NotificationResource; resourceId: string }): string {
+  if (target.resourceType === "work_order") return `/o/${slug}/manager/work-orders/${target.resourceId}`;
+  return `/o/${slug}/${target.portal}/requests/${target.resourceId}`;
+}

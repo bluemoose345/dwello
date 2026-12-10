@@ -6,3 +6,5 @@ export * from "@/server/outbox/schema";
 export * from "@/server/reference/schema";
 export * from "@/modules/maintenance/schema";
 export * from "@/modules/contractors/schema";
+export * from "@/modules/documents/schema";
+export * from "@/modules/notifications/schema";
