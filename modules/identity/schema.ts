@@ -383,3 +383,60 @@ export const partyUsers = identity.table(
     }),
   ],
 );
+
+/** "revoked": Google refused the token (the person removed access); they connect again. */
+export const GOOGLE_STATUSES = ["active", "revoked"] as const;
+export const CALENDAR_SOURCE_TYPES = ["visit", "inspection", "service"] as const;
+
+/**
+ * A person's own Google connection (one per person, across workspaces): send
+ * email from their Gmail and keep a Dwello calendar in their Google Calendar.
+ * The refresh token is AES-256-GCM ciphertext bound to the user id; the key
+ * lives only in the app's environment, never in the database.
+ */
+export const googleConnections = identity.table(
+  "google_connections",
+  {
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => users.id),
+    googleSubject: text("google_subject").notNull(),
+    googleEmail: text("google_email").notNull(),
+    scopes: text("scopes").array().notNull(),
+    refreshToken: bytea("refresh_token").notNull(),
+    status: text("status", { enum: GOOGLE_STATUSES }).notNull().default("active"),
+    calendarId: text("calendar_id"),
+    connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+    syncedAt: timestamp("synced_at", { withTimezone: true }),
+    syncError: text("sync_error"),
+    ...timestamps(),
+  },
+  (t) => [
+    check("google_connections_status_check", sql`${t.status} in (${inList(GOOGLE_STATUSES)})`),
+    check("google_connections_token_size", sql`octet_length(${t.refreshToken}) between 29 and 4096`),
+    check("google_connections_error_length", sql`${t.syncError} is null or char_length(${t.syncError}) <= 200`),
+  ],
+);
+
+/** Which Google Calendar event mirrors which visit, inspection or service occurrence, per person. */
+export const googleCalendarEvents = identity.table(
+  "google_calendar_events",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => googleConnections.userId, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    sourceType: text("source_type", { enum: CALENDAR_SOURCE_TYPES }).notNull(),
+    sourceId: uuid("source_id").notNull(),
+    googleEventId: text("google_event_id").notNull(),
+    contentHash: text("content_hash").notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: "google_calendar_events_pkey", columns: [t.userId, t.sourceType, t.sourceId] }),
+    check("google_calendar_events_source_check", sql`${t.sourceType} in (${inList(CALENDAR_SOURCE_TYPES)})`),
+  ],
+);

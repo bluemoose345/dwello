@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { portalBase } from "@/components/shell/PortalLayout";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { AppError, notFoundError } from "@/server/http/errors";
+import { requestCalendarSync } from "@/server/google/after-change";
 import { PhotoRejected, photosFromForm } from "@/server/storage/images";
 import {
   addResultPhotos,
@@ -82,6 +83,7 @@ export async function scheduleInspectionAction(_previous: InspectionActionState,
   try {
     const { slug, context } = await portalContext(formData, "manager");
     const created = await inWorkspace(context, (tx) => scheduleInspection(tx, context, values));
+    requestCalendarSync(context.organization.id);
     destination = `${portalBase(slug, "manager")}/inspections/${created.id}`;
   } catch (error) {
     return failure(error, values);
@@ -118,6 +120,7 @@ export async function saveResultsAction(_previous: InspectionActionState, formDa
       if (!saved) throw notFoundError();
       await completeInspection(tx, context, inspectionId, { overallCondition: text(formData, "overallCondition", 20), summary: text(formData, "summary", 4000) }, saved.rowVersion);
     });
+    if (complete) requestCalendarSync(context.organization.id);
   } catch (error) {
     return failure(error);
   }
@@ -129,6 +132,7 @@ export async function cancelInspectionAction(_previous: InspectionActionState, f
   try {
     const { context } = await portalContext(formData, "manager");
     await inWorkspace(context, (tx) => cancelInspection(tx, context, text(formData, "inspectionId", 64), Number(text(formData, "rowVersion", 12))));
+    requestCalendarSync(context.organization.id);
   } catch (error) {
     return failure(error);
   }

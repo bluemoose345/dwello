@@ -22,6 +22,8 @@ export const BACKUP_SCHEMAS = ["identity", "portfolio", "maintenance", "contract
 
 /** Shared catalogs, exported whole. */
 const CATALOGS = new Set(["identity.permissions", "identity.role_permissions", "identity.roles", "portfolio.property_types"]);
+/** A person's own Google connection and calendar links: not workspace data. */
+const PERSONAL = new Set(["identity.google_connections", "identity.google_calendar_events"]);
 /** Columns never exported. */
 const SECRET_COLUMNS = new Set(["identity.invitations.token_hash"]);
 
@@ -56,6 +58,7 @@ async function readableTables(tx: Transaction): Promise<TableInfo[]> {
 function rowFilter(info: TableInfo, organizationId: string) {
   const name = `${info.schema}.${info.table}`;
   if (CATALOGS.has(name)) return sql`true`;
+  if (PERSONAL.has(name)) return null;
   if (name === "identity.organizations") return sql`id = ${organizationId}::uuid`;
   const members = sql`(select m.user_id from identity.organization_memberships m where m.organization_id = ${organizationId}::uuid)`;
   if (name === "identity.users") return sql`id in ${members}`;

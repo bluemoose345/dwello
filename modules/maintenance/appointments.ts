@@ -154,6 +154,7 @@ export interface ScheduleItem {
   workOrderId: string;
   workOrderReference: string;
   workOrderTitle: string;
+  propertyId: string;
   propertyName: string;
   unitNumber: string | null;
   localDate: string;
@@ -194,12 +195,13 @@ export async function upcomingAppointments(tx: Transaction, context: AccessConte
     work_order_id: string;
     reference: string;
     title: string;
+    property_id: string;
     property_name: string;
     unit_number: string | null;
     local_date: string;
   }>(sql`
     select a.id, a.starts_at, a.ends_at, a.tenant_response, c.name as contractor_name, w.id as work_order_id, w.reference, w.title,
-      p.name as property_name, u.unit_number, to_char(a.starts_at at time zone ${timezone}, 'YYYY-MM-DD') as local_date
+      w.property_id, p.name as property_name, u.unit_number, to_char(a.starts_at at time zone ${timezone}, 'YYYY-MM-DD') as local_date
     from maintenance.appointments a
     join maintenance.work_orders w on w.id = a.work_order_id
     join portfolio.properties p on p.id = w.property_id
@@ -219,6 +221,7 @@ export async function upcomingAppointments(tx: Transaction, context: AccessConte
     workOrderId: row.work_order_id,
     workOrderReference: row.reference,
     workOrderTitle: row.title,
+    propertyId: row.property_id,
     propertyName: row.property_name,
     unitNumber: row.unit_number,
     localDate: row.local_date,
@@ -226,7 +229,10 @@ export async function upcomingAppointments(tx: Transaction, context: AccessConte
 }
 
 /** Visits for scheduled work that the caller follows as an occupant (tenant home). */
-export async function myUpcomingVisits(tx: Transaction, context: AccessContext): Promise<(RequestAppointmentView & { requestId: string; requestTitle: string })[]> {
+export async function myUpcomingVisits(
+  tx: Transaction,
+  context: AccessContext,
+): Promise<(RequestAppointmentView & { requestId: string; requestTitle: string; propertyId: string; unitId: string | null })[]> {
   const occupancyIds = [...context.occupancies.keys()];
   if (occupancyIds.length === 0) return [];
   const result = await tx.execute<{
@@ -265,6 +271,8 @@ export async function myUpcomingVisits(tx: Transaction, context: AccessContext):
         requestBasis(context, "appointment.respond", { propertyId: row.property_id, unitId: row.unit_id, occupancyId: row.occupancy_id }) === "occupant",
       requestId: row.request_id,
       requestTitle: row.request_title,
+      propertyId: row.property_id,
+      unitId: row.unit_id,
     }))
     .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
 }

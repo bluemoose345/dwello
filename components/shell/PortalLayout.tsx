@@ -115,6 +115,7 @@ export async function PortalLayout({ slug, portal, children }: { slug: string; p
       nav={await navFor(slug, portal, access.context)}
       countsUrl={`/o/${slug}/nav-counts?portal=${portal}`}
       canSwitch={await canSwitchWorkspace(access.context)}
+      accountHref={`${portalBase(slug, portal)}/account`}
     >
       {children}
     </AppShell>

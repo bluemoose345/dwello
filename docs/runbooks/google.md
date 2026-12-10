@@ -1,0 +1,50 @@
+# Google (Gmail sending and the Dwello calendar)
+
+Each person connects their own Google account from **Account > Connect Google**.
+Dwello asks Google for two permissions only:
+
+- `gmail.send`: send email as them when they press Send. It cannot read mail.
+- `calendar.app.created`: create a separate "Dwello" calendar and manage its
+  events. It cannot see or change their other calendars.
+
+Refresh tokens are encrypted with `GOOGLE_TOKEN_KEY` (AES-256-GCM, bound to the
+user id) and readable only by that person's own database session. Disconnect
+deletes the Dwello calendar, revokes the grant at Google and deletes the token.
+
+## Calendar sync
+
+The Dwello calendar holds, for each workspace, what that person sees there:
+contractor visits (staff: every visit they may see; tenants: visits for their
+home), open inspections and the next due date of preventive service, from today
+to 180 days ahead. Events have a title, the address and a link; no prices, notes
+or entry instructions. It syncs:
+
+- right after connecting and on **Sync Now**;
+- after any change to visits, work orders, inspections or preventive schedules
+  in the workspace (`requestCalendarSync`, run after the response);
+- in the daily run (`/api/cron/daily`).
+
+Upcoming events of anything cancelled, or no longer visible to the person, are
+removed. Past events stay.
+
+## One-time setup (Google Cloud, free)
+
+1. In the Google Cloud console create a project (e.g. "Dwello").
+2. APIs & Services > Library: enable **Gmail API** and **Google Calendar API**.
+3. Google Auth Platform > Get Started: app name "Dwello", support email,
+   audience **External**, contact email.
+4. Data Access > Add or Remove Scopes: `.../auth/gmail.send` and
+   `.../auth/calendar.app.created` (plus `openid` and `email`).
+5. Clients > Create Client > **Web application**. Authorized redirect URI:
+   `https://<production domain>/account/google/callback`. Copy the client ID
+   and secret (the secret is shown once).
+6. Audience > **Publish app** (In production). In Testing, Google signs
+   people out every 7 days. Until Google verifies the app, people see a
+   "Google hasn't verified this app" screen (Advanced > Go to Dwello), and at
+   most 100 people can ever connect.
+7. Vercel > Settings > Environment Variables (Production, Sensitive):
+   `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_TOKEN_KEY`
+   (`openssl rand -hex 32`). Redeploy.
+
+`NEXT_PUBLIC_APP_URL` (or, on Vercel, the production domain) decides the
+redirect URI and the links in calendar events.

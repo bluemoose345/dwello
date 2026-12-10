@@ -23,6 +23,8 @@ export interface AppShellProps {
   countsUrl?: string;
   /** Another portal or workspace exists; otherwise Switch Workspace is hidden. */
   canSwitch?: boolean;
+  /** The person's Account page in this portal. */
+  accountHref?: string | null;
   children: ReactNode;
 }
 
@@ -32,8 +34,8 @@ export interface AppShellProps {
  * The account menu sits top right: in the topbar on wide screens, in the navy
  * header on phones.
  */
-export function AppShell({ userName, photoUrl = null, roleLabel, workspaceName, portalLabel, nav, countsUrl, canSwitch = false, children }: AppShellProps) {
-  const account = { name: userName, role: roleLabel, initials: initials(userName), photoUrl, canSwitch };
+export function AppShell({ userName, photoUrl = null, roleLabel, workspaceName, portalLabel, nav, countsUrl, canSwitch = false, accountHref = null, children }: AppShellProps) {
+  const account = { name: userName, role: roleLabel, initials: initials(userName), photoUrl, canSwitch, accountHref };
   return (
     <div className="dw-app">
       <a className="dw-skip-link" href="#main-content">

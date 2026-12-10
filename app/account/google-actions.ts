@@ -1,0 +1,26 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { getCurrentUser } from "@/server/auth/current-user";
+import { disconnectGoogle, googleDeps, syncCalendar } from "@/modules/google/service";
+
+/** Google actions act only on the signed-in person's own connection. */
+
+export async function syncGoogleCalendarAction(): Promise<void> {
+  const user = await getCurrentUser();
+  const deps = googleDeps();
+  if (!user || !deps) return;
+  try {
+    await syncCalendar(user.id, deps);
+  } catch (error) {
+    console.error("google: sync now failed", { error: error instanceof Error ? error.message : "unknown" });
+  }
+  refresh();
+}
+
+export async function disconnectGoogleAction(): Promise<void> {
+  const user = await getCurrentUser();
+  if (!user) return;
+  await disconnectGoogle(user.id, googleDeps());
+  refresh();
+}

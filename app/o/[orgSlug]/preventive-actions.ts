@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { portalBase } from "@/components/shell/PortalLayout";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
+import { requestCalendarSync } from "@/server/google/after-change";
 import { AppError } from "@/server/http/errors";
 import { closeOccurrence, createOccurrenceWorkOrder, createSchedule, setScheduleStatus, updateSchedule } from "@/modules/preventive/service";
 
@@ -69,6 +70,7 @@ export async function saveScheduleAction(_previous: PreventiveActionState, formD
       const created = await inWorkspace(context, (tx) => createSchedule(tx, context, input));
       destination = `${portalBase(slug, "manager")}/preventive/${created.id}`;
     }
+    requestCalendarSync(context.organization.id);
   } catch (error) {
     return failure(error, values);
   }
@@ -79,6 +81,7 @@ export async function scheduleStatusAction(_previous: PreventiveActionState, for
   try {
     const { context } = await managerContext(formData);
     await inWorkspace(context, (tx) => setScheduleStatus(tx, context, text(formData, "scheduleId", 64), text(formData, "change", 10), Number(text(formData, "rowVersion", 12))));
+    requestCalendarSync(context.organization.id);
   } catch (error) {
     return failure(error);
   }
@@ -102,6 +105,7 @@ export async function closeOccurrenceAction(_previous: PreventiveActionState, fo
   try {
     const { context } = await managerContext(formData);
     await inWorkspace(context, (tx) => closeOccurrence(tx, context, { occurrenceId: text(formData, "occurrenceId", 64), action: text(formData, "action", 10) }));
+    requestCalendarSync(context.organization.id);
   } catch (error) {
     return failure(error);
   }

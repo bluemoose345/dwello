@@ -8,8 +8,11 @@ const describeDb = TEST_DATABASE_URL ? describe : describe.skip;
 const BUSINESS_SCHEMAS = ["identity", "portfolio", "maintenance", "contractors", "documents", "messaging", "finance", "assets", "preventive", "inspections", "audit", "automation", "reference"];
 /** Global catalogs shared by every organization: no RLS, read-only for the app. */
 const CATALOGS = ["identity.permissions", "identity.role_permissions", "identity.roles", "portfolio.property_types"];
-/** The only table the app may delete from (removing a property from a group). */
-const DELETABLE = ["portfolio.property_group_members"];
+/**
+ * The only tables the app may delete from: a person's own Google connection and
+ * calendar links (disconnecting removes the token), and removing a property from a group.
+ */
+const DELETABLE = ["identity.google_calendar_events", "identity.google_connections", "portfolio.property_group_members"];
 
 describeDb("database guards", () => {
   let pool: Pool;

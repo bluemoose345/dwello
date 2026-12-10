@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { runReminders } from "@/modules/automation/service";
+import { syncCalendars } from "@/modules/google/service";
 
 export const maxDuration = 300;
 
@@ -23,5 +24,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401, headers: NO_STORE });
   }
   const summary = await runReminders();
-  return NextResponse.json({ status: summary.failed > 0 ? "partial" : "ok", ...summary }, { headers: NO_STORE });
+  // New preventive dates first, then everyone's Dwello calendar.
+  const calendars = await syncCalendars();
+  const failed = summary.failed + calendars.failed;
+  return NextResponse.json({ status: failed > 0 ? "partial" : "ok", ...summary, calendars }, { headers: NO_STORE });
 }
