@@ -136,7 +136,7 @@ export async function InspectionDetailScreen({ slug, portal, inspectionId }: { s
         sections(inspection.results).map((section, index) => (
           <Card key={`${section.name ?? ""}-${index}`} title={section.name ?? "Checklist"} padded={false}>
             <div className="dw-table-wrap">
-              <table className="dw-table">
+              <table className="dw-table dw-table--checklist">
                 <caption className="dw-visually-hidden">{section.name ?? "Checklist"}</caption>
                 <thead>
                   <tr>

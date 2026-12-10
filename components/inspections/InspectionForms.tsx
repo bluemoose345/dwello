@@ -158,7 +158,7 @@ export function ResultsForm({ orgSlug, inspectionId, rowVersion, lines }: { orgS
       {sections.map((section, index) => (
         <Card key={`${section.name ?? ""}-${index}`} title={section.name ?? "Checklist"} padded={false}>
           <div className="dw-table-wrap">
-            <table className="dw-table dw-lines">
+            <table className="dw-table dw-table--checklist dw-lines">
               <caption className="dw-visually-hidden">{section.name ?? "Checklist"}</caption>
               <thead>
                 <tr>
