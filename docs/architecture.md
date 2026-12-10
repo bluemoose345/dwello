@@ -194,6 +194,21 @@ administrator copies the link and sends it themselves.
 - `invoice.view`: administrators, property managers, accounts officers, auditors and owners. `invoice.manage`
   (record, void) and `invoice.verify`: administrators, property managers and accounts officers.
 
+## Payments and credits (spec 6)
+
+- Dwello records payments made outside it; it never moves money. `finance.payments` (with `payment_allocations`)
+  and `finance.credit_notes` (with `credit_allocations`) settle invoices. Outstanding = total - payments that aren't
+  reversed - credits that aren't void, computed in one place (`modules/finance/balances.ts`) for every screen.
+- Payments are insert-only. A bounced or mistaken payment is reversed by a new `reversal` row that points at it, with
+  a reason; a credit note entered in error is voided with a reason. Nothing is deleted.
+- A payment needs a verified invoice; a credit can be recorded on any invoice that isn't void. Neither may exceed what
+  is outstanding. Each change locks the invoice row and bumps its row_version, so concurrent or repeated forms can't
+  overpay or record twice. An invoice with live payments or credits can't be voided.
+- Invoice lists show the balance; an invoice is open while it awaits review or still has a balance, and overdue only
+  while something is outstanding. Verified invoices show Paid or Part Paid.
+- `payment.manage`: administrators, property managers and accounts officers, in scope. Owners see payments on their
+  own properties' invoices, read-only.
+
 ## Styles
 
 `styles/styles.css` is the single stylesheet. New shared components (focus ring, skip link, visually-hidden text,

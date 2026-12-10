@@ -62,12 +62,13 @@ export async function InvoicesScreen({ slug, portal, view }: { slug: string; por
                 render: (item) => (
                   <span className="dw-inline">
                     {formatDay(item.dueOn)}
-                    {item.overdue && item.status !== "verified" ? <Badge tone="danger">Overdue</Badge> : null}
+                    {item.overdue ? <Badge tone="danger">Overdue</Badge> : null}
                   </span>
                 ),
               },
               { key: "total", header: "Total", align: "right", render: (item) => formatMoney(item.total, item.currency) },
-              { key: "status", header: "Status", render: (item) => <InvoiceStatusBadge status={item.status} /> },
+              { key: "balance", header: "Balance", align: "right", render: (item) => (item.status === "voided" ? "–" : formatMoney(item.outstanding, item.currency)) },
+              { key: "status", header: "Status", render: (item) => <InvoiceStatusBadge status={item.status} total={item.total} outstanding={item.outstanding} /> },
             ]}
           />
         )}

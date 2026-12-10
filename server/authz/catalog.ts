@@ -62,6 +62,7 @@ export const PERMISSIONS = {
   "invoice.view": { category: "finance", description: "View contractor invoices" },
   "invoice.manage": { category: "finance", description: "Record and void contractor invoices" },
   "invoice.verify": { category: "finance", description: "Verify or dispute contractor invoices" },
+  "payment.manage": { category: "finance", description: "Record and reverse payments and credits" },
 } as const satisfies Record<string, { category: string; description: string; security?: boolean }>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -102,7 +103,7 @@ const MAINTENANCE_ALL: PermissionCode[] = ["request.view", "request.create", "re
 const CONTRACTORS_ALL: PermissionCode[] = ["contractor.view", "contractor.manage"];
 const QUOTES_ALL: PermissionCode[] = ["quote.view", "quote.manage"];
 const APPROVALS_STAFF: PermissionCode[] = ["approval.view", "approval.request"];
-const INVOICES_ALL: PermissionCode[] = ["invoice.view", "invoice.manage", "invoice.verify"];
+const INVOICES_ALL: PermissionCode[] = ["invoice.view", "invoice.manage", "invoice.verify", "payment.manage"];
 
 const PORTFOLIO_WRITE: PermissionCode[] = [
   "property.create",

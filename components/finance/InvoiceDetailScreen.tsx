@@ -4,6 +4,7 @@ import { ClipboardList, History, ListChecks, Receipt, Scale, Wrench } from "luci
 import { PageHeader } from "@/components/shell/PageHeader";
 import { portalBase } from "@/components/shell/PortalLayout";
 import { InvoiceReviewForm, VoidInvoiceForm } from "@/components/finance/InvoiceActions";
+import { BalanceCard, PaymentsCard } from "@/components/finance/PaymentsCard";
 import { InvoiceStatusBadge } from "@/components/finance/QuoteBadges";
 import { formatDay } from "@/components/maintenance/WorkOrderTable";
 import { Badge } from "@/components/ui/Badge";
@@ -13,12 +14,18 @@ import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { INVOICE_CHECK_LABELS, INVOICE_LINE_KIND_LABELS, INVOICE_REVIEW_LABELS } from "@/modules/finance/labels";
 import { formatMoney, formatQuantity } from "@/modules/finance/money";
 import { getInvoice, type InvoiceAllocationView, type InvoiceLineView } from "@/modules/finance/invoices";
+import { invoicePayments } from "@/modules/finance/payments";
+import { localToday } from "@/modules/finance/quotes";
 
 /** One invoice: lines, work orders and variance, checks and decisions (manager and landlord portals). */
 export async function InvoiceDetailScreen({ slug, portal, invoiceId }: { slug: string; portal: "manager" | "landlord"; invoiceId: string }) {
   const { context } = await requirePortal(slug, portal);
-  const invoice = await inWorkspace(context, (tx) => getInvoice(tx, context, invoiceId));
-  if (!invoice) notFound();
+  const found = await inWorkspace(context, async (tx) => {
+    const invoice = await getInvoice(tx, context, invoiceId);
+    return invoice ? { invoice, payments: await invoicePayments(tx, context, invoice) } : null;
+  });
+  if (!found) notFound();
+  const { invoice, payments } = found;
   const base = portalBase(slug, portal);
   const staff = portal === "manager" && invoice.staff;
   const money = (cents: number) => formatMoney(cents, invoice.currency);
@@ -30,7 +37,7 @@ export async function InvoiceDetailScreen({ slug, portal, invoiceId }: { slug: s
       <PageHeader
         title={invoice.contractorName}
         breadcrumbs={[{ label: "Dashboard", href: base }, { label: "Invoices", href: `${base}/invoices` }, { label: invoice.reference }]}
-        actions={<InvoiceStatusBadge status={invoice.status} />}
+        actions={<InvoiceStatusBadge status={invoice.status} total={invoice.total} outstanding={invoice.outstanding} />}
       />
       <div className="dw-grid dw-grid--main-aside">
         <div className="dw-stack">
@@ -51,7 +58,7 @@ export async function InvoiceDetailScreen({ slug, portal, invoiceId }: { slug: s
               <div>
                 <dt>Due Date</dt>
                 <dd>
-                  {formatDay(invoice.dueOn)} {invoice.overdue && invoice.status !== "verified" ? <Badge tone="danger">Overdue</Badge> : null}
+                  {formatDay(invoice.dueOn)} {invoice.overdue ? <Badge tone="danger">Overdue</Badge> : null}
                 </dd>
               </div>
               <div>
@@ -136,6 +143,8 @@ export async function InvoiceDetailScreen({ slug, portal, invoiceId }: { slug: s
             />
           </Card>
 
+          {payments && payments.entries.length > 0 ? <PaymentsCard payments={payments} currency={invoice.currency} orgSlug={slug} staff={staff} /> : null}
+
           {invoice.reviews.length > 0 ? (
             <Card title="History" icon={<History size={16} aria-hidden="true" />}>
               <ol className="dw-timeline" aria-label="History">
@@ -164,6 +173,14 @@ export async function InvoiceDetailScreen({ slug, portal, invoiceId }: { slug: s
         </div>
 
         <div className="dw-stack">
+          {payments && invoice.status !== "voided" ? (
+            <BalanceCard
+              payments={payments}
+              total={invoice.total}
+              currency={invoice.currency}
+              actions={staff ? { orgSlug: slug, invoiceId: invoice.id, rowVersion: invoice.rowVersion, today: localToday(context.organization.timezone) } : null}
+            />
+          ) : null}
           {staff && invoice.checks ? (
             <Card title="Checks" icon={<ListChecks size={16} aria-hidden="true" />}>
               <dl className="dw-details">

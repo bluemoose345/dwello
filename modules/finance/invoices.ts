@@ -7,6 +7,7 @@ import { AppError, forbidden, notFoundError, validationFailed } from "@/server/h
 import type { INVOICE_LINE_KINDS, INVOICE_REVIEW_OUTCOMES, INVOICE_STATUSES } from "@/modules/finance/schema";
 import { centsToDecimal, decimalToCents, formatMoney, lineAmount, MAX_CENTS, parseCents, parseQuantity } from "@/modules/finance/money";
 import { authorizedTotal } from "@/modules/finance/authority";
+import { creditedSql, invoiceBalance, paidSql } from "@/modules/finance/balances";
 import { localToday } from "@/modules/finance/quotes";
 import { workOrderEvent, type WorkOrderStatus } from "@/modules/maintenance/work-orders";
 import { notifyInvoiceVerifiers } from "@/modules/notifications/service";
@@ -41,6 +42,8 @@ export interface InvoiceListItem {
   currency: string;
   propertyId: string;
   propertyName: string;
+  /** Total less live payments and credits; 0 once void. */
+  outstanding: number;
   overdue: boolean;
 }
 
@@ -101,7 +104,7 @@ export interface InvoiceDetail extends InvoiceListItem {
 }
 
 export interface WorkOrderInvoices {
-  items: { id: string; reference: string; externalReference: string; invoiceDate: string; amount: number; currency: string; status: InvoiceStatus }[];
+  items: { id: string; reference: string; externalReference: string; invoiceDate: string; amount: number; currency: string; status: InvoiceStatus; total: number; outstanding: number }[];
   invoiced: number;
   authorized: number | null;
   variance: number | null;
@@ -142,18 +145,25 @@ type ListRow = {
   currency: string;
   property_id: string;
   property_name: string;
+  outstanding: string;
 };
 
 const listColumns = sql`
   i.id, i.reference, i.status, c.name as contractor_name, i.external_reference, i.invoice_date::text as invoice_date, i.due_on::text as due_on,
-  i.total::text as total, i.currency, i.property_id, p.name as property_name`;
+  i.total::text as total, i.currency, i.property_id, p.name as property_name,
+  (case when i.status = 'voided' then 0 else i.total - b.paid - b.credited end)::text as outstanding`;
 
 const listJoins = sql`
   from finance.invoices i
   join contractors.contractors c on c.id = i.contractor_id
-  join portfolio.properties p on p.id = i.property_id`;
+  join portfolio.properties p on p.id = i.property_id
+  cross join lateral (select ${paidSql(sql`i.id`)} as paid, ${creditedSql(sql`i.id`)} as credited) b`;
+
+/** Waiting on review, or verified and not fully settled. */
+const openClause = sql`(i.status in ('received', 'disputed') or (i.status = 'verified' and i.total - b.paid - b.credited > 0))`;
 
 function toListItem(row: ListRow, today: string): InvoiceListItem {
+  const outstanding = decimalToCents(row.outstanding);
   return {
     id: row.id,
     reference: row.reference,
@@ -166,7 +176,8 @@ function toListItem(row: ListRow, today: string): InvoiceListItem {
     currency: row.currency,
     propertyId: row.property_id,
     propertyName: row.property_name,
-    overdue: row.due_on !== null && row.due_on < today && row.status !== "voided",
+    outstanding,
+    overdue: row.due_on !== null && row.due_on < today && outstanding > 0,
   };
 }
 
@@ -175,8 +186,8 @@ export async function listInvoices(tx: Transaction, context: AccessContext, opti
   const result = await tx.execute<ListRow>(sql`
     select ${listColumns} ${listJoins}
     where ${propertyClause(context, "invoice.view")}
-      ${options.open ? sql`and i.status in ('received', 'disputed')` : sql``}
-    order by (i.status in ('received', 'disputed')) desc, i.invoice_date desc, i.reference desc
+      ${options.open ? sql`and ${openClause}` : sql``}
+    order by ${openClause} desc, i.invoice_date desc, i.reference desc
     limit 200`);
   const today = localToday(context.organization.timezone);
   return result.rows.map((row) => toListItem(row, today));
@@ -314,7 +325,8 @@ export async function getInvoice(tx: Transaction, context: AccessContext, invoic
     staff,
     canVerify: verifier && (row.status === "received" || row.status === "disputed"),
     canDispute: verifier && row.status === "received",
-    canVoid: manager && row.status !== "voided",
+    // Payments and credits are reversed or voided first, so nothing settles a void invoice.
+    canVoid: manager && row.status !== "voided" && decimalToCents(row.outstanding) === decimalToCents(row.total),
   };
 }
 
@@ -326,8 +338,9 @@ export async function workOrderInvoices(
 ): Promise<WorkOrderInvoices | null> {
   const target = property(workOrder.propertyId);
   if (accessBasis(context, "invoice.view", target) !== "staff") return null;
-  const result = await tx.execute<{ id: string; reference: string; external_reference: string; invoice_date: string; amount: string; currency: string; status: InvoiceStatus }>(sql`
-    select i.id, i.reference, i.external_reference, i.invoice_date::text as invoice_date, a.amount::text as amount, i.currency, i.status
+  const result = await tx.execute<{ id: string; reference: string; external_reference: string; invoice_date: string; amount: string; currency: string; status: InvoiceStatus; total: string; outstanding: string }>(sql`
+    select i.id, i.reference, i.external_reference, i.invoice_date::text as invoice_date, a.amount::text as amount, i.currency, i.status, i.total::text as total,
+      (case when i.status = 'voided' then 0 else i.total - ${paidSql(sql`i.id`)} - ${creditedSql(sql`i.id`)} end)::text as outstanding
     from finance.invoice_allocations a join finance.invoices i on i.id = a.invoice_id
     where a.work_order_id = ${workOrder.id}::uuid order by i.invoice_date, i.reference`);
   const items = result.rows.map((row) => ({
@@ -338,6 +351,8 @@ export async function workOrderInvoices(
     amount: decimalToCents(row.amount),
     currency: row.currency,
     status: row.status,
+    total: decimalToCents(row.total),
+    outstanding: decimalToCents(row.outstanding),
   }));
   const invoiced = items.filter((item) => item.status !== "voided").reduce((sum, item) => sum + item.amount, 0);
   const authorized = await authorizedTotal(tx, workOrder.id);
@@ -536,6 +551,8 @@ export async function voidInvoice(tx: Transaction, context: AccessContext, raw: 
   if (accessBasis(context, "invoice.manage", property(invoice.property_id)) !== "staff") throw forbidden();
   if (!invoice.current) throw versionConflict();
   if (invoice.status === "voided") throw new AppError("conflict", "This invoice is already void.");
+  const balance = await invoiceBalance(tx, invoice.id);
+  if (balance.paid > 0 || balance.credited > 0) throw new AppError("conflict", "Reverse the payments and credits first.");
   if (!input.note) throw validationFailed("Give the reason.", { field: "note" });
   await review(tx, context, invoice.id, "voided", await invoiceChecks(tx, invoice.id), input.note);
   await audit(tx, context, "invoice.voided", invoice.id, { reason: input.note });
