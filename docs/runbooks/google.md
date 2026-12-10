@@ -44,7 +44,8 @@ removed. Past events stay.
    most 100 people can ever connect.
 7. Vercel > Settings > Environment Variables (Production, Sensitive):
    `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_TOKEN_KEY`
-   (`openssl rand -hex 32`). Redeploy.
+   (`openssl rand -hex 32`, or a random password of 32+ characters from a
+   password manager). Production only, so previews never sync. Redeploy.
 
 `NEXT_PUBLIC_APP_URL` (or, on Vercel, the production domain) decides the
 redirect URI and the links in calendar events.

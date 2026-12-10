@@ -1,9 +1,9 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 
 /**
- * Google refresh tokens are stored encrypted (AES-256-GCM). The 32-byte key is
- * GOOGLE_TOKEN_KEY (64 hex characters or base64) and never reaches the
- * database. The user id is the additional authenticated data, so a token copied
+ * Google refresh tokens are stored encrypted (AES-256-GCM). The 32-byte key
+ * comes from GOOGLE_TOKEN_KEY (64 hex characters, or any random password of at
+ * least 32 characters, stretched with HKDF) and never reaches the database. The user id is the additional authenticated data, so a token copied
  * onto another person's row does not decrypt.
  *
  * Layout: version (1 byte) | IV (12) | tag (16) | ciphertext.
@@ -15,15 +15,16 @@ const TAG_BYTES = 16;
 
 export class TokenKeyMissing extends Error {
   constructor() {
-    super("GOOGLE_TOKEN_KEY is missing or not 32 bytes.");
+    super("GOOGLE_TOKEN_KEY is missing or shorter than 32 characters.");
   }
 }
 
 export function parseTokenKey(value: string | undefined): Buffer | null {
   if (!value) return null;
   const trimmed = value.trim();
-  const key = /^[0-9a-f]{64}$/iu.test(trimmed) ? Buffer.from(trimmed, "hex") : Buffer.from(trimmed, "base64");
-  return key.length === 32 ? key : null;
+  if (/^[0-9a-f]{64}$/iu.test(trimmed)) return Buffer.from(trimmed, "hex");
+  if (trimmed.length < 32) return null;
+  return Buffer.from(hkdfSync("sha256", Buffer.from(trimmed, "utf8"), Buffer.alloc(0), "dwello google tokens", 32));
 }
 
 function tokenKey(): Buffer {

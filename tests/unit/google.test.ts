@@ -27,10 +27,13 @@ describe("google token encryption", () => {
     expect(() => decryptToken(sealed, USER, randomBytes(32))).toThrow();
   });
 
-  it("reads 64 hex characters or base64 for 32 bytes only", () => {
-    expect(parseTokenKey("ab".repeat(32))?.length).toBe(32);
-    expect(parseTokenKey(randomBytes(32).toString("base64"))?.length).toBe(32);
-    expect(parseTokenKey("short")).toBeNull();
+  it("takes 64 hex characters, or a long random password stretched to 32 bytes", () => {
+    expect(parseTokenKey("ab".repeat(32))).toEqual(Buffer.from("ab".repeat(32), "hex"));
+    const password = "correct-horse-battery-staple-river-lamp-9";
+    expect(parseTokenKey(password)?.length).toBe(32);
+    expect(parseTokenKey(password)).toEqual(parseTokenKey(` ${password} `));
+    expect(parseTokenKey(`${password}x`)).not.toEqual(parseTokenKey(password));
+    expect(parseTokenKey("too-short-for-a-key")).toBeNull();
     expect(parseTokenKey(undefined)).toBeNull();
   });
 });
