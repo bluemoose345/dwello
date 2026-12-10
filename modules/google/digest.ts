@@ -2,16 +2,17 @@ import { sql } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { withSchedulerScope, withScope } from "@/server/db/scope";
 import { GMAIL_SEND_SCOPE } from "@/server/google/api";
-import { sendAsUser } from "@/modules/google/mail";
-import { activeWorkspaces, googleDeps, publicAppUrl, type GoogleDeps } from "@/modules/google/service";
+import { emailDeps, emailRoute, sendEmail, type EmailDeps } from "@/modules/email/outgoing";
+import { activeWorkspaces, publicAppUrl } from "@/modules/google/service";
 import { notificationPath, type NotificationResource } from "@/modules/notifications/service";
 import type { Portal } from "@/server/authz/catalog";
 
 /**
  * Daily Email (spec 10): once a day, a person who turned it on gets their new
- * unread notifications in one email, sent from their own Gmail to that same
- * Gmail address. Nobody else is ever emailed by it. Each workspace is read in
- * that person's own scope, so it holds exactly what their bell holds.
+ * unread notifications in one email: from and to their own Gmail when they've
+ * connected it, otherwise from Dwello to their own sign-in address. Nobody
+ * else is ever emailed by it. Each workspace is read in that person's own
+ * scope, so it holds exactly what their bell holds.
  */
 
 const MAX_ITEMS = 50;
@@ -22,17 +23,25 @@ export type DigestOutcome = "sent" | "empty" | "skipped" | "failed";
 
 type Item = { workspace: string; title: string; detail: string | null; link: string | null };
 
-/** Turns the daily email on or off for the person's own connection. */
-export async function setEmailDigest(userId: string, enabled: boolean, database?: Database): Promise<boolean> {
-  const result = await withScope(
+/** The person's own daily email setting. */
+export async function dailyEmailEnabled(userId: string, database?: Database): Promise<boolean> {
+  const result = await withScope({ userId }, (tx) => tx.execute<{ daily_email: boolean }>(sql`select s.daily_email from identity.email_settings s where s.user_id = ${userId}::uuid`), database);
+  return result.rows[0]?.daily_email ?? false;
+}
+
+/** Turns the daily email on or off for the person (only when they can send email). */
+export async function setEmailDigest(userId: string, enabled: boolean, database?: Database, deps: EmailDeps = emailDeps()): Promise<boolean> {
+  if (enabled && !(await emailRoute(userId, deps, database))) return false;
+  await withScope(
     { userId },
     (tx) =>
       tx.execute(sql`
-        update identity.google_connections set email_digest = ${enabled}, digest_sent_at = case when ${enabled} then coalesce(digest_sent_at, now()) else digest_sent_at end
-        where user_id = ${userId}::uuid and status = 'active' and ${GMAIL_SEND_SCOPE} = any(scopes)`),
+        insert into identity.email_settings (user_id, daily_email, daily_email_sent_at) values (${userId}::uuid, ${enabled}, case when ${enabled} then now() end)
+        on conflict (user_id) do update set daily_email = excluded.daily_email,
+          daily_email_sent_at = case when excluded.daily_email and not identity.email_settings.daily_email then now() else identity.email_settings.daily_email_sent_at end`),
     database,
   );
-  return (result.rowCount ?? 0) > 0;
+  return true;
 }
 
 async function unread(userId: string, since: Date, database?: Database): Promise<Item[]> {
@@ -78,37 +87,44 @@ export function digestText(items: Item[]): { subject: string; text: string } {
 }
 
 /** Sends one person's daily email when they have anything new and unread. */
-export async function sendDigest(userId: string, deps: GoogleDeps | null = googleDeps(), database?: Database, now: Date = new Date()): Promise<DigestOutcome> {
+export async function sendDigest(userId: string, deps: EmailDeps = emailDeps(), database?: Database, now: Date = new Date()): Promise<DigestOutcome> {
   const found = await withScope(
     { userId },
     (tx) =>
-      tx.execute<{ google_email: string; email_digest: boolean; status: string; scopes: string[]; digest_sent_at: Date | string | null; display_name: string | null }>(sql`
-        select g.google_email, g.email_digest, g.status, g.scopes, g.digest_sent_at, p.display_name
-        from identity.google_connections g left join identity.user_profiles p on p.user_id = g.user_id
-        where g.user_id = ${userId}::uuid`),
+      tx.execute<{ daily_email: boolean; sent_at: Date | string | null; email: string; display_name: string | null; google_email: string | null; google_ready: boolean | null }>(sql`
+        select s.daily_email, s.daily_email_sent_at as sent_at, u.email, p.display_name, g.google_email,
+          (g.status = 'active' and ${GMAIL_SEND_SCOPE} = any(g.scopes)) as google_ready
+        from identity.email_settings s join identity.users u on u.id = s.user_id
+        left join identity.user_profiles p on p.user_id = s.user_id
+        left join identity.google_connections g on g.user_id = s.user_id
+        where s.user_id = ${userId}::uuid`),
     database,
   );
   const row = found.rows[0];
-  if (!deps || !row || !row.email_digest || row.status !== "active" || !row.scopes.includes(GMAIL_SEND_SCOPE)) return "skipped";
+  if (!row || !row.daily_email) return "skipped";
+  const route = await emailRoute(userId, deps, database);
+  if (!route) return "skipped";
 
   const floor = new Date(now.getTime() - WINDOW_HOURS * 3_600_000);
-  const last = row.digest_sent_at === null ? floor : new Date(row.digest_sent_at);
+  const last = row.sent_at === null ? floor : new Date(row.sent_at);
   const items = await unread(userId, last > floor ? last : floor, database);
-  const stamp = () => withScope({ userId }, (tx) => tx.execute(sql`update identity.google_connections set digest_sent_at = ${now.toISOString()}::timestamptz where user_id = ${userId}::uuid`), database);
+  const stamp = () => withScope({ userId }, (tx) => tx.execute(sql`update identity.email_settings set daily_email_sent_at = ${now.toISOString()}::timestamptz where user_id = ${userId}::uuid`), database);
   if (items.length === 0) {
     await stamp();
     return "empty";
   }
   const { subject, text } = digestText(items);
-  const sent = await sendAsUser(userId, { to: row.google_email, toName: row.display_name, subject, text }, deps, database);
+  // To the Gmail address it's sent from, or to the person's sign-in address.
+  const to = route === "gmail" && row.google_ready && row.google_email ? row.google_email : row.email;
+  const sent = await sendEmail(userId, { to, toName: row.display_name, subject, text }, deps, database);
   if (!sent.ok) return "failed";
   await stamp();
   return "sent";
 }
 
 /** The daily run: everyone who turned the daily email on, each with their own access. */
-export async function sendDigests(deps: GoogleDeps | null = googleDeps(), database?: Database, now: Date = new Date()): Promise<{ users: number; sent: number; failed: number }> {
-  if (!deps) return { users: 0, sent: 0, failed: 0 };
+export async function sendDigests(deps: EmailDeps = emailDeps(), database?: Database, now: Date = new Date()): Promise<{ users: number; sent: number; failed: number }> {
+  if (!deps.google && !deps.resend) return { users: 0, sent: 0, failed: 0 };
   const users = await withSchedulerScope(async (tx) => {
     const found = await tx.execute<{ user_id: string }>(sql`select user_id from automation.email_digest_users()`);
     return found.rows.map((row) => row.user_id);
@@ -122,7 +138,7 @@ export async function sendDigests(deps: GoogleDeps | null = googleDeps(), databa
       if (outcome === "failed") failed += 1;
     } catch (error) {
       failed += 1;
-      console.error("google: daily email failed for a person", { error: error instanceof Error ? error.message : "unknown" });
+      console.error("email: daily email failed for a person", { error: error instanceof Error ? error.message : "unknown" });
     }
   }
   return { users: users.length, sent, failed };

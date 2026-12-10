@@ -1,4 +1,4 @@
-import { CalendarDays } from "lucide-react";
+import { CalendarDays, Mail } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { portalBase } from "@/components/shell/PortalLayout";
 import { DailyEmailButton, DisconnectGoogleButton, SyncNowButton } from "@/components/account/GoogleButtons";
@@ -8,6 +8,8 @@ import { Card } from "@/components/ui/Card";
 import { requirePortal } from "@/server/auth/workspace";
 import type { Portal } from "@/server/authz/catalog";
 import { googleConnection } from "@/modules/google/service";
+import { dailyEmailEnabled } from "@/modules/google/digest";
+import { emailRoute } from "@/modules/email/outgoing";
 
 const HOME_LABEL: Record<Portal, string> = { manager: "Dashboard", landlord: "Dashboard", tenant: "My Home", contractor: "Jobs" };
 
@@ -23,7 +25,7 @@ function OnOff({ on }: { on: boolean }) {
 /** The signed-in person's account: their own Google connection (Gmail sending and the Dwello calendar). */
 export async function AccountScreen({ slug, portal, outcome }: { slug: string; portal: Portal; outcome?: string }) {
   const { context } = await requirePortal(slug, portal);
-  const google = await googleConnection(context.userId);
+  const [google, route, dailyEmail] = await Promise.all([googleConnection(context.userId), emailRoute(context.userId), dailyEmailEnabled(context.userId)]);
   const path = `${portalBase(slug, portal)}/account`;
   const connectHref = `/account/google/connect?return=${encodeURIComponent(path)}`;
   const when = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: context.organization.timezone });
@@ -53,15 +55,6 @@ export async function AccountScreen({ slug, portal, outcome }: { slug: string; p
                   <dt>Calendar</dt>
                   <dd>{active ? <OnOff on={google.hasCalendar} /> : <Badge tone="danger">Access Removed</Badge>}</dd>
                 </div>
-                {active && google.canSendEmail ? (
-                  <div>
-                    <dt>Daily Email</dt>
-                    <dd className="dw-inline">
-                      <OnOff on={google.emailDigest} />
-                      <DailyEmailButton enabled={google.emailDigest} />
-                    </dd>
-                  </div>
-                ) : null}
                 {google.hasCalendar ? (
                   <div>
                     <dt>Last Synced</dt>
@@ -85,6 +78,23 @@ export async function AccountScreen({ slug, portal, outcome }: { slug: string; p
             </a>
           )}
         </Card>
+        {route ? (
+          <Card title="Email" icon={<Mail size={16} aria-hidden="true" />}>
+            <dl className="dw-details">
+              <div>
+                <dt>Sends From</dt>
+                <dd>{route === "gmail" ? "Gmail" : "Dwello"}</dd>
+              </div>
+              <div>
+                <dt>Daily Email</dt>
+                <dd className="dw-inline">
+                  <OnOff on={dailyEmail} />
+                  <DailyEmailButton enabled={dailyEmail} />
+                </dd>
+              </div>
+            </dl>
+          </Card>
+        ) : null}
       </div>
     </>
   );

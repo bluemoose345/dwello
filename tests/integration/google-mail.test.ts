@@ -14,7 +14,7 @@ import { canSendGmail, sendAsUser } from "@/modules/google/mail";
 import { connectGoogle, googleConnection, type GoogleDeps } from "@/modules/google/service";
 import { logWorkOrderEmail, workOrderEmailDraft } from "@/modules/maintenance/work-order-email";
 import { listContactLog } from "@/modules/messaging/contact-log";
-import { sendDigest, sendDigests, setEmailDigest } from "@/modules/google/digest";
+import { dailyEmailEnabled, sendDigest, sendDigests, setEmailDigest } from "@/modules/google/digest";
 import { withSchedulerScope } from "@/server/db/scope";
 import { TEST_DATABASE_URL, addMember, assignRole, createOrganization, createProperty, createTestDatabase, createUnit, createUser } from "@/tests/support/db";
 
@@ -176,21 +176,25 @@ describeDb("sending email from a person's own Gmail", () => {
         insert into messaging.notifications (organization_id, recipient_user_id, portal, event_type, title, detail, resource_type, resource_id, created_at, read_at)
         values (${ids.org}::uuid, ${userId}::uuid, 'manager', 'work_order.assigned', ${title}, 'Mail Place', 'work_order', ${ids.workOrder}::uuid,
           now() - ${ago}::interval, ${read ? sql`now()` : sql`null`})`);
-    expect(await sendDigest(ids.admin, deps, db)).toBe("skipped");
-    expect(await setEmailDigest(ids.admin, true, db)).toBe(true);
-    expect(await setEmailDigest(ids.other, true, db)).toBe(false);
-    expect(await googleConnection(ids.admin, db)).toMatchObject({ emailDigest: true });
+    const mailDeps = { google: deps, resend: null };
+    // The sweep covers every workspace; other test files' people stay out of it.
+    await db.execute(sql`update identity.email_settings set daily_email = false`);
+    expect(await sendDigest(ids.admin, mailDeps, db)).toBe("skipped");
+    expect(await setEmailDigest(ids.admin, true, db, mailDeps)).toBe(true);
+    expect(await setEmailDigest(ids.other, true, db, mailDeps)).toBe(false);
+    expect(await dailyEmailEnabled(ids.admin, db)).toBe(true);
+    expect(await dailyEmailEnabled(ids.other, db)).toBe(false);
     const users = await withSchedulerScope((tx) => tx.execute<{ user_id: string }>(sql`select user_id from automation.email_digest_users()`), db);
     expect(users.rows.map((row) => row.user_id)).toEqual([ids.admin]);
 
     // Turning it on starts the clock: nothing older is sent.
-    await db.execute(sql`update identity.google_connections set digest_sent_at = now() - interval '1 hour' where user_id = ${ids.admin}::uuid`);
+    await db.execute(sql`update identity.email_settings set daily_email_sent_at = now() - interval '1 hour' where user_id = ${ids.admin}::uuid`);
     await notify(ids.admin, "Too Old", "2 hours");
     await notify(ids.admin, "Already Read", "5 minutes", true);
     await notify(ids.admin, "Work Order Assigned", "5 minutes");
     await notify(ids.pm, "Someone Else's", "5 minutes");
     const before = sent.length;
-    expect(await sendDigests(deps, db)).toEqual({ users: 1, sent: 1, failed: 0 });
+    expect(await sendDigests(mailDeps, db)).toEqual({ users: 1, sent: 1, failed: 0 });
     expect(sent.length).toBe(before + 1);
     const message = decode(sent.at(-1)!.raw);
     expect(message.to).toBe(`Mia Müller <sender-${ids.admin.slice(0, 6)}@gmail.example>`);
@@ -202,9 +206,9 @@ describeDb("sending email from a person's own Gmail", () => {
     expect(message.text).not.toContain("Someone Else");
 
     // Nothing new: nothing sent. Off: skipped.
-    expect(await sendDigest(ids.admin, deps, db)).toBe("empty");
-    expect(await setEmailDigest(ids.admin, false, db)).toBe(true);
-    expect(await sendDigest(ids.admin, deps, db)).toBe("skipped");
+    expect(await sendDigest(ids.admin, mailDeps, db)).toBe("empty");
+    expect(await setEmailDigest(ids.admin, false, db, mailDeps)).toBe(true);
+    expect(await sendDigest(ids.admin, mailDeps, db)).toBe("skipped");
     expect(sent.length).toBe(before + 1);
   });
 

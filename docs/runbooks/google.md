@@ -39,21 +39,21 @@ to an address Dwello already holds; the form never takes a recipient:
   editable; the recipient is the assigned contact's email, else the company's.
   Each email sent is added to the work order's contact log.
 
-Both need `message.send` or `membership.invite` as before, plus Gmail granted.
+Both need `message.send` or `membership.invite` as before, plus Gmail granted
+(or, without Google, Resend set up: see `resend.md`).
 If Google has removed access, the connection is marked and the person is asked
 to reconnect.
 
 ## Daily Email
 
-Off until the person turns it on (Account > Google > Daily Email). The daily
+Off until the person turns it on (Account > Email > Daily Email). The daily
 run (`/api/cron/daily`) then sends that person one email with their new unread
-notifications since the last one (at most the last 24 hours, 50 items), from
-their own Gmail to that same Gmail address. Nobody else is emailed. Nothing
-new means no email. `automation.email_digest_users()` gives the scheduler ids
-only; each digest is read in that person's own scope.
-
-Resend is not wired in: without a domain of your own it can only email the
-Resend account owner.
+notifications since the last one (at most the last 24 hours, 50 items): from
+and to their own Gmail when Google is connected, otherwise through Resend to
+their sign-in address (see `resend.md`). Nobody else is emailed. Nothing new
+means no email. The setting lives in `identity.email_settings` (self RLS);
+`automation.email_digest_users()` gives the scheduler ids only, and each digest
+is read in that person's own scope.
 
 ## One-time setup (Google Cloud, free)
 

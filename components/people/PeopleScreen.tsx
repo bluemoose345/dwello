@@ -14,7 +14,7 @@ import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { can } from "@/server/authz/policy";
 import { invitationOptions, listPendingInvitations } from "@/modules/identity/invitations";
 import { listMembers, type MemberView } from "@/modules/identity/people";
-import { canSendGmail } from "@/modules/google/mail";
+import { canSendEmail } from "@/modules/email/outgoing";
 
 const STATUS_LABELS: Record<string, { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
   active: { label: "Active", tone: "success" },
@@ -46,7 +46,7 @@ export async function PeopleScreen({ slug }: { slug: string }) {
     pending: mayInvite ? await listPendingInvitations(tx, context) : [],
     options: mayInvite ? await invitationOptions(tx, context) : null,
   }));
-  const canEmail = mayInvite && (await canSendGmail(context.userId));
+  const canEmail = mayInvite && (await canSendEmail(context.userId));
   const base = portalBase(slug, "manager");
   const newLoginsReady = canCreateInvitedAccounts();
 

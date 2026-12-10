@@ -35,7 +35,7 @@ import { SCHEDULABLE_STATUSES, appointmentsForWorkOrder } from "@/modules/mainte
 import { listWorkOrderPhotos } from "@/modules/maintenance/photos";
 import { QUOTABLE_STATUSES, canManageQuotes, quotesForWorkOrder } from "@/modules/finance/quotes";
 import { ASSIGNABLE_STATUSES, OPEN_WORK_ORDER_STATUSES, getWorkOrder, linkableRequests, workOrderOptions } from "@/modules/maintenance/work-orders";
-import { canSendGmail } from "@/modules/google/mail";
+import { canSendEmail } from "@/modules/email/outgoing";
 import { ButtonLink } from "@/components/ui/Button";
 
 
@@ -73,7 +73,7 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
   const place = workOrder.unitNumber ? `${workOrder.propertyName}, Unit ${workOrder.unitNumber}` : workOrder.propertyName;
   const canViewRequests = holdsAsStaff(context, "request.view");
   const canMessage = accessBasis(context, "message.send", { kind: "property", propertyId: workOrder.propertyId }) === "staff";
-  const canEmailContractor = Boolean(workOrder.contractorEmail) && canMessage && (await canSendGmail(context.userId));
+  const canEmailContractor = Boolean(workOrder.contractorEmail) && canMessage && (await canSendEmail(context.userId));
 
   return (
     <>

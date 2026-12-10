@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { portalBase } from "@/components/shell/PortalLayout";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { AppError, notFoundError } from "@/server/http/errors";
-import { sendAsUser } from "@/modules/google/mail";
+import { sendEmail } from "@/modules/email/outgoing";
 import { checkEmailInput, logWorkOrderEmail, workOrderEmailDraft } from "@/modules/maintenance/work-order-email";
 
 export interface WorkOrderEmailState {
@@ -30,7 +30,7 @@ export async function emailContractorAction(_previous: WorkOrderEmailState, form
     const input = checkEmailInput(values);
     const draft = await inWorkspace(context, (tx) => workOrderEmailDraft(tx, context, workOrderId));
     if (!draft) throw notFoundError();
-    const sent = await sendAsUser(context.userId, { to: draft.to, toName: draft.toName, subject: input.subject, text: input.text });
+    const sent = await sendEmail(context.userId, { to: draft.to, toName: draft.toName, subject: input.subject, text: input.text });
     if (!sent.ok) return { error: sent.error, values };
     await inWorkspace(context, (tx) => logWorkOrderEmail(tx, context, draft, input));
   } catch (error) {
