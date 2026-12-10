@@ -1,0 +1,4 @@
+ALTER TABLE "identity"."invitations" ADD COLUMN "phone" text;--> statement-breakpoint
+ALTER TABLE "identity"."organization_memberships" ADD COLUMN "phone" text;--> statement-breakpoint
+ALTER TABLE "identity"."invitations" ADD CONSTRAINT "invitations_phone_digits" CHECK ("identity"."invitations"."phone" is null or "identity"."invitations"."phone" ~ '^[0-9]{7,15}$');--> statement-breakpoint
+ALTER TABLE "identity"."organization_memberships" ADD CONSTRAINT "organization_memberships_phone_digits" CHECK ("identity"."organization_memberships"."phone" is null or "identity"."organization_memberships"."phone" ~ '^[0-9]{7,15}$');

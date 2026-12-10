@@ -35,27 +35,35 @@ function partyChoice(formData: FormData): { partyId: string | null; newParty: Ne
   return { partyId: choice || null, newParty: null };
 }
 
-async function change(formData: FormData, run: (context: Awaited<ReturnType<typeof requirePortal>>["context"]) => Promise<PeopleChangeResult>): Promise<PeopleState> {
+/**
+ * An error keeps the previous done value: the forms remount when done changes,
+ * which would clear what was typed before Add Anyway could resend it.
+ */
+async function change(
+  previous: PeopleState,
+  formData: FormData,
+  run: (context: Awaited<ReturnType<typeof requirePortal>>["context"]) => Promise<PeopleChangeResult>,
+): Promise<PeopleState> {
   const { context } = await requirePortal(text(formData, "orgSlug", 63), "manager");
   try {
     const result = await run(context);
-    if (!result.ok) return { error: result.error.message, overlap: result.overlap };
+    if (!result.ok) return { error: result.error.message, overlap: result.overlap, done: previous.done };
   } catch (error) {
-    if (error instanceof AppError && error.status < 500) return { error: error.message };
+    if (error instanceof AppError && error.status < 500) return { error: error.message, done: previous.done };
     throw error;
   }
   refresh();
   return { done: Date.now() };
 }
 
-export async function changeOwnerAction(_previous: PeopleState, formData: FormData): Promise<PeopleState> {
-  return change(formData, (context) =>
+export async function changeOwnerAction(previous: PeopleState, formData: FormData): Promise<PeopleState> {
+  return change(previous, formData, (context) =>
     inWorkspace(context, (tx) => changeOwner(tx, context, { propertyId: text(formData, "propertyId", 64), startsOn: text(formData, "startsOn", 10), ...partyChoice(formData) })),
   );
 }
 
-export async function addTenantAction(_previous: PeopleState, formData: FormData): Promise<PeopleState> {
-  return change(formData, (context) =>
+export async function addTenantAction(previous: PeopleState, formData: FormData): Promise<PeopleState> {
+  return change(previous, formData, (context) =>
     inWorkspace(context, (tx) =>
       addTenant(tx, context, {
         propertyId: text(formData, "propertyId", 64),
@@ -68,8 +76,8 @@ export async function addTenantAction(_previous: PeopleState, formData: FormData
   );
 }
 
-export async function moveOutAction(_previous: PeopleState, formData: FormData): Promise<PeopleState> {
-  return change(formData, (context) =>
+export async function moveOutAction(previous: PeopleState, formData: FormData): Promise<PeopleState> {
+  return change(previous, formData, (context) =>
     inWorkspace(context, (tx) => moveOut(tx, context, { propertyId: text(formData, "propertyId", 64), memberId: text(formData, "memberId", 64), endsOn: text(formData, "endsOn", 10) })),
   );
 }

@@ -15,6 +15,7 @@ export function WorkOrderTable({ workOrders, basePath }: { workOrders: WorkOrder
       caption="Work Orders"
       rows={workOrders}
       rowKey={(item) => item.id}
+      aligned
       columns={[
         {
           key: "work-order",

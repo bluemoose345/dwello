@@ -7,10 +7,12 @@ import {
   changeWorkOrderStatusAction,
   linkRequestAction,
   setWorkOrderPriorityAction,
+  updateWorkOrderCostsAction,
   type WorkOrderActionState,
 } from "@/app/o/[orgSlug]/manager/work-orders/actions";
 import { ContractorPicker } from "@/components/maintenance/WorkOrderForm";
 import { Alert } from "@/components/ui/Alert";
+import { Field } from "@/components/ui/Field";
 import { SelectField } from "@/components/ui/SelectField";
 import { TextAreaField } from "@/components/ui/TextAreaField";
 import { PRIORITY_LABELS, WORK_ORDER_STATUS_LABELS } from "@/modules/maintenance/labels";
@@ -160,6 +162,27 @@ export function LinkRequestForm({ target, requests }: { target: Target; requests
         </SelectField>
         <Submit pending={pending} pendingLabel="Linking…" secondary>
           Link
+        </Submit>
+      </div>
+    </form>
+  );
+}
+
+/** Started date, expected and actual cost. */
+export function CostsForm({ target, startedOn, expected, actual }: { target: Target; startedOn: string | null; expected: string; actual: string }) {
+  const [state, action, pending] = useActionState<WorkOrderActionState, FormData>(updateWorkOrderCostsAction, {});
+  return (
+    <form action={action} className="dw-stack">
+      <Hidden {...target} />
+      {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
+      <div className="dw-form-grid">
+        <Field id="work-order-started" name="startedOn" label="Started" type="date" defaultValue={state.values?.startedOn ?? startedOn ?? ""} />
+        <Field id="work-order-expected" name="expected" label="Expected" inputMode="decimal" defaultValue={state.values?.expected ?? expected} />
+        <Field id="work-order-actual" name="actual" label="Actual Cost" inputMode="decimal" defaultValue={state.values?.actual ?? actual} />
+      </div>
+      <div className="dw-inline">
+        <Submit pending={pending} pendingLabel="Saving…" secondary>
+          Save Costs
         </Submit>
       </div>
     </form>

@@ -7,6 +7,7 @@ import type { PermissionCode } from "@/server/authz/catalog";
 import type { Transaction } from "@/server/db/scope";
 import { AppError, forbidden, notFoundError, validationFailed } from "@/server/http/errors";
 import { enqueueEvent } from "@/server/outbox/enqueue";
+import { centsToDecimal, decimalToCents, parseCents } from "@/modules/finance/money";
 import { linkedRequestIds, notifyAboutRequest, notifyJobContractor } from "@/modules/notifications/service";
 import {
   REQUEST_CATEGORIES,
@@ -222,6 +223,11 @@ export interface WorkOrderDetail extends WorkOrderListItem {
   contactName: string | null;
   authorizedAt: Date | null;
   authorizedByName: string | null;
+  startedOn: string | null;
+  /** Cents; shown to staff who see approvals. */
+  estimatedCost: number | null;
+  actualCost: number | null;
+  showCosts: boolean;
   requests: LinkedRequestView[];
   events: WorkOrderEventView[];
   canManage: boolean;
@@ -245,13 +251,17 @@ export async function getWorkOrder(tx: Transaction, context: AccessContext, work
       contact_name: string | null;
       authorized_at: Date | string | null;
       authorized_by_name: string | null;
+      started_on: string | null;
+      estimated_cost: string | null;
+      actual_cost: string | null;
     }
   >(sql`
     select ${listColumns(context)}, w.row_version, w.unit_id, w.description, w.access_notes, w.contractor_id,
       c.status as contractor_status, coalesce(k.phone, c.phone) as contractor_phone, coalesce(k.email, c.email) as contractor_email,
       (select count(*)::int from contractors.compliance_items ci where ci.contractor_id = c.id and ci.active
         and ci.expires_on < (now() at time zone ${context.organization.timezone})::date) as contractor_expired,
-      k.id as contact_id, k.name as contact_name, w.authorized_at, ap.display_name as authorized_by_name
+      k.id as contact_id, k.name as contact_name, w.authorized_at, ap.display_name as authorized_by_name,
+      w.started_on::text as started_on, w.estimated_cost, w.actual_cost
     from maintenance.work_orders w
     join portfolio.properties p on p.id = w.property_id
     left join portfolio.units u on u.id = w.unit_id
@@ -298,6 +308,7 @@ export async function getWorkOrder(tx: Transaction, context: AccessContext, work
     contactName: row.contact_name,
     authorizedAt: row.authorized_at ? new Date(row.authorized_at) : null,
     authorizedByName: row.authorized_by_name,
+    ...costsOf(row, staffBasis(context, "approval.view", row.property_id)),
     requests: linked.rows,
     events: events.rows.map((event) => ({
       id: event.id,
@@ -838,4 +849,43 @@ export async function linkableRequests(tx: Transaction, context: AccessContext, 
       and not exists (select 1 from maintenance.work_order_requests l where l.request_id = r.id and l.work_order_id = ${workOrderId}::uuid)
     order by r.created_at desc limit 50`);
   return result.rows;
+}
+
+function costsOf(row: { started_on: string | null; estimated_cost: string | null; actual_cost: string | null }, showCosts: boolean) {
+  return {
+    startedOn: row.started_on,
+    estimatedCost: showCosts && row.estimated_cost !== null ? decimalToCents(row.estimated_cost) : null,
+    actualCost: showCosts && row.actual_cost !== null ? decimalToCents(row.actual_cost) : null,
+    showCosts,
+  };
+}
+
+const costsInput = z.object({
+  workOrderId: z.uuid(),
+  startedOn: z.union([z.literal(""), z.iso.date()]),
+  expected: z.string().max(20),
+  actual: z.string().max(20),
+});
+
+/** Started date, expected and actual cost, as kept on an imported work list. Staff who manage the work order and see approvals. */
+export async function updateWorkOrderCosts(tx: Transaction, context: AccessContext, raw: unknown): Promise<void> {
+  const parsed = costsInput.safeParse(raw);
+  if (!parsed.success) throw validationFailed(parsed.error.issues[0]?.path[0] === "startedOn" ? "Enter a date." : "Check the details and try again.");
+  const input = parsed.data;
+  const current = await lockForManage(tx, context, input.workOrderId);
+  if (!staffBasis(context, "approval.view", current.propertyId)) throw forbidden();
+  const expected = parseCents(input.expected);
+  if (expected === null) throw validationFailed("Enter an amount like 1250.00.", { field: "expected" });
+  const actual = parseCents(input.actual);
+  if (actual === null) throw validationFailed("Enter an amount like 1250.00.", { field: "actual" });
+  await tx
+    .update(workOrders)
+    .set({
+      startedOn: input.startedOn || null,
+      estimatedCost: input.expected.trim() ? centsToDecimal(expected) : null,
+      actualCost: input.actual.trim() ? centsToDecimal(actual) : null,
+      updatedBy: context.userId,
+    })
+    .where(sql`${workOrders.id} = ${current.id}::uuid`);
+  await audit(tx, context, "work_order.costs_updated", current.id, {});
 }

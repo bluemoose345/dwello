@@ -53,6 +53,10 @@ export function AccountMenu({ name, role, initials, photoUrl, canSwitch, account
   return (
     <details ref={ref} className={className}>
       <summary className="dw-account__button" aria-label="Account">
+        <span className="dw-account__label" aria-hidden="true">
+          <span className="dw-account__name">{name}</span>
+          <span className="dw-account__role">{role}</span>
+        </span>
         <span className="dw-avatar" aria-hidden="true">
           {/* eslint-disable-next-line @next/next/no-img-element -- a few-KB WebP served from our own authenticated route */}
           {photoUrl ? <img className="dw-avatar__img" src={photoUrl} alt="" width={38} height={38} /> : initials}

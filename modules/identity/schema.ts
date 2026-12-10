@@ -130,6 +130,8 @@ export const organizationMemberships = identity.table(
     status: text("status", { enum: MEMBERSHIP_STATUSES }).notNull().default("invited"),
     effectiveFrom: timestamp("effective_from", { withTimezone: true }).notNull().defaultNow(),
     effectiveUntil: timestamp("effective_until", { withTimezone: true }),
+    /** How to reach this person about this workspace's work: digits only. */
+    phone: text("phone"),
     ...actorColumns(),
     ...timestamps(),
   },
@@ -142,6 +144,7 @@ export const organizationMemberships = identity.table(
       "organization_memberships_interval",
       sql`${t.effectiveUntil} is null or ${t.effectiveUntil} > ${t.effectiveFrom}`,
     ),
+    check("organization_memberships_phone_digits", sql`${t.phone} is null or ${t.phone} ~ '^[0-9]{7,15}$'`),
     foreignKey({ name: "organization_memberships_created_by_fk", columns: [t.createdBy], foreignColumns: [users.id] }),
     foreignKey({ name: "organization_memberships_updated_by_fk", columns: [t.updatedBy], foreignColumns: [users.id] }),
   ],
@@ -288,6 +291,8 @@ export const invitations = identity.table(
     contractorContactId: uuid("contractor_contact_id"),
     /** How to address the person until they accept (they confirm their own name then). */
     displayName: text("display_name"),
+    /** Copied to the membership when the invitation is redeemed (migration 0071 trigger). */
+    phone: text("phone"),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     invitedBy: uuid("invited_by").references(() => users.id),
     sentCount: integer("sent_count").notNull().default(1),
@@ -310,6 +315,7 @@ export const invitations = identity.table(
     check("invitations_scope_shape", scopeShape(t)),
     check("invitations_single_outcome", sql`not (${t.redeemedAt} is not null and ${t.revokedAt} is not null)`),
     check("invitations_one_record", sql`${t.partyId} is null or ${t.contractorContactId} is null`),
+    check("invitations_phone_digits", sql`${t.phone} is null or ${t.phone} ~ '^[0-9]{7,15}$'`),
     check("invitations_expiry_after_creation", sql`${t.expiresAt} > ${t.createdAt}`),
     check(
       "invitations_display_name_length",

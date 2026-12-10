@@ -22,6 +22,7 @@ export function PropertyTable({ properties, basePath }: { properties: PropertyVi
       caption="Properties"
       rows={properties}
       rowKey={(property) => property.id}
+      aligned
       columns={[
         {
           key: "name",
@@ -37,7 +38,7 @@ export function PropertyTable({ properties, basePath }: { properties: PropertyVi
         },
         { key: "reference", header: "Reference", render: (property) => <span className="dw-nowrap">{property.reference}</span> },
         { key: "type", header: "Type", render: (property) => property.propertyTypeLabel },
-        { key: "units", header: "Units", align: "right", render: (property) => <span className="dw-number">{property.unitCount}</span> },
+        { key: "units", header: "Units", render: (property) => <span className="dw-number">{property.unitCount}</span> },
         {
           key: "status",
           header: "Status",

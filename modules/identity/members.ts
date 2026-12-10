@@ -5,6 +5,7 @@ import { recordAudit } from "@/server/audit/record";
 import { enqueueEvent } from "@/server/outbox/enqueue";
 import type { Transaction } from "@/server/db/scope";
 import { AppError, forbidden, notFoundError, validationFailed } from "@/server/http/errors";
+import { phoneDigits, validPhone } from "@/server/format/phone";
 import { accessScopeLabel } from "@/modules/identity/invitations";
 import { grantRole, revokeRole } from "@/modules/identity/role-assignments";
 import { organizationMemberships, roleAssignments } from "@/modules/identity/schema";
@@ -31,11 +32,13 @@ export interface MemberDetail {
   membershipId: string;
   displayName: string;
   email: string;
+  phone: string | null;
   membershipStatus: string;
   accountStatus: string;
   lastSignInAt: Date | null;
   linkedRecord: string | null;
   isYou: boolean;
+  canEditPhone: boolean;
   grants: MemberGrantView[];
   addable: AddableRole[];
   properties: { id: string; name: string }[];
@@ -64,13 +67,14 @@ export async function getMemberDetail(tx: Transaction, context: AccessContext, m
     membership_id: string;
     display_name: string | null;
     email: string;
+    phone: string | null;
     membership_status: string;
     account_status: string;
     last_sign_in_at: Date | string | null;
     linked_record: string | null;
     contractor_name: string | null;
   }>(sql`
-    select u.id as user_id, m.id as membership_id, up.display_name, u.email,
+    select u.id as user_id, m.id as membership_id, up.display_name, u.email, m.phone,
       m.status as membership_status, u.status as account_status, u.last_sign_in_at,
       pa.display_name as linked_record, kc.name as contractor_name
     from identity.organization_memberships m
@@ -135,6 +139,8 @@ export async function getMemberDetail(tx: Transaction, context: AccessContext, m
     membershipId: row.membership_id,
     displayName: row.display_name ?? row.email,
     email: row.email,
+    phone: row.phone,
+    canEditPhone: row.membership_status !== "ended" && (isYou || can(context, "membership.manage")),
     membershipStatus: row.membership_status,
     accountStatus: row.account_status,
     lastSignInAt: row.last_sign_in_at ? new Date(row.last_sign_in_at) : null,
@@ -257,6 +263,33 @@ export async function setMemberStatus(
     aggregateId: membership.id,
     actorUserId: context.userId,
     payload: { userId: membership.userId },
+  });
+  return { ok: true };
+}
+
+/** Sets a member's phone number (digits only). Their own, or anyone's with membership.manage. */
+export async function setMemberPhone(tx: Transaction, context: AccessContext, input: { membershipId: string; phone: string }): Promise<MemberChangeResult> {
+  if (!/^[0-9a-f-]{36}$/i.test(input.membershipId)) throw notFoundError("Member not found.");
+  const membership = await requireMembership(tx, context, input.membershipId);
+  const self = membership.userId === context.userId;
+  if (!self && !can(context, "membership.manage")) return { ok: false, error: forbidden("You can't change members.") };
+  if (!validPhone(input.phone)) throw validationFailed("Enter a 10-digit phone number.", { field: "phone" });
+  const phone = phoneDigits(input.phone) || null;
+  const updated = await tx
+    .update(organizationMemberships)
+    .set({ phone, updatedBy: context.userId })
+    .where(and(eq(organizationMemberships.id, membership.id), sql`${organizationMemberships.phone} is distinct from ${phone}`))
+    .returning({ id: organizationMemberships.id });
+  if (updated.length === 0) return { ok: true };
+  await recordAudit(tx, {
+    organizationId: context.organization.id,
+    actorUserId: context.userId,
+    action: "membership.phone_changed",
+    resourceType: "organization_membership",
+    resourceId: membership.id,
+    outcome: "success",
+    // The number itself stays out of the audit log.
+    details: { userId: membership.userId, cleared: phone === null },
   });
   return { ok: true };
 }

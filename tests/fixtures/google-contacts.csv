@@ -1,0 +1,9 @@
+First Name,Middle Name,Last Name,Phonetic First Name,Phonetic Middle Name,Phonetic Last Name,Name Prefix,Name Suffix,Nickname,File As,Organization Name,Organization Title,Organization Department,Birthday,Notes,Photo,Labels,E-mail 1 - Label,E-mail 1 - Value,Phone 1 - Label,Phone 1 - Value,Address 1 - Label,Address 1 - Formatted,Address 1 - Street,Address 1 - City,Address 1 - PO Box,Address 1 - Region,Address 1 - Postal Code,Address 1 - Country,Address 1 - Extended Address,Website 1 - Label,Website 1 - Value
+Andy,,Mason,,,,,,,,Brick & Stone Masonry,,,,,,* myContacts,* Work,Andy@Example.test,Work,‪(216) 555-0101‬,,,1 Mortar Way,Lakewood,,OH,44107,,Suite 2,Work,brickstone.example
+Pat,,Plumber,,,,,,,,Acme Plumbing,,,,,,* myContacts,,,Mobile,216-555-0109,,,,,,,,,,,
+Acme,,,,,,,,,,Acme Plumbing,,,,,,* myContacts,,,Main,216 555 0110,,,,,,,,,,,
+Jane,,Renter,,,,,,,,,,,,,,* myContacts,,,Mobile,+1 216-555-0102,,,,,,,,,,,
+City,,Water,,,,,,CWD,,City Water Department,,,,"Account Numbers:
+123 up
+456 down",,* myContacts,,,Work,555-0105,,,,,,,,,,,
+Bob,,Roofer,,,,,,,,Westside Roofing Co,,,,,,* myContacts,,,Mobile,216 555 0103 ::: 216 555 0104,,,,,,,,,,,

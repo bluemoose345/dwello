@@ -16,6 +16,7 @@ export interface MemberView {
   membershipId: string;
   displayName: string;
   email: string;
+  phone: string | null;
   membershipStatus: string;
   accountStatus: string;
   lastSignInAt: Date | null;
@@ -37,13 +38,14 @@ export async function listMembers(tx: Transaction, context: AccessContext): Prom
     membership_id: string;
     display_name: string | null;
     email: string;
+    phone: string | null;
     membership_status: string;
     account_status: string;
     last_sign_in_at: Date | string | null;
     linked_record: string | null;
     contractor_name: string | null;
   }>(sql`
-    select u.id as user_id, m.id as membership_id, up.display_name, u.email,
+    select u.id as user_id, m.id as membership_id, up.display_name, u.email, m.phone,
       m.status as membership_status, u.status as account_status, u.last_sign_in_at,
       pa.display_name as linked_record, kc.name as contractor_name
     from identity.organization_memberships m
@@ -102,6 +104,7 @@ export async function listMembers(tx: Transaction, context: AccessContext): Prom
     membershipId: row.membership_id,
     displayName: row.display_name ?? row.email,
     email: row.email,
+    phone: row.phone,
     membershipStatus: row.membership_status,
     accountStatus: row.account_status,
     lastSignInAt: row.last_sign_in_at ? new Date(row.last_sign_in_at) : null,

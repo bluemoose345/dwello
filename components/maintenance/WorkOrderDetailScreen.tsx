@@ -7,7 +7,9 @@ import { AppointmentResponseBadge, AppointmentStatusBadge, ContractorResponseBad
 import { ScheduleVisitForm, VisitControls } from "@/components/maintenance/AppointmentActions";
 import { formatWindow } from "@/components/maintenance/format";
 import { PhotoGrid } from "@/components/maintenance/PhotoGrid";
-import { AssignForm, LinkRequestForm, WorkOrderControls, WorkOrderNoteForm } from "@/components/maintenance/WorkOrderActions";
+import { AssignForm, CostsForm, LinkRequestForm, WorkOrderControls, WorkOrderNoteForm } from "@/components/maintenance/WorkOrderActions";
+import { Disclosure } from "@/components/ui/Disclosure";
+import { formatMoney, moneyInput } from "@/modules/finance/money";
 import { formatDay } from "@/components/maintenance/WorkOrderTable";
 import { eventTitle } from "@/components/maintenance/work-order-events";
 import { Badge } from "@/components/ui/Badge";
@@ -111,6 +113,24 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
                   <dt>Created</dt>
                   <dd>{dateTime.format(workOrder.createdAt)}</dd>
                 </div>
+                {workOrder.startedOn ? (
+                  <div>
+                    <dt>Started</dt>
+                    <dd>{formatDay(workOrder.startedOn)}</dd>
+                  </div>
+                ) : null}
+                {workOrder.estimatedCost !== null ? (
+                  <div>
+                    <dt>Expected</dt>
+                    <dd>{formatMoney(workOrder.estimatedCost, context.organization.currency)}</dd>
+                  </div>
+                ) : null}
+                {workOrder.actualCost !== null ? (
+                  <div>
+                    <dt>Actual Cost</dt>
+                    <dd>{formatMoney(workOrder.actualCost, context.organization.currency)}</dd>
+                  </div>
+                ) : null}
                 {workOrder.accessNotes ? (
                   <div>
                     <dt>Access Notes</dt>
@@ -122,6 +142,16 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
                 <span className="dw-field__label">Description</span>
                 <div className="dw-text-block">{workOrder.description}</div>
               </div>
+              {workOrder.canManage && workOrder.showCosts ? (
+                <Disclosure label="Edit Costs">
+                  <CostsForm
+                    target={target}
+                    startedOn={workOrder.startedOn}
+                    expected={workOrder.estimatedCost === null ? "" : moneyInput(workOrder.estimatedCost)}
+                    actual={workOrder.actualCost === null ? "" : moneyInput(workOrder.actualCost)}
+                  />
+                </Disclosure>
+              ) : null}
             </div>
           </Card>
 

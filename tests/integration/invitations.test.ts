@@ -146,6 +146,16 @@ describeDb("invitations (copyable links, single use, no self-escalation)", () =>
     expect(JSON.stringify(audit[0]!.details)).not.toContain(created.token);
   });
 
+  it("carries the invited phone number to the new membership", async () => {
+    const address = email("phone.new");
+    const created = await invite({ email: address, roleKey: "auditor", scope: "organization", phone: "(216) 555-0142" });
+    const redeemed = await redeemInvitation(hashInvitationToken(created.token)!, identity(address), null, db);
+    const row = await db.execute<{ phone: string | null }>(sql`
+      select phone from identity.organization_memberships where organization_id = ${ids.orgA}::uuid and user_id = ${redeemed.userId}::uuid`);
+    expect(row.rows[0]!.phone).toBe("2165550142");
+    expect(await invite({ email: email("phone.bad"), roleKey: "auditor", scope: "organization", phone: "555" }).catch((error: { message: string }) => error.message)).toBe("Enter a 10-digit phone number.");
+  });
+
   it("redeems once: creates the user, membership and scoped role, then refuses the same link", async () => {
     const address = email("pm.new");
     const created = await invite({ email: address, roleKey: "property_manager", scope: "property", propertyId: ids.propA2 });

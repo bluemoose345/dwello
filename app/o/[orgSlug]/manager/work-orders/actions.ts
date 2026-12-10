@@ -13,6 +13,7 @@ import {
   createWorkOrder,
   linkRequest,
   setWorkOrderPriority,
+  updateWorkOrderCosts,
 } from "@/modules/maintenance/work-orders";
 import { OverlapError, rescheduleAppointment, scheduleAppointment, setAppointmentOutcome } from "@/modules/maintenance/appointments";
 
@@ -111,6 +112,11 @@ export async function assignContractorAction(_previous: WorkOrderActionState, fo
 export async function addWorkOrderNoteAction(_previous: WorkOrderActionState, formData: FormData): Promise<WorkOrderActionState> {
   const body = text(formData, "body", 4000);
   return run(formData, (context) => inWorkspace(context, (tx) => addWorkOrderNote(tx, context, { workOrderId: text(formData, "workOrderId", 64), body })), { body });
+}
+
+export async function updateWorkOrderCostsAction(_previous: WorkOrderActionState, formData: FormData): Promise<WorkOrderActionState> {
+  const values = { startedOn: text(formData, "startedOn", 10), expected: text(formData, "expected", 20), actual: text(formData, "actual", 20) };
+  return run(formData, (context) => inWorkspace(context, (tx) => updateWorkOrderCosts(tx, context, { workOrderId: text(formData, "workOrderId", 64), ...values })), values);
 }
 
 export async function linkRequestAction(_previous: WorkOrderActionState, formData: FormData): Promise<WorkOrderActionState> {

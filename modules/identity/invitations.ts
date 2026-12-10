@@ -9,6 +9,7 @@ import { invitations, organizationMemberships, parties, partyUsers, roles, users
 import { properties } from "@/modules/portfolio/schema";
 import { INVITATION_LIFETIME_DAYS, hashInvitationToken, invitationPath, newInvitationToken } from "@/modules/identity/invitation-tokens";
 import { APP_NAME } from "@/server/config/brand";
+import { phoneDigits, validPhone } from "@/server/format/phone";
 
 /**
  * Invitations, administrator side (spec 3). Everything runs inside withScope()
@@ -42,6 +43,13 @@ export const createInvitationInput = z.object({
     .max(200)
     .optional()
     .transform((value) => (value ? value : undefined)),
+  phone: z
+    .string()
+    .trim()
+    .max(40)
+    .optional()
+    .refine((value) => validPhone(value))
+    .transform((value) => phoneDigits(value) || undefined),
 });
 export type CreateInvitationInput = z.infer<typeof createInvitationInput>;
 
@@ -315,6 +323,7 @@ export async function createInvitation(
   if (!parsed.success) {
     const field = parsed.error.issues[0]?.path[0];
     if (field === "email") throw validationFailed("Enter a valid email address.", { field: "email" });
+    if (field === "phone") throw validationFailed("Enter a 10-digit phone number.", { field: "phone" });
     throw validationFailed("Check the details and try again.", { field });
   }
   const input = parsed.data;
@@ -443,6 +452,7 @@ export async function createInvitation(
       partyId: input.partyId ?? null,
       contractorContactId: input.contactId ?? null,
       displayName: input.displayName ?? null,
+      phone: input.phone ?? null,
       expiresAt: LIFETIME,
       invitedBy: context.userId,
       createdBy: context.userId,
@@ -688,6 +698,7 @@ export interface PendingInvitationView {
   id: string;
   email: string;
   displayName: string | null;
+  phone: string | null;
   roleKey: string;
   roleName: string;
   scopeLabel: string | null;
@@ -705,6 +716,7 @@ export async function listPendingInvitations(tx: Transaction, context: AccessCon
     id: string;
     email: string;
     display_name: string | null;
+    phone: string | null;
     role_key: string;
     role_name: string;
     scope_type: string;
@@ -716,7 +728,7 @@ export async function listPendingInvitations(tx: Transaction, context: AccessCon
     expired: boolean;
     sent_count: number;
   }>(sql`
-    select i.id, i.email, i.display_name, r.key as role_key, r.name as role_name, i.scope_type,
+    select i.id, i.email, i.display_name, i.phone, r.key as role_key, r.name as role_name, i.scope_type,
       p.name as property_name, coalesce(pa.display_name, k.name) as party_name, kc.name as contractor_name,
       up.display_name as invited_by_name, i.expires_at, i.expires_at <= now() as expired, i.sent_count
     from identity.invitations i
@@ -734,6 +746,7 @@ export async function listPendingInvitations(tx: Transaction, context: AccessCon
     id: row.id,
     email: row.email,
     displayName: row.display_name,
+    phone: row.phone,
     roleKey: row.role_key,
     roleName: row.role_name,
     scopeLabel: row.contractor_name ?? accessScopeLabel(row.role_key, row.scope_type, row.property_name),
