@@ -6,10 +6,11 @@ import { portalBase } from "@/components/shell/PortalLayout";
 import { ButtonLink } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { TabLinks } from "@/components/ui/TabLinks";
+import { MessageTabs } from "@/components/messaging/MessageTabs";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import type { Portal } from "@/server/authz/catalog";
 import { INBOX_VIEWS, canUseMessages, listConversations, type InboxView } from "@/modules/messaging/service";
+import { canUseContactLog } from "@/modules/messaging/contact-log";
 
 const VIEW_LABELS: Record<InboxView, string> = { inbox: "Inbox", starred: "Starred", archived: "Archived" };
 
@@ -22,7 +23,6 @@ export async function MessagesScreen({ slug, portal, view, search }: { slug: str
   const items = await inWorkspace(context, (tx) => listConversations(tx, context, { portal, view: current, search: query }));
   const base = portalBase(slug, portal);
   const listPath = `${base}/messages`;
-  const viewPath = (target: InboxView) => (target === "inbox" ? listPath : `${listPath}?view=${target}`);
 
   return (
     <>
@@ -32,7 +32,7 @@ export async function MessagesScreen({ slug, portal, view, search }: { slug: str
         actions={canUseMessages(context, portal, "message.send") ? <ButtonLink href={`${listPath}/new`}>New Message</ButtonLink> : undefined}
       />
       <div className="dw-toolbar">
-        <TabLinks label="Message Views" tabs={INBOX_VIEWS.map((target) => ({ href: viewPath(target), label: VIEW_LABELS[target], active: target === current }))} />
+        <MessageTabs base={base} active={current} contactLog={portal === "manager" && canUseContactLog(context)} />
         <form method="get" action={listPath} className="dw-search" role="search">
           {current === "inbox" ? null : <input type="hidden" name="view" value={current} />}
           <Search size={16} className="dw-search__icon" aria-hidden="true" />

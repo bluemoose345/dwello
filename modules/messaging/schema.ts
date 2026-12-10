@@ -1,8 +1,9 @@
 import { sql } from "drizzle-orm";
-import { check, foreignKey, index, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { check, date, foreignKey, index, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { organizations, users } from "@/modules/identity/schema";
 import { occupancies, properties, units } from "@/modules/portfolio/schema";
-import { workOrders } from "@/modules/maintenance/schema";
+import { requests, workOrders } from "@/modules/maintenance/schema";
+import { contractors } from "@/modules/contractors/schema";
 import { messaging } from "@/modules/notifications/schema";
 
 /**
@@ -96,5 +97,66 @@ export const messages = messaging.table(
     check("messages_body_length", sql`char_length(${t.body}) between 1 and 4000`),
     foreignKey({ name: "messages_conversation_fk", columns: [t.organizationId, t.conversationId], foreignColumns: [conversations.organizationId, conversations.id] }),
     foreignKey({ name: "messages_sender_fk", columns: [t.senderUserId], foreignColumns: [users.id] }),
+  ],
+);
+
+/**
+ * Contact log (spec 11, 12.1 communication_logs): calls, emails, texts and
+ * visits that happened outside Dwello, for staff only. Entries are insert-only
+ * apart from closing their follow-up. An entry with no property is
+ * organization-wide (e.g. a call with a contractor about rates).
+ */
+
+export const CONTACT_CHANNELS = ["phone", "email", "sms", "in_person", "other"] as const;
+export type ContactChannel = (typeof CONTACT_CHANNELS)[number];
+export const CONTACT_DIRECTIONS = ["inbound", "outbound"] as const;
+export type ContactDirection = (typeof CONTACT_DIRECTIONS)[number];
+
+export const communicationLogs = messaging.table(
+  "communication_logs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    propertyId: uuid("property_id"),
+    unitId: uuid("unit_id"),
+    requestId: uuid("request_id"),
+    workOrderId: uuid("work_order_id"),
+    contractorId: uuid("contractor_id"),
+    contactName: text("contact_name").notNull(),
+    channel: text("channel").notNull(),
+    direction: text("direction").notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    summary: text("summary").notNull(),
+    outcome: text("outcome"),
+    followUpOn: date("follow_up_on"),
+    followUpUserId: uuid("follow_up_user_id"),
+    followUpDoneAt: timestamp("follow_up_done_at", { withTimezone: true }),
+    followUpDoneBy: uuid("follow_up_done_by"),
+    createdBy: uuid("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("communication_logs_org_id_key").on(t.organizationId, t.id),
+    index("communication_logs_property_idx").on(t.organizationId, t.propertyId, t.occurredAt),
+    index("communication_logs_work_order_idx").on(t.organizationId, t.workOrderId),
+    index("communication_logs_request_idx").on(t.organizationId, t.requestId),
+    index("communication_logs_follow_up_idx").on(t.organizationId, t.followUpOn).where(sql`${t.followUpOn} is not null and ${t.followUpDoneAt} is null`),
+    check("communication_logs_channel_check", sql`${t.channel} in (${inList(CONTACT_CHANNELS)})`),
+    check("communication_logs_direction_check", sql`${t.direction} in (${inList(CONTACT_DIRECTIONS)})`),
+    check("communication_logs_contact_length", sql`char_length(${t.contactName}) between 1 and 120`),
+    check("communication_logs_summary_length", sql`char_length(${t.summary}) between 1 and 2000`),
+    check("communication_logs_outcome_length", sql`${t.outcome} is null or char_length(${t.outcome}) between 1 and 500`),
+    check("communication_logs_unit_property", sql`${t.unitId} is null or ${t.propertyId} is not null`),
+    check("communication_logs_assignee_date", sql`${t.followUpUserId} is null or ${t.followUpOn} is not null`),
+    check("communication_logs_done", sql`(${t.followUpDoneAt} is null) = (${t.followUpDoneBy} is null) and (${t.followUpDoneAt} is null or ${t.followUpOn} is not null)`),
+    foreignKey({ name: "communication_logs_organization_fk", columns: [t.organizationId], foreignColumns: [organizations.id] }),
+    foreignKey({ name: "communication_logs_property_fk", columns: [t.organizationId, t.propertyId], foreignColumns: [properties.organizationId, properties.id] }),
+    foreignKey({ name: "communication_logs_unit_fk", columns: [t.organizationId, t.unitId], foreignColumns: [units.organizationId, units.id] }),
+    foreignKey({ name: "communication_logs_request_fk", columns: [t.organizationId, t.requestId], foreignColumns: [requests.organizationId, requests.id] }),
+    foreignKey({ name: "communication_logs_work_order_fk", columns: [t.organizationId, t.workOrderId], foreignColumns: [workOrders.organizationId, workOrders.id] }),
+    foreignKey({ name: "communication_logs_contractor_fk", columns: [t.organizationId, t.contractorId], foreignColumns: [contractors.organizationId, contractors.id] }),
+    foreignKey({ name: "communication_logs_follow_up_user_fk", columns: [t.followUpUserId], foreignColumns: [users.id] }),
+    foreignKey({ name: "communication_logs_done_by_fk", columns: [t.followUpDoneBy], foreignColumns: [users.id] }),
+    foreignKey({ name: "communication_logs_created_by_fk", columns: [t.createdBy], foreignColumns: [users.id] }),
   ],
 );
