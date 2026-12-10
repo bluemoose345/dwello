@@ -160,6 +160,10 @@ administrator copies the link and sends it themselves.
 - A new message returns the conversation to everyone's inbox and sends a "New Message" notice: to the other side, and
   to staff who already take part (or, when none do, every staff member who may answer at the property). Someone who
   hasn't read the earlier messages isn't notified again.
+- Contact log (`messaging.communication_logs`): calls, emails, texts and visits outside Dwello, for staff only, using
+  the messaging permissions on a staff grant (view to read, send to add). Entries without a property are
+  organization-wide. Entries are insert-only apart from closing their follow-up; a follow-up may go only to staff who
+  can see the entry. Work orders and requests show their entries; Messages has Contact Log and Follow Ups tabs.
 - Deferred: drafts, attachments, contractor threads (Phase 6 portal) and announcements.
 
 ## Notifications (spec 10)

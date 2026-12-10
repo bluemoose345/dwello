@@ -12,6 +12,8 @@ import { CancelRequestForm, CommentForm, TriageForms } from "@/components/mainte
 import { Badge } from "@/components/ui/Badge";
 import { ButtonLink } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ContactLogCard } from "@/components/messaging/ContactLogCard";
+import { canUseContactLog, listContactLog } from "@/modules/messaging/contact-log";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { accessBasis } from "@/server/authz/policy";
 import type { Portal } from "@/server/authz/catalog";
@@ -47,10 +49,11 @@ export async function RequestDetailScreen({ slug, portal, requestId }: { slug: s
     const workOrders = await workOrdersForRequest(tx, context, { id: request.id, propertyId: request.propertyId, basis: request.basis });
     const visits = request.basis === "staff" ? [] : await appointmentsForRequest(tx, context, request.id);
     const photos = await listRequestPhotos(tx, context, request.id);
-    return { request, workOrders, visits, photos };
+    const contacts = request.basis === "staff" && portal === "manager" && canUseContactLog(context) ? await listContactLog(tx, context, { target: { kind: "request", id: request.id } }) : [];
+    return { request, workOrders, visits, photos, contacts };
   });
   if (!data) notFound();
-  const { request, workOrders, visits, photos } = data;
+  const { request, workOrders, visits, photos, contacts } = data;
 
   const base = portalBase(slug, portal);
   const timezone = context.organization.timezone;
@@ -144,6 +147,15 @@ export async function RequestDetailScreen({ slug, portal, requestId }: { slug: s
                 {request.canComment ? <AddPhotosForm orgSlug={slug} portal={portal} requestId={request.id} /> : null}
               </div>
             </Card>
+          ) : null}
+          {staff && portal === "manager" ? (
+            <ContactLogCard
+              orgSlug={slug}
+              target={{ kind: "request", id: request.id }}
+              entries={contacts}
+              canLog={accessBasis(context, "message.send", { kind: "property", propertyId: request.propertyId }) === "staff"}
+              timezone={timezone}
+            />
           ) : null}
           <Card title="Activity" icon={<MessageSquare size={16} aria-hidden="true" />}>
             <div className="dw-stack">

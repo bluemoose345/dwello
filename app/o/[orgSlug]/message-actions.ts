@@ -7,6 +7,7 @@ import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { PORTALS, type Portal } from "@/server/authz/catalog";
 import { AppError, notFoundError } from "@/server/http/errors";
 import { sendMessage, setConversationFlag, startConversation } from "@/modules/messaging/service";
+import { completeFollowUp, logContact } from "@/modules/messaging/contact-log";
 
 /**
  * Message actions for every portal. requirePortal checks the user may open
@@ -85,5 +86,40 @@ export async function setConversationFlagAction(formData: FormData): Promise<voi
   const on = text(formData, "on", 5) === "true";
   await inWorkspace(context, (tx) => setConversationFlag(tx, context, portal, { conversationId: text(formData, "conversationId", 64), flag, on }));
   if (flag === "archived" && on) redirect(`${portalBase(slug, portal)}/messages`);
+  refresh();
+}
+
+export async function logContactAction(_previous: MessageActionState, formData: FormData): Promise<MessageActionState> {
+  const values = {
+    contactName: text(formData, "contactName", 120),
+    channel: text(formData, "channel", 20),
+    direction: text(formData, "direction", 20),
+    occurredAt: text(formData, "occurredAt", 20),
+    location: text(formData, "location", 80),
+    summary: typeof formData.get("summary") === "string" ? String(formData.get("summary")).slice(0, 2001) : "",
+    outcome: text(formData, "outcome", 501),
+    followUpOn: text(formData, "followUpOn", 10),
+    followUpUserId: text(formData, "followUpUserId", 64),
+  };
+  const targetKind = text(formData, "targetKind", 20);
+  const target = targetKind === "work_order" || targetKind === "request" ? { kind: targetKind, id: text(formData, "targetId", 64) } : undefined;
+  let destination: string;
+  try {
+    const slug = text(formData, "orgSlug", 63);
+    const { context } = await requirePortal(slug, "manager");
+    await inWorkspace(context, (tx) => logContact(tx, context, { ...values, location: target ? undefined : values.location, target }));
+    const base = portalBase(slug, "manager");
+    // Back to where the entry was started; built from the checked target, never from a posted URL.
+    destination = target ? `${base}/${target.kind === "work_order" ? "work-orders" : "requests"}/${target.id}` : `${base}/messages/contacts`;
+  } catch (error) {
+    return failure(error, values);
+  }
+  redirect(destination);
+}
+
+export async function completeFollowUpAction(formData: FormData): Promise<void> {
+  const slug = text(formData, "orgSlug", 63);
+  const { context } = await requirePortal(slug, "manager");
+  await inWorkspace(context, (tx) => completeFollowUp(tx, context, text(formData, "entryId", 64)));
   refresh();
 }

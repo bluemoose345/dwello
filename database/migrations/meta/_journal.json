@@ -239,6 +239,20 @@
       "when": 1796872414608,
       "tag": "0033_messaging_security",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796873536117,
+      "tag": "0034_contact_log",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796873536963,
+      "tag": "0035_contact_log_security",
+      "breakpoints": true
     }
   ]
 }
