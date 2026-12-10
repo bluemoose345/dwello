@@ -50,7 +50,7 @@ export const files = documents.table(
   ],
 );
 
-export const DOCUMENT_CATEGORIES = ["lease", "insurance", "warranty", "inspection", "compliance", "contract", "quote", "invoice", "receipt", "other"] as const;
+export const DOCUMENT_CATEGORIES = ["lease", "insurance", "warranty", "manual", "inspection", "compliance", "contract", "quote", "invoice", "receipt", "other"] as const;
 export type DocumentCategory = (typeof DOCUMENT_CATEGORIES)[number];
 export const DOCUMENT_AUDIENCES = ["owners", "tenants"] as const;
 export type DocumentAudience = (typeof DOCUMENT_AUDIENCES)[number];
@@ -119,8 +119,8 @@ export const documentVersions = documents.table(
 
 /**
  * Typed links from a document to the records it supports. Exactly one target
- * per row. Links to work orders, quotes and invoices are declared in the
- * security migration (those schemas already depend on this one).
+ * per row. Links to work orders, quotes, invoices, assets and inspections are
+ * declared in security migrations (those schemas already depend on this one).
  */
 export const documentLinks = documents.table(
   "document_links",
@@ -132,6 +132,8 @@ export const documentLinks = documents.table(
     quoteId: uuid("quote_id"),
     invoiceId: uuid("invoice_id"),
     contractorId: uuid("contractor_id"),
+    assetId: uuid("asset_id"),
+    inspectionId: uuid("inspection_id"),
     createdBy: uuid("created_by"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -141,11 +143,15 @@ export const documentLinks = documents.table(
     unique("document_links_quote_key").on(t.organizationId, t.documentId, t.quoteId),
     unique("document_links_invoice_key").on(t.organizationId, t.documentId, t.invoiceId),
     unique("document_links_contractor_key").on(t.organizationId, t.documentId, t.contractorId),
+    unique("document_links_asset_key").on(t.organizationId, t.documentId, t.assetId),
+    unique("document_links_inspection_key").on(t.organizationId, t.documentId, t.inspectionId),
     index("document_links_work_order_idx").on(t.organizationId, t.workOrderId),
     index("document_links_quote_idx").on(t.organizationId, t.quoteId),
     index("document_links_invoice_idx").on(t.organizationId, t.invoiceId),
     index("document_links_contractor_idx").on(t.organizationId, t.contractorId),
-    check("document_links_one_target", sql`num_nonnulls(${t.workOrderId}, ${t.quoteId}, ${t.invoiceId}, ${t.contractorId}) = 1`),
+    index("document_links_asset_idx").on(t.organizationId, t.assetId),
+    index("document_links_inspection_idx").on(t.organizationId, t.inspectionId),
+    check("document_links_one_target", sql`num_nonnulls(${t.workOrderId}, ${t.quoteId}, ${t.invoiceId}, ${t.contractorId}, ${t.assetId}, ${t.inspectionId}) = 1`),
     foreignKey({ name: "document_links_document_fk", columns: [t.organizationId, t.documentId], foreignColumns: [documentRecords.organizationId, documentRecords.id] }),
     foreignKey({ name: "document_links_contractor_fk", columns: [t.organizationId, t.contractorId], foreignColumns: [contractors.organizationId, contractors.id] }),
     foreignKey({ name: "document_links_created_by_fk", columns: [t.createdBy], foreignColumns: [users.id] }),

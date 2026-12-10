@@ -5,6 +5,7 @@ export const DOCUMENT_CATEGORY_LABELS: Record<(typeof DOCUMENT_CATEGORIES)[numbe
   lease: "Lease",
   insurance: "Insurance",
   warranty: "Warranty",
+  manual: "Manual",
   inspection: "Inspection",
   compliance: "Compliance",
   contract: "Contract",

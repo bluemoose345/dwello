@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertTriangle, Camera, ClipboardCheck, MessageSquare } from "lucide-react";
+import { AlertTriangle, Camera, ClipboardCheck, Files, MessageSquare } from "lucide-react";
 import { CancelInspectionButton, FindingRequestForm, ResponseForm, ResultPhotosForm, ResultsForm } from "@/components/inspections/InspectionForms";
 import { PhotoGrid } from "@/components/maintenance/PhotoGrid";
 import { dayIn, inspectionPlace } from "@/components/inspections/InspectionsScreen";
@@ -11,6 +11,9 @@ import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
+import { DocumentsCard } from "@/components/documents/DocumentsCard";
+import { DocumentTable } from "@/components/documents/DocumentTable";
+import { listDocuments, staffOn } from "@/modules/documents/service";
 import {
   CONDITION_LABELS,
   INSPECTION_STATUS_LABELS,
@@ -47,8 +50,14 @@ function ResultBadge({ result, condition }: { result: ResultView["result"]; cond
 export async function InspectionDetailScreen({ slug, portal, inspectionId }: { slug: string; portal: InspectionPortal; inspectionId: string }) {
   const { context } = await requirePortal(slug, portal);
   if (!canViewInspections(context, portal)) notFound();
-  const inspection = await inWorkspace(context, (tx) => getInspection(tx, context, portal, inspectionId));
-  if (!inspection) notFound();
+  const data = await inWorkspace(context, async (tx) => {
+    const inspection = await getInspection(tx, context, portal, inspectionId);
+    if (!inspection) return null;
+    const viewer = portal === "manager" ? "staff" : portal === "landlord" ? "owners" : "tenants";
+    return { inspection, documents: await listDocuments(tx, context, { viewer, target: { kind: "inspection", id: inspection.id } }) };
+  });
+  if (!data) notFound();
+  const { inspection, documents } = data;
 
   const base = portalBase(slug, portal);
   const path = `${base}/inspections`;
@@ -242,6 +251,22 @@ export async function InspectionDetailScreen({ slug, portal, inspectionId }: { s
           ) : (
             <Badge tone="outline">Awaiting</Badge>
           )}
+        </Card>
+      ) : null}
+
+      {staff ? (
+        <DocumentsCard
+          orgSlug={slug}
+          items={documents}
+          target={{ kind: "inspection", id: inspection.id }}
+          canUpload={staffOn(context, "document.manage", inspection.propertyId)}
+          defaultCategory="inspection"
+          shareWithTenants={inspection.forHousehold}
+          timezone={timezone}
+        />
+      ) : documents.length > 0 ? (
+        <Card title={`Documents (${documents.length})`} icon={<Files size={16} aria-hidden="true" />}>
+          <DocumentTable orgSlug={slug} items={documents} showProperty={false} timezone={timezone} />
         </Card>
       ) : null}
     </>

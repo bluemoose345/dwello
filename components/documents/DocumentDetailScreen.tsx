@@ -11,12 +11,21 @@ import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { DOCUMENT_CATEGORY_LABELS, filePath, formatBytes } from "@/modules/documents/labels";
 import { getDocument, type DocumentLinkView, type DocumentVersionView } from "@/modules/documents/service";
 
-const LINK_KIND_LABELS: Record<DocumentLinkView["kind"], string> = { work_order: "Work Order", quote: "Quote", invoice: "Invoice", contractor: "Contractor" };
+const LINK_KIND_LABELS: Record<DocumentLinkView["kind"], string> = {
+  work_order: "Work Order",
+  quote: "Quote",
+  invoice: "Invoice",
+  contractor: "Contractor",
+  asset: "Asset",
+  inspection: "Inspection",
+};
 
 function linkHref(base: string, link: DocumentLinkView): string {
   if (link.kind === "work_order") return `${base}/work-orders/${link.id}`;
   if (link.kind === "quote") return `${base}/work-orders/${link.workOrderId}/quotes/${link.id}`;
   if (link.kind === "invoice") return `${base}/invoices/${link.id}`;
+  if (link.kind === "asset") return `${base}/assets/${link.id}`;
+  if (link.kind === "inspection") return `${base}/inspections/${link.id}`;
   return `${base}/contractors/${link.id}`;
 }
 
