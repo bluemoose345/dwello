@@ -27,6 +27,22 @@ or entry instructions. It syncs:
 Upcoming events of anything cancelled, or no longer visible to the person, are
 removed. Past events stay.
 
+## Gmail sending
+
+Email goes out only when the person presses a button, from their own Gmail,
+to an address Dwello already holds; the form never takes a recipient:
+
+- **Email Invitation** (People): appears with a link that was just created or
+  renewed. The server checks the link's token against the invitation before
+  sending to the invited address. Audited as `invitation.emailed`.
+- **Email Contractor** (work order, Contractor card): subject and message are
+  editable; the recipient is the assigned contact's email, else the company's.
+  Each email sent is added to the work order's contact log.
+
+Both need `message.send` or `membership.invite` as before, plus Gmail granted.
+If Google has removed access, the connection is marked and the person is asked
+to reconnect.
+
 ## One-time setup (Google Cloud, free)
 
 1. In the Google Cloud console create a project (e.g. "Dwello").

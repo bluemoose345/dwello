@@ -14,6 +14,7 @@ import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { can } from "@/server/authz/policy";
 import { invitationOptions, listPendingInvitations } from "@/modules/identity/invitations";
 import { listMembers, type MemberView } from "@/modules/identity/people";
+import { canSendGmail } from "@/modules/google/mail";
 
 const STATUS_LABELS: Record<string, { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
   active: { label: "Active", tone: "success" },
@@ -45,6 +46,7 @@ export async function PeopleScreen({ slug }: { slug: string }) {
     pending: mayInvite ? await listPendingInvitations(tx, context) : [],
     options: mayInvite ? await invitationOptions(tx, context) : null,
   }));
+  const canEmail = mayInvite && (await canSendGmail(context.userId));
   const base = portalBase(slug, "manager");
   const newLoginsReady = canCreateInvitedAccounts();
 
@@ -91,7 +93,7 @@ export async function PeopleScreen({ slug }: { slug: string }) {
                     {
                       key: "actions",
                       header: "Actions",
-                      render: (row) => <InvitationRowActions orgSlug={slug} invitationId={row.id} email={row.email} />,
+                      render: (row) => <InvitationRowActions orgSlug={slug} invitationId={row.id} email={row.email} canEmail={canEmail} />,
                     },
                   ]}
                 />
@@ -155,7 +157,7 @@ export async function PeopleScreen({ slug }: { slug: string }) {
               {getAuthMode() === "supabase" && !newLoginsReady ? (
                 <Alert tone="warning">SUPABASE_SECRET_KEY is missing.</Alert>
               ) : null}
-              <InviteForm orgSlug={slug} options={options} />
+              <InviteForm orgSlug={slug} options={options} canEmail={canEmail} />
             </div>
           </Card>
         ) : null}

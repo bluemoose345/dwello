@@ -18,6 +18,7 @@ import {
   putEvent,
   refreshAccessToken,
   revokeToken,
+  sendMail,
   type CalendarEventBody,
   type ConnectedAccount,
 } from "@/server/google/api";
@@ -46,6 +47,7 @@ export interface GoogleDeps {
   deleteCalendar(accessToken: string, calendarId: string): Promise<void>;
   putEvent(accessToken: string, calendarId: string, eventId: string, body: CalendarEventBody, known: boolean): Promise<void>;
   deleteEvent(accessToken: string, calendarId: string, eventId: string): Promise<void>;
+  sendMail(accessToken: string, raw: string): Promise<string>;
 }
 
 /** The real Google client, or null when Google isn't set up (client id, secret, token key). */
@@ -59,6 +61,7 @@ export function googleDeps(): GoogleDeps | null {
     deleteCalendar,
     putEvent,
     deleteEvent,
+    sendMail,
   };
 }
 

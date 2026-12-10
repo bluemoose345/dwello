@@ -1,17 +1,49 @@
 "use client";
 
 import { startTransition, useActionState, useState, type FormEvent } from "react";
-import { createInvitationAction, type InvitationLinkState, type InviteFormValues } from "@/app/o/[orgSlug]/manager/people/actions";
+import {
+  createInvitationAction,
+  emailInvitationAction,
+  type InvitationEmailState,
+  type InvitationLinkState,
+  type InviteFormValues,
+} from "@/app/o/[orgSlug]/manager/people/actions";
 import { Alert } from "@/components/ui/Alert";
 import { CopyField } from "@/components/ui/CopyField";
 import { Field } from "@/components/ui/Field";
 import { SelectField } from "@/components/ui/SelectField";
 import type { InvitationOptions } from "@/modules/identity/invitations";
 
-/** A freshly issued link. It is shown once, here; Dwello never sends it. */
-export function InvitationLinkNotice({ state }: { state: InvitationLinkState }) {
+/** Sends the link just shown from the person's own Gmail, only when they press it. */
+function EmailInvitationButton({ orgSlug, invitationId, token, email }: { orgSlug: string; invitationId: string; token: string; email: string }) {
+  const [state, action, pending] = useActionState<InvitationEmailState, FormData>(emailInvitationAction, {});
+  if (state.sent) return <Alert tone="success">{`Emailed to ${email}.`}</Alert>;
+  return (
+    <form action={action} className="dw-stack-sm">
+      <input type="hidden" name="orgSlug" value={orgSlug} />
+      <input type="hidden" name="invitationId" value={invitationId} />
+      <input type="hidden" name="token" value={token} />
+      {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
+      <span>
+        <button type="submit" className="dw-button dw-button--secondary dw-button--small" disabled={pending} aria-disabled={pending}>
+          {pending ? "Sending…" : "Email Invitation"}
+        </button>
+      </span>
+    </form>
+  );
+}
+
+/** A freshly issued link. It is shown once, here; it is emailed only when the person presses Email Invitation. */
+export function InvitationLinkNotice({ state, orgSlug, canEmail }: { state: InvitationLinkState; orgSlug: string; canEmail: boolean }) {
   if (!state.link) return null;
-  return <CopyField label="Invitation Link" value={state.link} />;
+  return (
+    <div className="dw-stack-sm">
+      <CopyField label="Invitation Link" value={state.link} />
+      {canEmail && state.token && state.invitationId && state.email ? (
+        <EmailInvitationButton key={state.token} orgSlug={orgSlug} invitationId={state.invitationId} token={state.token} email={state.email} />
+      ) : null}
+    </div>
+  );
 }
 
 function InviteFields({ orgSlug, options, initial }: { orgSlug: string; options: InvitationOptions; initial?: InviteFormValues }) {
@@ -140,7 +172,7 @@ function InviteFields({ orgSlug, options, initial }: { orgSlug: string; options:
   );
 }
 
-export function InviteForm({ orgSlug, options }: { orgSlug: string; options: InvitationOptions }) {
+export function InviteForm({ orgSlug, options, canEmail }: { orgSlug: string; options: InvitationOptions; canEmail: boolean }) {
   const [state, formAction, pending] = useActionState<InvitationLinkState, FormData>(createInvitationAction, {});
   if (options.roles.length === 0) {
     return <Alert tone="info">No roles to give.</Alert>;
@@ -158,7 +190,7 @@ export function InviteForm({ orgSlug, options }: { orgSlug: string; options: Inv
 
   return (
     <div className="dw-stack">
-      <InvitationLinkNotice state={state} />
+      <InvitationLinkNotice state={state} orgSlug={orgSlug} canEmail={canEmail} />
       <form onSubmit={submit} className="dw-stack" noValidate>
         {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
         <InviteFields key={state.invitationId ?? "new"} orgSlug={orgSlug} options={options} initial={state.values} />

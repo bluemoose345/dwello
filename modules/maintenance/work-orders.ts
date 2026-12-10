@@ -216,6 +216,7 @@ export interface WorkOrderDetail extends WorkOrderListItem {
   contractorId: string | null;
   contractorStatus: string | null;
   contractorPhone: string | null;
+  contractorEmail: string | null;
   contractorExpired: number;
   contactId: string | null;
   contactName: string | null;
@@ -238,6 +239,7 @@ export async function getWorkOrder(tx: Transaction, context: AccessContext, work
       contractor_id: string | null;
       contractor_status: string | null;
       contractor_phone: string | null;
+      contractor_email: string | null;
       contractor_expired: number;
       contact_id: string | null;
       contact_name: string | null;
@@ -246,7 +248,7 @@ export async function getWorkOrder(tx: Transaction, context: AccessContext, work
     }
   >(sql`
     select ${listColumns(context)}, w.row_version, w.unit_id, w.description, w.access_notes, w.contractor_id,
-      c.status as contractor_status, coalesce(k.phone, c.phone) as contractor_phone,
+      c.status as contractor_status, coalesce(k.phone, c.phone) as contractor_phone, coalesce(k.email, c.email) as contractor_email,
       (select count(*)::int from contractors.compliance_items ci where ci.contractor_id = c.id and ci.active
         and ci.expires_on < (now() at time zone ${context.organization.timezone})::date) as contractor_expired,
       k.id as contact_id, k.name as contact_name, w.authorized_at, ap.display_name as authorized_by_name
@@ -290,6 +292,7 @@ export async function getWorkOrder(tx: Transaction, context: AccessContext, work
     contractorId: row.contractor_id,
     contractorStatus: row.contractor_status,
     contractorPhone: row.contractor_phone,
+    contractorEmail: row.contractor_email,
     contractorExpired: row.contractor_expired ?? 0,
     contactId: row.contact_id,
     contactName: row.contact_name,

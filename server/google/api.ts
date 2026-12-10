@@ -222,3 +222,15 @@ export async function deleteEvent(accessToken: string, calendarId: string, event
 export function calendarMissing(error: unknown): boolean {
   return error instanceof GoogleError && (error.status === 404 || error.status === 410) && error.reason !== "invalid_grant";
 }
+
+// ---------------------------------------------------------------------------
+// Gmail
+// ---------------------------------------------------------------------------
+
+/** Sends one RFC 2822 message (base64url) as the connected person; returns Gmail's message id. */
+export async function sendMail(accessToken: string, raw: string): Promise<string> {
+  const response = await call(`${origins().gmail}/gmail/v1/users/me/messages/send`, { method: "POST", headers: json(accessToken), body: JSON.stringify({ raw }) });
+  if (!response.ok) throw await failure(response);
+  const body = (await response.json()) as { id?: string };
+  return body.id ?? "";
+}

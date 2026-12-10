@@ -4,7 +4,9 @@ import { refresh } from "next/cache";
 import { appOrigin } from "@/server/auth/redirects";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { AppError } from "@/server/http/errors";
-import { createInvitation, renewInvitationLink, revokeInvitation, type InvitationResult } from "@/modules/identity/invitations";
+import { createInvitation, invitationEmail, recordInvitationEmailed, renewInvitationLink, revokeInvitation, type InvitationResult } from "@/modules/identity/invitations";
+import { sendAsUser } from "@/modules/google/mail";
+import { publicAppUrl } from "@/modules/google/service";
 import { invitationPath } from "@/modules/identity/invitation-tokens";
 
 export interface InviteFormValues {
@@ -20,6 +22,8 @@ export interface InvitationLinkState {
   error?: string;
   /** The link, shown once. It is not stored anywhere Dwello can show it again. */
   link?: string;
+  /** The link's token, so the person can email the link they were just shown. */
+  token?: string;
   email?: string;
   expiresOn?: string;
   invitationId?: string;
@@ -40,6 +44,7 @@ async function linkState(result: InvitationResult, timezone: string): Promise<In
   if (!result.ok) return { error: result.error.message };
   return {
     link: `${await appOrigin()}${invitationPath(result.token)}`,
+    token: result.token,
     email: result.email,
     invitationId: result.invitationId,
     expiresOn: new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: timezone }).format(result.expiresAt),
@@ -97,6 +102,29 @@ export async function revokeInvitationAction(_previous: InvitationLinkState, for
     if (!result.ok) return { error: result.error.message };
     refresh();
     return {};
+  } catch (error) {
+    if (error instanceof AppError && error.status < 500) return { error: error.message };
+    throw error;
+  }
+}
+
+export interface InvitationEmailState {
+  error?: string;
+  sent?: boolean;
+}
+
+/** Emails a just-shown invitation link from the person's own Gmail, to the invited address only. */
+export async function emailInvitationAction(_previous: InvitationEmailState, formData: FormData): Promise<InvitationEmailState> {
+  const context = await managerContext(formData);
+  const invitationId = text(formData, "invitationId", 64);
+  try {
+    const origin = publicAppUrl() ?? (await appOrigin());
+    const built = await inWorkspace(context, (tx) => invitationEmail(tx, context, { invitationId, token: text(formData, "token", 64), origin }));
+    if (!built.ok) return { error: built.error.message };
+    const sent = await sendAsUser(context.userId, built.email);
+    if (!sent.ok) return { error: sent.error };
+    await inWorkspace(context, (tx) => recordInvitationEmailed(tx, context, invitationId));
+    return { sent: true };
   } catch (error) {
     if (error instanceof AppError && error.status < 500) return { error: error.message };
     throw error;
