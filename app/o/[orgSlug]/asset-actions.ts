@@ -6,6 +6,7 @@ import { portalBase } from "@/components/shell/PortalLayout";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { AppError } from "@/server/http/errors";
 import { PhotoRejected, photosFromForm } from "@/server/storage/images";
+import { createModel, updateModel } from "@/modules/assets/models";
 import { addAssetPhotos, addClaim, addWarranty, createAsset, linkAsset, planReplacement, retireAsset, unlinkAsset, updateAsset, updateClaim } from "@/modules/assets/service";
 
 /**
@@ -67,6 +68,28 @@ export async function saveAssetAction(_previous: AssetActionState, formData: For
     } else {
       const created = await inWorkspace(context, (tx) => createAsset(tx, context, values));
       destination = `${portalBase(slug, "manager")}/assets/${created.id}`;
+    }
+  } catch (error) {
+    return failure(error, values);
+  }
+  redirect(destination);
+}
+
+const MODEL_FIELDS: Record<string, number> = { category: 20, manufacturer: 120, model: 120, expectedLifeYears: 4, replacementCost: 20, specifications: 4000 };
+
+export async function saveModelAction(_previous: AssetActionState, formData: FormData): Promise<AssetActionState> {
+  const values = Object.fromEntries(Object.entries(MODEL_FIELDS).map(([name, max]) => [name, text(formData, name, max)]));
+  const modelId = text(formData, "modelId", 64);
+  let destination: string;
+  try {
+    const { slug, context } = await managerContext(formData);
+    const base = `${portalBase(slug, "manager")}/assets/models`;
+    if (modelId) {
+      await inWorkspace(context, (tx) => updateModel(tx, context, modelId, values, Number(text(formData, "rowVersion", 12))));
+      destination = `${base}/${modelId}`;
+    } else {
+      const created = await inWorkspace(context, (tx) => createModel(tx, context, values));
+      destination = `${base}/${created.id}`;
     }
   } catch (error) {
     return failure(error, values);

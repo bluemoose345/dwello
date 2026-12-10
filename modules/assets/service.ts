@@ -37,7 +37,7 @@ const isUuid = (value: unknown): value is string => typeof value === "string" &&
 const property = (propertyId: string) => ({ kind: "property" as const, propertyId });
 
 /** Properties whose assets the caller may see in this portal; null when none. */
-function viewScope(context: AccessContext, portal: AssetPortal): "all" | ReadonlySet<string> | null {
+export function viewScope(context: AccessContext, portal: AssetPortal): "all" | ReadonlySet<string> | null {
   if (portal === "manager") {
     const filter = propertyFilter({ ...context, grants: context.grants.filter((grant) => grant.relationship === null) }, "asset.view");
     if (filter.all) return "all";
@@ -47,7 +47,7 @@ function viewScope(context: AccessContext, portal: AssetPortal): "all" | Readonl
   return owns && context.ownedPropertyIds.size > 0 ? context.ownedPropertyIds : null;
 }
 
-function scopeCondition(scope: "all" | ReadonlySet<string>, column: SQL): SQL {
+export function scopeCondition(scope: "all" | ReadonlySet<string>, column: SQL): SQL {
   return scope === "all" ? sql`true` : sql`${column} = any(${uuidArray(scope)}::uuid[])`;
 }
 
@@ -476,7 +476,7 @@ export async function assetLocations(tx: Transaction, context: AccessContext): P
 // Changes
 // ---------------------------------------------------------------------------
 
-const optionalText = (max: number) =>
+export const optionalText = (max: number) =>
   z
     .string()
     .trim()
@@ -490,13 +490,13 @@ const optionalDate = z
   .transform((value) => (value ? value : null))
   .refine((value) => value === null || (/^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))));
 /** Blank is null; text that isn't an amount becomes -1 so the pipe rejects it. */
-const optionalMoney = z
+export const optionalMoney = z
   .string()
   .trim()
   .optional()
   .transform((value) => (value ? (parseCents(value) ?? -1) : null))
   .pipe(z.number().int().nonnegative().nullable());
-const optionalLife = z
+export const optionalLife = z
   .string()
   .trim()
   .optional()
@@ -579,6 +579,17 @@ export async function createAsset(tx: Transaction, context: AccessContext, raw: 
   if (!canAddAssets(context)) throw forbidden();
   const input = parseAsset(raw);
   const place = await resolveLocation(tx, context, input.location);
+  if (input.manufacturer && input.model && (input.expectedLifeYears === null || input.replacementCost === null)) {
+    // A blank life or replacement cost comes from the shared model, when there is one.
+    const found = await tx.execute<{ expected_life_years: number | null; replacement_cost: string | null }>(sql`
+      select m.expected_life_years, m.replacement_cost::text as replacement_cost from assets.asset_models m
+      where lower(btrim(m.manufacturer)) = lower(btrim(${input.manufacturer})) and lower(btrim(m.model)) = lower(btrim(${input.model})) limit 1`);
+    const shared = found.rows[0];
+    if (shared) {
+      input.expectedLifeYears ??= shared.expected_life_years;
+      if (input.replacementCost === null && shared.replacement_cost !== null) input.replacementCost = decimalToCents(shared.replacement_cost);
+    }
+  }
   const ref = await tx.execute<{ reference: string }>(sql`select reference.next_reference(${context.organization.id}::uuid, 'AST') as reference`);
   const reference = ref.rows[0]?.reference;
   if (!reference) throw new Error("Could not allocate an asset reference");

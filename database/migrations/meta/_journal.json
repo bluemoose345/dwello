@@ -351,6 +351,20 @@
       "when": 1796888779593,
       "tag": "0049_replacement_plans_security",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796898835152,
+      "tag": "0050_asset_models",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796898836411,
+      "tag": "0051_asset_models_security",
+      "breakpoints": true
     }
   ]
 }

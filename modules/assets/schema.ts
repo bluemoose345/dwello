@@ -38,6 +38,43 @@ export const REPLACEMENT_CONFIDENCES = ["high", "medium", "low"] as const;
 const inList = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(", "));
 const money = (name: string) => numeric(name, { precision: 12, scale: 2 });
 
+/**
+ * Shared model specifications (spec 10): one row per manufacturer and model,
+ * organization-wide. Assets join their model by the same manufacturer and
+ * model text (case and spacing ignored), so the specifications and manuals
+ * filed against the model show on every asset of that model.
+ */
+export const assetModels = assets.table(
+  "asset_models",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    category: text("category").notNull(),
+    manufacturer: text("manufacturer").notNull(),
+    model: text("model").notNull(),
+    expectedLifeYears: integer("expected_life_years"),
+    replacementCost: money("replacement_cost"),
+    currency: text("currency").notNull(),
+    specifications: text("specifications"),
+    ...timestamps(),
+    ...actorColumns(),
+  },
+  (t) => [
+    unique("asset_models_org_id_key").on(t.organizationId, t.id),
+    uniqueIndex("asset_models_name_key").on(t.organizationId, sql`lower(btrim(${t.manufacturer}))`, sql`lower(btrim(${t.model}))`),
+    foreignKey({ name: "asset_models_created_by_fk", columns: [t.createdBy], foreignColumns: [users.id] }),
+    foreignKey({ name: "asset_models_updated_by_fk", columns: [t.updatedBy], foreignColumns: [users.id] }),
+    check("asset_models_category_check", sql`${t.category} in (${inList(ASSET_CATEGORIES)})`),
+    check("asset_models_name_lengths", sql`char_length(btrim(${t.manufacturer})) between 1 and 120 and char_length(btrim(${t.model})) between 1 and 120`),
+    check("asset_models_specifications_length", sql`${t.specifications} is null or char_length(${t.specifications}) <= 4000`),
+    check("asset_models_life_check", sql`${t.expectedLifeYears} is null or ${t.expectedLifeYears} between 1 and 100`),
+    check("asset_models_cost_check", sql`coalesce(${t.replacementCost}, 0) >= 0`),
+    check("asset_models_currency_check", sql`${t.currency} ~ '^[A-Z]{3}$'`),
+  ],
+);
+
 export const assetItems = assets.table(
   "assets",
   {
