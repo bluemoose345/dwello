@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Archive, Boxes, CalendarCheck, ClipboardList, FileCheck, History, ShieldCheck } from "lucide-react";
+import { Archive, Boxes, CalendarCheck, Camera, ClipboardList, FileCheck, History, ShieldCheck } from "lucide-react";
 import { assetPlace } from "@/components/assets/AssetsScreen";
 import { ClaimForm, ClaimStatusForm, RetireAssetForm, WarrantyForm } from "@/components/assets/AssetForms";
+import { PhotoGrid } from "@/components/maintenance/PhotoGrid";
 import { WorkOrderStatusBadge } from "@/components/maintenance/RequestBadges";
 import { formatDay } from "@/components/maintenance/WorkOrderTable";
 import { PageHeader } from "@/components/shell/PageHeader";
@@ -12,6 +13,8 @@ import { ButtonLink } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { DataTable } from "@/components/ui/DataTable";
 import { Disclosure } from "@/components/ui/Disclosure";
+import { PhotoUploadForm } from "@/components/ui/PhotoUploadForm";
+import { addAssetPhotosAction } from "@/app/o/[orgSlug]/asset-actions";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { formatMoney } from "@/modules/finance/money";
 import { localToday } from "@/modules/finance/quotes";
@@ -169,6 +172,15 @@ export async function AssetDetailScreen({ slug, portal, assetId }: { slug: strin
               ) : null}
             </div>
           </Card>
+
+          {asset.photos.length > 0 || asset.canManage ? (
+            <Card title={`Photos (${asset.photos.length})`} icon={<Camera size={16} aria-hidden="true" />}>
+              <div className="dw-stack">
+                {asset.photos.length > 0 ? <PhotoGrid photos={asset.photos} orgSlug={slug} /> : null}
+                {asset.canManage ? <PhotoUploadForm id="asset-photos" action={addAssetPhotosAction} fields={{ orgSlug: slug, assetId: asset.id }} /> : null}
+              </div>
+            </Card>
+          ) : null}
 
           <Card title={`Warranties (${asset.warranties.length})`} icon={<ShieldCheck size={16} aria-hidden="true" />}>
             <div className="dw-stack">

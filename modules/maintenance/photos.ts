@@ -1,13 +1,12 @@
-import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { recordAudit } from "@/server/audit/record";
 import { accessBasis, type AccessContext } from "@/server/authz/policy";
 import type { Transaction } from "@/server/db/scope";
 import { AppError, forbidden, notFoundError } from "@/server/http/errors";
-import { objectStore } from "@/server/storage";
 import type { ProcessedPhoto } from "@/server/storage/images";
 import { requestBasis } from "@/modules/maintenance/requests";
+import { storePhotos } from "@/modules/documents/photos";
 
 /**
  * Request photos (spec 7, 16). Whoever may post on a request (its tenant and
@@ -55,21 +54,11 @@ export async function addRequestPhotos(tx: Transaction, context: AccessContext, 
     throw new AppError("conflict", `Requests can have up to ${MAX_PHOTOS_PER_REQUEST} photos.`);
   }
 
-  const store = objectStore();
   const organizationId = context.organization.id;
-  for (const photo of photos) {
-    const fileId = randomUUID();
-    const storageKey = `${organizationId}/${fileId}/full.jpg`;
-    const thumbnailKey = `${organizationId}/${fileId}/thumb.jpg`;
-    await tx.execute(sql`
-      insert into documents.files (id, organization_id, kind, storage_key, thumbnail_key, content_type, byte_size, sha256, width, height, original_name, uploaded_by)
-      values (${fileId}::uuid, ${organizationId}::uuid, 'photo', ${storageKey}, ${thumbnailKey}, 'image/jpeg', ${photo.full.byteLength},
-        ${photo.sha256}, ${photo.width}, ${photo.height}, ${photo.originalName}, ${context.userId}::uuid)`);
+  for (const fileId of await storePhotos(tx, context, photos)) {
     await tx.execute(sql`
       insert into maintenance.request_files (organization_id, request_id, file_id, visibility, created_by)
       values (${organizationId}::uuid, ${request.id}::uuid, ${fileId}::uuid, 'shared', ${context.userId}::uuid)`);
-    await store.put(storageKey, photo.full, "image/jpeg");
-    await store.put(thumbnailKey, photo.thumb, "image/jpeg");
   }
   await recordAudit(tx, {
     organizationId,

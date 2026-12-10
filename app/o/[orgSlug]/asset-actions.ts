@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { portalBase } from "@/components/shell/PortalLayout";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { AppError } from "@/server/http/errors";
-import { addClaim, addWarranty, createAsset, linkAsset, retireAsset, unlinkAsset, updateAsset, updateClaim } from "@/modules/assets/service";
+import { PhotoRejected, photosFromForm } from "@/server/storage/images";
+import { addAssetPhotos, addClaim, addWarranty, createAsset, linkAsset, retireAsset, unlinkAsset, updateAsset, updateClaim } from "@/modules/assets/service";
 
 /**
  * Asset actions (manager portal). requirePortal checks the user may open the
@@ -31,6 +32,7 @@ async function managerContext(formData: FormData) {
 }
 
 function failure(error: unknown, values?: Record<string, string>): AssetActionState {
+  if (error instanceof PhotoRejected) return { error: error.message, values };
   if (error instanceof AppError && error.status < 500) return { error: error.message, values };
   throw error;
 }
@@ -121,4 +123,17 @@ export async function linkAssetAction(_previous: AssetActionState, formData: For
 export async function unlinkAssetAction(_previous: AssetActionState, formData: FormData): Promise<AssetActionState> {
   const input = { workOrderId: text(formData, "workOrderId", 64), assetId: text(formData, "assetId", 64) };
   return change(formData, {}, (context) => inWorkspace(context, (tx) => unlinkAsset(tx, context, input)));
+}
+
+export async function addAssetPhotosAction(_previous: AssetActionState, formData: FormData): Promise<AssetActionState> {
+  try {
+    const { context } = await managerContext(formData);
+    const photos = await photosFromForm(formData);
+    if (photos.length === 0) return { error: "Choose a photo." };
+    await inWorkspace(context, (tx) => addAssetPhotos(tx, context, text(formData, "assetId", 64), photos));
+  } catch (error) {
+    return failure(error);
+  }
+  refresh();
+  return { done: Date.now() };
 }

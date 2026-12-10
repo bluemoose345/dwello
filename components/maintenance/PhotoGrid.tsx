@@ -1,7 +1,6 @@
-import type { PhotoView } from "@/modules/maintenance/photos";
 
 /** Thumbnails that open the full photo. Every image goes through the authorized file route. */
-export function PhotoGrid({ photos, orgSlug }: { photos: PhotoView[]; orgSlug: string }) {
+export function PhotoGrid({ photos, orgSlug }: { photos: { id: string; width: number | null; height: number | null }[]; orgSlug: string }) {
   return (
     <div className="dw-photo-grid">
       {photos.map((photo, index) => {

@@ -309,6 +309,20 @@
       "when": 1796877391734,
       "tag": "0043_inspections_security",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796879507027,
+      "tag": "0044_photos",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796879513551,
+      "tag": "0045_photos_security",
+      "breakpoints": true
     }
   ]
 }

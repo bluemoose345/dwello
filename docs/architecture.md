@@ -236,6 +236,10 @@ administrator copies the link and sends it themselves.
   with the unit's last completed move-in by section and label.
 - The household may agree or disagree once (a disagreement needs a comment); the inspector is told in-app. Owners see
   their properties' inspections read-only, without corrective actions or request links.
+- Photos: `inspections.result_files` links photos to a checklist item while the inspection is open; whoever may see the
+  inspection may see them, and a move-out shows the move-in photos of the same item. `assets.asset_files` does the same
+  for assets (staff who manage the asset add them; staff and owners see them). Both are insert-only and reuse the
+  request photo pipeline (`modules/documents/photos.ts`); the file route checks the record on every request.
 
 ## Notifications (spec 10)
 

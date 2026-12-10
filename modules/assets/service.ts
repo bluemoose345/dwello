@@ -6,6 +6,8 @@ import type { Transaction } from "@/server/db/scope";
 import { AppError, forbidden, notFoundError, validationFailed } from "@/server/http/errors";
 import { centsToDecimal, decimalToCents, parseCents } from "@/modules/finance/money";
 import { localToday } from "@/modules/finance/quotes";
+import { linkedPhotos, photoKey, storePhotos } from "@/modules/documents/photos";
+import type { ProcessedPhoto } from "@/server/storage/images";
 import { ASSET_CATEGORIES, ASSET_CONDITIONS, ASSET_STATUSES, CLAIM_STATUSES, WARRANTY_COVERAGES, type ASSET_EVENT_TYPES } from "@/modules/assets/schema";
 
 /**
@@ -254,6 +256,7 @@ export interface AssetDetail extends AssetListItem {
   warranties: WarrantyView[];
   events: AssetEventView[];
   workOrders: { id: string; reference: string; title: string; status: string; createdAt: Date }[];
+  photos: { id: string; width: number | null; height: number | null }[];
   canManage: boolean;
 }
 
@@ -365,6 +368,7 @@ export async function getAsset(tx: Transaction, context: AccessContext, portal: 
       createdAt: new Date(event.created_at),
     })),
     workOrders: workOrders.map((item) => ({ id: item.id, reference: item.reference, title: item.title, status: item.status, createdAt: new Date(item.created_at) })),
+    photos: (await linkedPhotos(tx, "assets.asset_files", "asset_id", sql`l.asset_id = ${assetId}::uuid`)).map((photo) => ({ id: photo.id, width: photo.width, height: photo.height })),
     canManage: staff && canManageAssetsAt(context, row.property_id),
   };
 }
@@ -820,4 +824,33 @@ export async function unlinkAsset(tx: Transaction, context: AccessContext, raw: 
   if ((updated.rowCount ?? 0) === 0) return;
   await assetEvent(tx, context, target.assetId, { eventType: "unlinked", fromValue: target.reference });
   await audit(tx, context, "asset.unlinked", target.assetId, { workOrderId: target.workOrderId });
+}
+
+export const MAX_PHOTOS_PER_ASSET = 30;
+
+/** Adds photos to an asset (staff who may manage it). */
+export async function addAssetPhotos(tx: Transaction, context: AccessContext, assetId: string, photos: ProcessedPhoto[]): Promise<number> {
+  if (photos.length === 0) return 0;
+  const asset = await lockAsset(tx, context, assetId);
+  const existing = await tx.execute<{ count: number }>(sql`select count(*)::int as count from assets.asset_files where asset_id = ${asset.id}::uuid`);
+  if ((existing.rows[0]?.count ?? 0) + photos.length > MAX_PHOTOS_PER_ASSET) throw new AppError("conflict", `Assets can have up to ${MAX_PHOTOS_PER_ASSET} photos.`);
+  for (const fileId of await storePhotos(tx, context, photos)) {
+    await tx.execute(sql`
+      insert into assets.asset_files (organization_id, asset_id, file_id, created_by)
+      values (${context.organization.id}::uuid, ${asset.id}::uuid, ${fileId}::uuid, ${context.userId}::uuid)`);
+  }
+  await audit(tx, context, "asset.photos_added", asset.id, { count: photos.length });
+  return photos.length;
+}
+
+/** The storage key of an asset photo the caller may see (staff or owner of its property), or null. */
+export async function assetPhotoKey(tx: Transaction, context: AccessContext, fileId: string, size: "full" | "thumb"): Promise<string | null> {
+  if (!isUuid(fileId)) return null;
+  const found = await tx.execute<{ storage_key: string; thumbnail_key: string | null; property_id: string }>(sql`
+    select f.storage_key, f.thumbnail_key, a.property_id
+    from assets.asset_files l join documents.files f on f.id = l.file_id join assets.assets a on a.id = l.asset_id
+    where l.file_id = ${fileId}::uuid`);
+  const row = found.rows[0];
+  if (!row) return null;
+  return viewBasis(context, "manager", row.property_id) || viewBasis(context, "landlord", row.property_id) ? photoKey(row, size) : null;
 }
