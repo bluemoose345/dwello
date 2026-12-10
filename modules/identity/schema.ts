@@ -174,8 +174,8 @@ export const roles = identity.table(
   },
   (t) => [
     unique("roles_key_key").on(t.key),
-    check("roles_portal_check", sql`${t.portal} in ('manager', 'landlord', 'tenant')`),
-    check("roles_relationship_check", sql`${t.relationship} is null or ${t.relationship} in ('ownership', 'occupancy')`),
+    check("roles_portal_check", sql`${t.portal} in ('manager', 'landlord', 'tenant', 'contractor')`),
+    check("roles_relationship_check", sql`${t.relationship} is null or ${t.relationship} in ('ownership', 'occupancy', 'contractor')`),
     check(
       "roles_assignable_scopes_check",
       sql`cardinality(${t.assignableScopes}) > 0 and ${t.assignableScopes} <@ array['organization', 'property_group', 'property']::text[]`,
@@ -284,6 +284,8 @@ export const invitations = identity.table(
       .references(() => roles.id),
     ...scopeColumns(),
     partyId: uuid("party_id"),
+    /** Contractor contact the login is for (contractor role). Its foreign key is declared in migration 0059 (contractors imports identity). */
+    contractorContactId: uuid("contractor_contact_id"),
     /** How to address the person until they accept (they confirm their own name then). */
     displayName: text("display_name"),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
@@ -307,6 +309,7 @@ export const invitations = identity.table(
     check("invitations_token_hash_format", sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`),
     check("invitations_scope_shape", scopeShape(t)),
     check("invitations_single_outcome", sql`not (${t.redeemedAt} is not null and ${t.revokedAt} is not null)`),
+    check("invitations_one_record", sql`${t.partyId} is null or ${t.contractorContactId} is null`),
     check("invitations_expiry_after_creation", sql`${t.expiresAt} > ${t.createdAt}`),
     check(
       "invitations_display_name_length",

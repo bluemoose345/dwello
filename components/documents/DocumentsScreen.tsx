@@ -12,10 +12,11 @@ import { holdsAnywhere, holdsAsStaff } from "@/server/authz/policy";
 import { canManageAnyDocuments, listDocuments, type DocumentViewer } from "@/modules/documents/service";
 import type { Portal } from "@/server/authz/catalog";
 
-const VIEWERS: Record<Portal, DocumentViewer> = { manager: "staff", landlord: "owners", tenant: "tenants" };
+type DocumentPortal = Exclude<Portal, "contractor">;
+const VIEWERS: Record<DocumentPortal, DocumentViewer> = { manager: "staff", landlord: "owners", tenant: "tenants" };
 
 /** Documents: all of them for staff, only those shared with them for landlords and tenants. */
-export async function DocumentsScreen({ slug, portal, view }: { slug: string; portal: Portal; view?: string }) {
+export async function DocumentsScreen({ slug, portal, view }: { slug: string; portal: DocumentPortal; view?: string }) {
   const { context } = await requirePortal(slug, portal);
   const staff = portal === "manager";
   if (staff ? !holdsAsStaff(context, "document.view") : !holdsAnywhere(context, "document.view")) notFound();

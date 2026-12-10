@@ -16,6 +16,7 @@ export interface InviteFormValues {
   scope: string;
   propertyId: string;
   partyId: string;
+  contactId: string;
 }
 
 export interface InvitationLinkState {
@@ -60,6 +61,7 @@ export async function createInvitationAction(_previous: InvitationLinkState, for
     scope: text(formData, "scope", 20),
     propertyId: text(formData, "propertyId", 64),
     partyId: text(formData, "partyId", 64),
+    contactId: text(formData, "contactId", 64),
   };
   try {
     const result = await inWorkspace(context, (tx) =>
@@ -70,6 +72,7 @@ export async function createInvitationAction(_previous: InvitationLinkState, for
         scope: values.scope,
         propertyId: values.scope === "property" ? values.propertyId || undefined : undefined,
         partyId: values.partyId || undefined,
+        contactId: values.contactId || undefined,
       }),
     );
     const state = await linkState(result, context.organization.timezone);

@@ -30,7 +30,7 @@ import {
  * home (the household it was scheduled for) and may agree or disagree once.
  */
 
-export type InspectionPortal = "manager" | "landlord" | "tenant";
+export type InspectionPortal = "manager" | "landlord" | "tenant" | "contractor";
 export type InspectionType = (typeof INSPECTION_TYPES)[number];
 export type InspectionStatus = (typeof INSPECTION_STATUSES)[number];
 export type ResultValue = (typeof RESULT_VALUES)[number];
@@ -62,6 +62,7 @@ const holds = (context: AccessContext, relationship: "ownership" | "occupancy") 
 export function canViewInspections(context: AccessContext, portal: InspectionPortal): boolean {
   if (portal === "manager") return staffScope(context, "inspection.view") !== null;
   if (portal === "landlord") return holds(context, "ownership") && context.ownedPropertyIds.size > 0;
+  if (portal !== "tenant") return false;
   return holds(context, "occupancy") && context.occupancies.size > 0;
 }
 

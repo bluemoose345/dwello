@@ -22,7 +22,7 @@ export function navCounts(context: AccessContext, portal: Portal): Promise<NavCo
         : 0,
     schedule: portal === "manager" && holdsAsStaff(context, "work_order.view") ? await rescheduleRequestCount(tx, context) : 0,
     // Approvers see how many requests wait on their decision.
-    approvals: portal !== "tenant" && holdsAnywhere(context, "approval.decide") ? await pendingApprovalCount(tx, context) : 0,
+    approvals: (portal === "manager" || portal === "landlord") && holdsAnywhere(context, "approval.decide") ? await pendingApprovalCount(tx, context) : 0,
     // Staff who verify invoices see how many wait on verification.
     invoices: portal === "manager" && holdsAsStaff(context, "invoice.verify") ? await invoicesToVerifyCount(tx, context) : 0,
     // Conversations in this portal with messages the caller hasn't read.

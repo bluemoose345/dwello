@@ -43,6 +43,10 @@ export interface AccessContext {
   occupancies: ReadonlyMap<string, string>;
   /** The party (person or company record) linked to this login, if any. */
   partyId: string | null;
+  /** Contractor companies whose jobs a contractor login reaches (the linked contact's company, while the contact is current). */
+  contractorIds: ReadonlySet<string>;
+  /** The contractor contact linked to this login, if any. */
+  contractorContactId: string | null;
 }
 
 export type Target =
@@ -78,6 +82,10 @@ function grantBasis(context: AccessContext, grant: Grant, target: Target): Acces
   if (grant.relationship === "ownership") {
     return propertyId !== null && context.ownedPropertyIds.has(propertyId) ? "owner" : null;
   }
+
+  // Contractor grants never reach properties as such: the contractor portal
+  // checks each job against the login's company (holdsAsContractor).
+  if (grant.relationship === "contractor") return null;
 
   // Occupancy: the occupied unit itself, or the property that contains it.
   if (target.kind === "unit") {
@@ -125,6 +133,20 @@ export function holdsAnywhere(context: AccessContext, permission: PermissionCode
   return context.grants.some((grant) => grant.permissions.has(permission));
 }
 
+/**
+ * True when a contractor grant includes the permission and the login is
+ * linked to a current contractor contact. Contractor screens then limit every
+ * record to context.contractorIds.
+ */
+export function holdsAsContractor(context: AccessContext, permission: PermissionCode): boolean {
+  return context.contractorIds.size > 0 && context.grants.some((grant) => grant.relationship === "contractor" && grant.permissions.has(permission));
+}
+
+/** Whether a contractor login may act on a record of this contractor company. */
+export function actsForContractor(context: AccessContext, permission: PermissionCode, contractorId: string | null): boolean {
+  return contractorId !== null && context.contractorIds.has(contractorId) && holdsAsContractor(context, permission);
+}
+
 export type PropertyFilter = { all: true } | { all: false; propertyIds: ReadonlySet<string> };
 
 /** Which properties a list query may return for `permission`. Empty set means none. */
@@ -140,7 +162,7 @@ export function propertyFilter(context: AccessContext, permission: PermissionCod
       }
     } else if (grant.relationship === "ownership") {
       for (const id of context.ownedPropertyIds) ids.add(id);
-    } else {
+    } else if (grant.relationship === "occupancy") {
       for (const id of context.occupiedUnits.values()) ids.add(id);
     }
   }

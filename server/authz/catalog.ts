@@ -12,6 +12,7 @@ export const PERMISSIONS = {
   "portal.manager.access": { category: "portal", description: "Open the manager portal" },
   "portal.landlord.access": { category: "portal", description: "Open the landlord portal" },
   "portal.tenant.access": { category: "portal", description: "Open the tenant portal" },
+  "portal.contractor.access": { category: "portal", description: "Open the contractor portal" },
 
   // Organization and security administration
   "organization.view": { category: "organization", description: "View organization profile" },
@@ -87,6 +88,13 @@ export const PERMISSIONS = {
   "inspection.view": { category: "inspections", description: "View inspections and their results" },
   "inspection.manage": { category: "inspections", description: "Schedule and record inspections; change templates" },
 
+  // Contractor portal (spec 3, Phase 6). Only ever reach jobs of the contractor
+  // company the login is linked to; staff hold them only to grant the role.
+  "job.view": { category: "contractor_portal", description: "See your company's jobs and visits" },
+  "job.update": { category: "contractor_portal", description: "Confirm visits and report progress and completion" },
+  "job.quote": { category: "contractor_portal", description: "Send quotes for your company" },
+  "job.invoice": { category: "contractor_portal", description: "Send invoices for your company" },
+
   // Automation (spec 11). Rules and their history are organization-wide.
   "automation.view": { category: "automation", description: "View reminder rules and history" },
   "automation.manage": { category: "automation", description: "Change reminder rules and run them" },
@@ -107,11 +115,12 @@ export type ScopeType = "organization" | "property_group" | "property";
  * A relationship role only applies to records the person is related to:
  * - "ownership": properties owned by a party linked to the user, during the ownership period
  * - "occupancy": units (and their property) in a current occupancy the user's party belongs to
+ * - "contractor": jobs, visits, quotes and invoices of the contractor company whose contact is linked to the user
  * Relationship roles are assigned at organization scope; the relationship narrows them.
  */
-export type RoleRelationship = "ownership" | "occupancy";
+export type RoleRelationship = "ownership" | "occupancy" | "contractor";
 
-export type Portal = "manager" | "landlord" | "tenant";
+export type Portal = "manager" | "landlord" | "tenant" | "contractor";
 
 export interface SystemRoleDefinition {
   key: string;
@@ -134,6 +143,8 @@ const INVOICES_ALL: PermissionCode[] = ["invoice.view", "invoice.manage", "invoi
 const BUDGETS_ALL: PermissionCode[] = ["budget.view", "budget.manage"];
 const DOCUMENTS_ALL: PermissionCode[] = ["document.view", "document.manage"];
 const MESSAGES_ALL: PermissionCode[] = ["message.view", "message.send"];
+// Held by staff who grant the contractor role (a grantor must hold every record permission they hand out).
+const JOBS_ALL: PermissionCode[] = ["job.view", "job.update", "job.quote", "job.invoice"];
 const ASSETS_ALL: PermissionCode[] = ["asset.view", "asset.manage", "preventive.view", "preventive.manage", "inspection.view", "inspection.manage"];
 
 const PORTFOLIO_WRITE: PermissionCode[] = [
@@ -180,6 +191,7 @@ export const SYSTEM_ROLES = [
       ...DOCUMENTS_ALL,
       ...MESSAGES_ALL,
       ...ASSETS_ALL,
+      ...JOBS_ALL,
       "automation.view",
       "automation.manage",
     ],
@@ -287,6 +299,15 @@ export const SYSTEM_ROLES = [
     relationship: "occupancy",
     permissions: ["portal.tenant.access", "property.view", "unit.view", "occupancy.view", "request.view", "request.create", "request.comment", "appointment.respond", "document.view", ...MESSAGES_ALL, "inspection.view"],
   },
+  {
+    key: "contractor",
+    name: "Contractor",
+    description: "Own company's jobs only. No other contractors, bids, notes or costs.",
+    portal: "contractor",
+    assignableScopes: ["organization"],
+    relationship: "contractor",
+    permissions: ["portal.contractor.access", ...JOBS_ALL],
+  },
 ] as const satisfies readonly SystemRoleDefinition[];
 
 export type SystemRoleKey = (typeof SYSTEM_ROLES)[number]["key"];
@@ -299,4 +320,5 @@ export const PORTALS: Record<Portal, { label: string; permission: PermissionCode
   manager: { label: "Manager", permission: "portal.manager.access", path: "manager" },
   landlord: { label: "Landlord", permission: "portal.landlord.access", path: "landlord" },
   tenant: { label: "Tenant", permission: "portal.tenant.access", path: "tenant" },
+  contractor: { label: "Contractor", permission: "portal.contractor.access", path: "contractor" },
 };

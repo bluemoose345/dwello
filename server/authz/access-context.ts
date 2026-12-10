@@ -11,6 +11,7 @@ import {
   roles,
 } from "@/modules/identity/schema";
 import { occupancies, occupancyMembers, propertyGroupMembers, propertyOwnerships, units } from "@/modules/portfolio/schema";
+import { contactUsers, contractorContacts } from "@/modules/contractors/schema";
 
 /**
  * Builds the AccessContext for one user in one organization. Must run inside
@@ -164,6 +165,24 @@ export async function loadAccessContext(
     }
   }
 
+  // Contractor logins: the company of the linked contact, while the contact is current.
+  const contractorIds = new Set<string>();
+  let contractorContactId: string | null = null;
+  if (grants.some((g) => g.relationship === "contractor")) {
+    const [contact] = await tx
+      .select({ contactId: contractorContacts.id, contractorId: contractorContacts.contractorId })
+      .from(contactUsers)
+      .innerJoin(
+        contractorContacts,
+        and(eq(contractorContacts.organizationId, contactUsers.organizationId), eq(contractorContacts.id, contactUsers.contactId)),
+      )
+      .where(and(eq(contactUsers.organizationId, organizationId), eq(contactUsers.userId, userId), eq(contractorContacts.active, true)));
+    if (contact) {
+      contractorContactId = contact.contactId;
+      contractorIds.add(contact.contractorId);
+    }
+  }
+
   return {
     userId,
     membershipId: membership.id,
@@ -174,5 +193,7 @@ export async function loadAccessContext(
     occupiedUnits,
     occupancies: currentOccupancies,
     partyId,
+    contractorIds,
+    contractorContactId,
   };
 }

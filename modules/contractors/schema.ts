@@ -157,3 +157,30 @@ export const complianceItems = contractorsSchema.table(
     index("compliance_items_expiry_idx").on(t.organizationId, t.expiresOn),
   ],
 );
+
+/**
+ * A Dwello login for a contractor contact (contractor portal). One login per
+ * contact and one contact per login in an organization; the login reaches
+ * only that contact's company's jobs. Written when a contractor invitation is
+ * accepted (identity.redeem_invitation).
+ */
+export const contactUsers = contractorsSchema.table(
+  "contact_users",
+  {
+    contactId: uuid("contact_id").primaryKey(),
+    organizationId: uuid("organization_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    linkedAt: timestamp("linked_at", { withTimezone: true }).notNull().defaultNow(),
+    linkedBy: uuid("linked_by").references(() => users.id),
+  },
+  (t) => [
+    unique("contact_users_org_user_key").on(t.organizationId, t.userId),
+    foreignKey({
+      name: "contact_users_contact_fk",
+      columns: [t.organizationId, t.contactId],
+      foreignColumns: [contractorContacts.organizationId, contractorContacts.id],
+    }),
+  ],
+);

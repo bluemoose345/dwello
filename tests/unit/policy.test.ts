@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import { getSystemRole, PERMISSION_CODES, SYSTEM_ROLES, type PermissionCode } from "@/server/authz/catalog";
 import {
   accessBasis,
+  actsForContractor,
   can,
   decideRoleAssignment,
   holdsAnywhere,
+  holdsAsContractor,
+  holdsAsStaff,
   propertyFilter,
   unitFilter,
   type AccessContext,
@@ -39,6 +42,8 @@ function context(overrides: Partial<AccessContext> = {}): AccessContext {
     occupiedUnits: new Map(),
     occupancies: new Map(),
     partyId: null,
+    contractorIds: new Set(),
+    contractorContactId: null,
     ...overrides,
   };
 }
@@ -51,6 +56,17 @@ describe("catalog", () => {
     const known = new Set<string>(PERMISSION_CODES);
     for (const role of SYSTEM_ROLES) {
       for (const permission of role.permissions) expect(known.has(permission)).toBe(true);
+    }
+  });
+
+  it("gives contractors only their portal and job permissions", () => {
+    const contractor = getSystemRole("contractor")!;
+    expect(contractor.relationship).toBe("contractor");
+    for (const permission of contractor.permissions) expect(permission === "portal.contractor.access" || permission.startsWith("job.")).toBe(true);
+    // No other role uses job permissions except the administrator, who grants the contractor role.
+    for (const role of SYSTEM_ROLES) {
+      if (role.key === "contractor" || role.key === "org_admin") continue;
+      expect(role.permissions.some((permission) => permission.startsWith("job."))).toBe(false);
     }
   });
 
@@ -248,6 +264,51 @@ describe("granting roles", () => {
     expect(decideRoleAssignment(landlordWithAssign, getSystemRole("technician")!, { scopeType: "property", propertyId: "p1" }, "m2")).toEqual({
       allowed: false,
       reason: "missing_role_assign",
+    });
+  });
+});
+
+describe("contractor logins", () => {
+  const contractor = (contractorIds: string[] = ["c1"]) => context({ grants: [grant("contractor")], contractorIds: new Set(contractorIds), contractorContactId: "k1" });
+
+  it("never reach properties, units or staff screens", () => {
+    const ctx = contractor();
+    for (const permission of getSystemRole("contractor")!.permissions) {
+      expect(accessBasis(ctx, permission, { kind: "property", propertyId: "p1" })).toBeNull();
+      expect(accessBasis(ctx, permission, { kind: "unit", propertyId: "p1", unitId: "u1" })).toBeNull();
+      expect(can(ctx, permission)).toBe(false);
+      expect(holdsAsStaff(ctx, permission)).toBe(false);
+      expect(propertyFilter(ctx, permission)).toEqual({ all: false, propertyIds: new Set() });
+    }
+    expect(holdsAnywhere(ctx, "portal.contractor.access")).toBe(true);
+    expect(holdsAnywhere(ctx, "work_order.view")).toBe(false);
+  });
+
+  it("act only for their own company, and only while linked", () => {
+    expect(holdsAsContractor(contractor(), "job.view")).toBe(true);
+    expect(actsForContractor(contractor(), "job.view", "c1")).toBe(true);
+    expect(actsForContractor(contractor(), "job.view", "c2")).toBe(false);
+    expect(actsForContractor(contractor(), "job.view", null)).toBe(false);
+    expect(holdsAsContractor(contractor([]), "job.view")).toBe(false);
+    expect(actsForContractor(contractor([]), "job.view", "c1")).toBe(false);
+  });
+
+  it("are not reached by staff who hold the job permissions to grant the role", () => {
+    const admin = context({ grants: [grant("org_admin")], contractorIds: new Set(["c1"]) });
+    expect(holdsAsContractor(admin, "job.view")).toBe(false);
+    expect(actsForContractor(admin, "job.view", "c1")).toBe(false);
+  });
+
+  it("can be given by an administrator but not by a property manager", () => {
+    const role = getSystemRole("contractor")!;
+    expect(decideRoleAssignment(context({ grants: [grant("org_admin")] }), role, { scopeType: "organization" }, "m2")).toEqual({ allowed: true });
+    const managerWithAssign = context({
+      grants: [{ ...grant("property_manager"), permissions: new Set<PermissionCode>([...getSystemRole("property_manager")!.permissions, "role.assign"]) }],
+    });
+    expect(decideRoleAssignment(managerWithAssign, role, { scopeType: "organization" }, "m2")).toEqual({ allowed: false, reason: "exceeds_authority" });
+    expect(decideRoleAssignment(context({ grants: [grant("org_admin")] }), role, { scopeType: "property", propertyId: "p1" }, "m2")).toEqual({
+      allowed: false,
+      reason: "scope_not_assignable",
     });
   });
 });

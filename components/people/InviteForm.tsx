@@ -53,11 +53,13 @@ function InviteFields({ orgSlug, options, initial }: { orgSlug: string; options:
   const initialWhere = initial?.scope === "property" ? initial.propertyId : "organization";
   const [where, setWhere] = useState(initialWhere || "organization");
   const [partyId, setPartyId] = useState(initial?.partyId ?? "");
+  const [contactId, setContactId] = useState(initial?.contactId ?? "");
   const [email, setEmail] = useState(initial?.email ?? "");
   const [displayName, setDisplayName] = useState(initial?.displayName ?? "");
 
   const staffRoles = options.roles.filter((candidate) => candidate.relationship === null);
-  const relationshipRoles = options.roles.filter((candidate) => candidate.relationship !== null);
+  const relationshipRoles = options.roles.filter((candidate) => candidate.relationship === "ownership" || candidate.relationship === "occupancy");
+  const contractorRoles = options.roles.filter((candidate) => candidate.relationship === "contractor");
   const places = role
     ? [
         ...(role.organizationScope ? [{ value: "organization", label: "All Properties" }] : []),
@@ -67,7 +69,8 @@ function InviteFields({ orgSlug, options, initial }: { orgSlug: string; options:
       ]
     : [];
   const whereValue = places.some((place) => place.value === where) ? where : (places[0]?.value ?? "");
-  const parties = role?.relationship
+  const partyRole = role?.relationship === "ownership" || role?.relationship === "occupancy";
+  const parties = partyRole
     ? options.parties.filter((party) => (role.relationship === "ownership" ? party.isOwner : party.isOccupant))
     : [];
 
@@ -76,6 +79,13 @@ function InviteFields({ orgSlug, options, initial }: { orgSlug: string; options:
     const party = options.parties.find((candidate) => candidate.id === id);
     if (party?.email && !email) setEmail(party.email);
     if (party && party.partyType === "person" && !displayName) setDisplayName(party.displayName);
+  }
+
+  function chooseContact(id: string) {
+    setContactId(id);
+    const contact = options.contacts.find((candidate) => candidate.id === id);
+    if (contact?.email && !email) setEmail(contact.email);
+    if (contact && !displayName) setDisplayName(contact.name);
   }
 
   return (
@@ -107,6 +117,15 @@ function InviteFields({ orgSlug, options, initial }: { orgSlug: string; options:
             ))}
           </optgroup>
         ) : null}
+        {contractorRoles.length > 0 ? (
+          <optgroup label="Contractors">
+            {contractorRoles.map((candidate) => (
+              <option key={candidate.key} value={candidate.key}>
+                {candidate.name}
+              </option>
+            ))}
+          </optgroup>
+        ) : null}
       </SelectField>
 
       {role && !role.relationship ? (
@@ -123,7 +142,25 @@ function InviteFields({ orgSlug, options, initial }: { orgSlug: string; options:
         </>
       ) : null}
 
-      {role?.relationship ? (
+      {role?.relationship === "contractor" ? (
+        <>
+          <input type="hidden" name="scope" value="organization" />
+          {options.contacts.length > 0 ? (
+            <SelectField id="invite-contact" name="contactId" label="Contact" value={contactId} onChange={(event) => chooseContact(event.target.value)} required>
+              <option value="">Select…</option>
+              {options.contacts.map((contact) => (
+                <option key={contact.id} value={contact.id}>
+                  {`${contact.name}, ${contact.contractorName}`}
+                </option>
+              ))}
+            </SelectField>
+          ) : (
+            <Alert tone="info">No contacts to invite.</Alert>
+          )}
+        </>
+      ) : null}
+
+      {partyRole && role ? (
         <>
           <input type="hidden" name="scope" value="organization" />
           {parties.length > 0 ? (

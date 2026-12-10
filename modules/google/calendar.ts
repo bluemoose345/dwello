@@ -34,7 +34,7 @@ export interface CalendarItem {
   hash: string;
 }
 
-const PORTAL_ORDER: Portal[] = ["manager", "landlord", "tenant"];
+const PORTAL_ORDER = ["manager", "landlord", "tenant"] as const satisfies readonly Portal[];
 
 const hex = (uuid: string) => uuid.replace(/-/gu, "").toLowerCase();
 

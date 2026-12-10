@@ -70,12 +70,16 @@ administrator copies the link and sends it themselves.
 ## Authorization model
 
 - Permissions and system roles live in `server/authz/catalog.ts` and are seeded from it (`npm run db:seed`).
-- Portal entry is itself a permission (`portal.manager.access`, `portal.landlord.access`, `portal.tenant.access`).
+- Portal entry is itself a permission (`portal.manager.access`, `portal.landlord.access`, `portal.tenant.access`,
+  `portal.contractor.access`).
 - **Scoped role assignments** (`identity.role_assignments`): scope is the organization, a property group or a single
   property, held in typed foreign-key columns with a check constraint (no polymorphic ids).
 - **Relationship roles**: `landlord` applies only to properties the user's party currently owns
   (`portfolio.property_ownerships`); `tenant` applies only to the unit(s) of the user's current occupancy and their
   property. Move-out (occupancy end) removes access automatically, and a new occupant never inherits it.
+  `contractor` applies only to jobs of the company whose contact is linked to the login (`contractors.contact_users`);
+  retiring the contact removes access. Contractor grants never give a property basis (`grantBasis` returns null), so
+  every staff, owner and tenant check ignores them; contractor screens use `holdsAsContractor` / `actsForContractor`.
 - **Temporary access** is an assignment with `effective_until` and a required reason; it expires on its own.
 - **No self-escalation**: granting needs `role.assign` covering the scope, the grantor must already hold every
   permission of the role at that scope, nobody can grant to their own membership, and relationship access cannot be
@@ -366,6 +370,15 @@ administrator copies the link and sends it themselves.
 - Dashboard: pending approvals, open and overdue work orders, on-time completion (completed this year by the target
   date), spent this year (invoice date), outstanding, current budget and budget used, then the matching lists.
   Every figure is limited to the owner's own properties by the same property filters as the lists.
+
+## Contractor portal (spec 3, Phase 6)
+
+- An administrator invites a contractor contact (role Contractor, Contact picker). Accepting the link writes
+  `contractors.contact_users` inside `identity.redeem_invitation` (one login per contact, one contact per login per
+  organization, retired contacts refused); the app can only read the link.
+- `/o/<slug>/contractor` lists the company's work orders (never drafts, never another company's); a job shows the
+  address, unit, scope, access instructions and the company's own visits. No costs, quotes, notes, tenants or other
+  contractors. `job.*` permissions are held by the contractor role, and by administrators only so they can grant it.
 
 ## Styles
 
