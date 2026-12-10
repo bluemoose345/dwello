@@ -166,6 +166,23 @@ administrator copies the link and sends it themselves.
   can see the entry. Work orders and requests show their entries; Messages has Contact Log and Follow Ups tabs.
 - Deferred: drafts, attachments, contractor threads (Phase 6 portal) and announcements.
 
+## Automation (spec 11)
+
+- Built-in reminder rules, run once a day by Vercel Cron (`vercel.json`, 11:00 UTC) calling `/api/cron/daily` with
+  `Authorization: Bearer $CRON_SECRET`; without the secret the route refuses every call. Administrators can also run
+  them from Automation.
+- The sweep takes `dwello_scheduler`, whose only privilege is `automation.scheduled_members()` (active member ids),
+  then runs as each member through `withScope`, so a reminder goes only to someone who may act on the record, in the
+  portal they'd use, with text they may see. Rules: unreviewed requests and overdue work orders (staff with triage or
+  manage), overdue quotes, pending approvals (staff or owners who may decide), overdue invoices (payment staff),
+  contact-log follow-ups (their assignee) and visit reminders (the household).
+- `automation.reminders` records each reminder once per state (`due_key`: the target date, due date or visit time),
+  so moving a date brings a fresh reminder and anything resolved before the sweep is simply not found. It is also the
+  history shown on the Automation screen. `automation.rule_settings` holds each organization's on/off and days; with no
+  row a rule uses its defaults. Viewing needs `automation.view` and changing `automation.manage`, both on an
+  organization-wide staff grant.
+- Deferred to Phase 6: custom rules, escalation chains, on-call rotas and quiet hours.
+
 ## Notifications (spec 10)
 
 - In-app only for now (`messaging.notifications`). There is no worker on Vercel Hobby, so notifications are written in

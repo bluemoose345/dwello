@@ -10,10 +10,12 @@ Two kinds of login, kept separate (spec 12.4):
 | Purpose | Login | Where it is used |
 |---|---|---|
 | Migrations and reference seeds | `postgres` (owner, has BYPASSRLS) | Your machine or CI only, via `MIGRATION_DATABASE_URL` |
-| Web app runtime | `dwello_web` (member of `dwello_app`) | Vercel `DATABASE_URL` |
+| Web app runtime | `dwello_web` (member of `dwello_app` and `dwello_scheduler`) | Vercel `DATABASE_URL` |
 | Worker runtime | `dwello_jobs` (member of `dwello_app` and `dwello_worker`) | Worker host `DATABASE_URL` |
 
-`dwello_app` and `dwello_worker` are created by the migrations as NOLOGIN, NOBYPASSRLS roles. The application always
+`dwello_app`, `dwello_worker` and `dwello_scheduler` are created by the migrations as NOLOGIN, NOBYPASSRLS roles.
+`dwello_scheduler` may only call `automation.scheduled_members()` (the daily reminder sweep's member list); migration
+0037 grants it to `dwello_web` when that login exists. The application always
 switches into them with `SET LOCAL ROLE`, so row level security applies even if a privileged login is configured by
 mistake. Passwords are never stored in the repository or in chat.
 
@@ -24,6 +26,7 @@ Generate two long random passwords in your password manager, then run:
 ```sql
 create role dwello_web login password '<generated password 1>' nobypassrls noinherit;
 grant dwello_app to dwello_web with inherit false, set true;
+grant dwello_scheduler to dwello_web with inherit false, set true; -- once migration 0037 has run
 
 create role dwello_jobs login password '<generated password 2>' nobypassrls noinherit;
 grant dwello_app to dwello_jobs with inherit false, set true;
@@ -63,6 +66,7 @@ Set in Vercel > Project > Settings > Environment Variables (Production and Previ
 | `DATABASE_URL` | transaction pooler (port 6543) with the `dwello_web` login, e.g. `postgres://dwello_web.<project-ref>:<password>@<pooler-host>:6543/postgres` | **Yes**: mark it Sensitive |
 | `SUPABASE_SECRET_KEY` | a Supabase secret key (`sb_secret_...`), see below | **Yes**: mark it Sensitive |
 | `NEXT_PUBLIC_APP_URL` | optional; the production URL once a custom domain exists | No |
+| `CRON_SECRET` | 64 random hex characters (`openssl rand -hex 32`); Vercel Cron sends it to `/api/cron/daily` | **Yes**: mark it Sensitive |
 
 Connections to Supabase hosts always use TLS, verified against Supabase's root CA (bundled in
 `server/db/supabase-ca.ts`), so the URL needs no `sslmode`; any ssl settings in it are ignored for Supabase hosts.

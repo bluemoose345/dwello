@@ -73,6 +73,10 @@ export const PERMISSIONS = {
   // Conversations (spec 11). Owners and tenants only reach conversations of their own kind.
   "message.view": { category: "messaging", description: "Read conversations" },
   "message.send": { category: "messaging", description: "Start conversations and send messages" },
+
+  // Automation (spec 11). Rules and their history are organization-wide.
+  "automation.view": { category: "automation", description: "View reminder rules and history" },
+  "automation.manage": { category: "automation", description: "Change reminder rules and run them" },
 } as const satisfies Record<string, { category: string; description: string; security?: boolean }>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -160,6 +164,8 @@ export const SYSTEM_ROLES = [
       ...BUDGETS_ALL,
       ...DOCUMENTS_ALL,
       ...MESSAGES_ALL,
+      "automation.view",
+      "automation.manage",
     ],
   },
   {
@@ -184,6 +190,7 @@ export const SYSTEM_ROLES = [
       ...BUDGETS_ALL,
       ...DOCUMENTS_ALL,
       ...MESSAGES_ALL,
+      "automation.view",
     ],
   },
   {
@@ -240,7 +247,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", "audit.view", ...PORTFOLIO_READ, "request.view", "work_order.view", "contractor.view", "quote.view", "approval.view", "invoice.view", "budget.view", "document.view", "message.view"],
+    permissions: ["portal.manager.access", "organization.view", "audit.view", ...PORTFOLIO_READ, "request.view", "work_order.view", "contractor.view", "quote.view", "approval.view", "invoice.view", "budget.view", "document.view", "message.view", "automation.view"],
   },
   {
     key: "landlord",

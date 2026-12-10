@@ -10,3 +10,4 @@ export * from "@/modules/documents/schema";
 export * from "@/modules/notifications/schema";
 export * from "@/modules/finance/schema";
 export * from "@/modules/messaging/schema";
+export * from "@/modules/automation/schema";

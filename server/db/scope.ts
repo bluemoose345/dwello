@@ -71,3 +71,18 @@ export async function withWorkerScope<T>(
     return fn(tx);
   });
 }
+
+/**
+ * Runs fn as dwello_scheduler, which may only call
+ * automation.scheduled_members() to find whom a scheduled job runs for. The
+ * job must then re-enter withScope() as each member before reading anything.
+ */
+export async function withSchedulerScope<T>(
+  fn: (tx: Transaction) => Promise<T>,
+  database: Database = getDatabase(),
+): Promise<T> {
+  return database.transaction(async (tx) => {
+    await tx.execute(sql`set local role dwello_scheduler`);
+    return fn(tx);
+  });
+}
