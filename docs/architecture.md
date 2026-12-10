@@ -130,7 +130,7 @@ administrator copies the link and sends it themselves.
 
 - Tables (`documents` schema): `documents` (title, category, optional property and unit, current version, archive),
   insert-only `document_versions` (each version is its own `files` row), insert-only `document_links` (exactly one of
-  work order, quote, invoice or contractor), and `document_access_grants` (owners, or one tenant household; revoking
+  work order, quote, invoice, contractor, asset or inspection), and `document_access_grants` (owners, or one tenant household; revoking
   stamps the row). The current version is held by a deferred foreign key, like budgets.
 - Who sees what: staff with `document.view` on the property; a document with no property is organization-wide and
   needs an organization-wide grant. Landlords see a document only while it has an active owners grant and isn't
@@ -138,7 +138,8 @@ administrator copies the link and sends it themselves.
   inherits a lease. Owners and tenants get the current version only. `documentFileAccess` re-checks this on every
   download through `/o/<org>/files/<id>`.
 - Filing against a record takes the property (and unit) from the record and needs staff access to it. Contractor
-  documents have no property, so only organization-wide staff file them.
+  documents have no property, so only organization-wide staff file them. Asset documents default to Manual and
+  inspection documents to Inspection; an inspection report can be shared with the unit's current household.
 - Intake (`server/storage/documents.ts`): PDFs and images only, recognised by content; 4 MB, the Vercel request limit.
   Images are re-encoded as JPEG without metadata; PDFs are stored as sent but refused when they name scripts, launch
   actions, embedded files, XFA or form submission (hex-escaped names included). This stands in for a malware scanner.
@@ -202,11 +203,13 @@ administrator copies the link and sends it themselves.
 - `assets.warranties` and `assets.warranty_claims` (open, approved, denied, paid; optional work order and amount).
   The warranty that matters is the one in force today, else the next, else the latest; "expiring" is within 60 days.
 - `assets.work_order_assets` links work orders to assets (unlink stamps `removed_at`). The work order screen lists
-  linked assets with any warranty in force, so coverage is seen before paid work.
+  linked assets with any warranty in force, and approval and invoice pages show a Warranty row for them
+  (`coveringWarranties`), so coverage is seen before anyone approves or pays.
 - Staff with `asset.view` see the assets of the properties their grants cover; `asset.manage` changes them. Owners
   see their own properties' assets read-only in the landlord portal, without notes, claim notes or work orders.
   Tenants never see the register. The forecast groups current assets by install year plus expected life.
-- Deferred: asset documents and photos, QR labels, shared model specifications, repair versus replace analysis.
+- Asset photos (`asset_files`) and documents (manuals, warranty paperwork) through `document_links`.
+- Deferred: QR labels, shared model specifications, repair versus replace analysis.
 
 ## Preventive maintenance (spec 10)
 

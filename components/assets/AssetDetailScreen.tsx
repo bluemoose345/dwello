@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Archive, Boxes, CalendarCheck, Camera, ClipboardList, FileCheck, History, ShieldCheck } from "lucide-react";
+import { Archive, Boxes, CalendarCheck, Camera, ClipboardList, FileCheck, Files, History, ShieldCheck } from "lucide-react";
 import { assetPlace } from "@/components/assets/AssetsScreen";
 import { ClaimForm, ClaimStatusForm, RetireAssetForm, WarrantyForm } from "@/components/assets/AssetForms";
 import { PhotoGrid } from "@/components/maintenance/PhotoGrid";
@@ -15,6 +15,9 @@ import { DataTable } from "@/components/ui/DataTable";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { PhotoUploadForm } from "@/components/ui/PhotoUploadForm";
 import { addAssetPhotosAction } from "@/app/o/[orgSlug]/asset-actions";
+import { DocumentsCard } from "@/components/documents/DocumentsCard";
+import { DocumentTable } from "@/components/documents/DocumentTable";
+import { listDocuments, staffOn } from "@/modules/documents/service";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { formatMoney } from "@/modules/finance/money";
 import { localToday } from "@/modules/finance/quotes";
@@ -51,10 +54,11 @@ export async function AssetDetailScreen({ slug, portal, assetId }: { slug: strin
       asset,
       replacements: asset.canManage && asset.status !== "retired" ? await replacementOptions(tx, context, asset.id) : [],
       schedules: canViewPreventive(context, portal) ? await listSchedules(tx, context, portal, { assetId: asset.id }) : [],
+      documents: await listDocuments(tx, context, { viewer: portal === "manager" ? "staff" : "owners", target: { kind: "asset", id: asset.id } }),
     };
   });
   if (!data) notFound();
-  const { asset, replacements, schedules } = data;
+  const { asset, replacements, schedules, documents } = data;
   const canSchedule = portal === "manager" && asset.status !== "retired" && canManagePreventiveAt(context, asset.propertyId);
 
   const base = portalBase(slug, portal);
@@ -179,6 +183,21 @@ export async function AssetDetailScreen({ slug, portal, assetId }: { slug: strin
                 {asset.photos.length > 0 ? <PhotoGrid photos={asset.photos} orgSlug={slug} /> : null}
                 {asset.canManage ? <PhotoUploadForm id="asset-photos" action={addAssetPhotosAction} fields={{ orgSlug: slug, assetId: asset.id }} /> : null}
               </div>
+            </Card>
+          ) : null}
+
+          {portal === "manager" ? (
+            <DocumentsCard
+              orgSlug={slug}
+              items={documents}
+              target={{ kind: "asset", id: asset.id }}
+              canUpload={staffOn(context, "document.manage", asset.propertyId)}
+              defaultCategory="manual"
+              timezone={timezone}
+            />
+          ) : documents.length > 0 ? (
+            <Card title={`Documents (${documents.length})`} icon={<Files size={16} aria-hidden="true" />}>
+              <DocumentTable orgSlug={slug} items={documents} showProperty={false} timezone={timezone} />
             </Card>
           ) : null}
 

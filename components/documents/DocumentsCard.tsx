@@ -13,6 +13,7 @@ export function DocumentsCard({
   canUpload,
   defaultCategory,
   shareWithOwners = true,
+  shareWithTenants = false,
   timezone,
 }: {
   orgSlug: string;
@@ -21,6 +22,7 @@ export function DocumentsCard({
   canUpload: boolean;
   defaultCategory?: string;
   shareWithOwners?: boolean;
+  shareWithTenants?: boolean;
   timezone: string;
 }) {
   if (items.length === 0 && !canUpload) return null;
@@ -31,7 +33,7 @@ export function DocumentsCard({
           <DocumentTable orgSlug={orgSlug} items={items} detailPath={`${portalBase(orgSlug, "manager")}/documents`} showProperty={false} timezone={timezone} />
         ) : null}
         {canUpload ? (
-          <DocumentUploadForm orgSlug={orgSlug} idPrefix={`${target.kind}-document`} target={target} defaultCategory={defaultCategory} shareWithOwners={shareWithOwners} compact />
+          <DocumentUploadForm orgSlug={orgSlug} idPrefix={`${target.kind}-document`} target={target} defaultCategory={defaultCategory} shareWithOwners={shareWithOwners} shareWithTenants={shareWithTenants} compact />
         ) : null}
       </div>
     </Card>

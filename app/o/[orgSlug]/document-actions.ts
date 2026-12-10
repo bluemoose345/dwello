@@ -20,7 +20,7 @@ export interface DocumentActionState {
   done?: number;
 }
 
-const TARGET_KINDS: readonly DocumentTargetKind[] = ["work_order", "quote", "invoice", "contractor"];
+const TARGET_KINDS: readonly DocumentTargetKind[] = ["work_order", "quote", "invoice", "contractor", "asset", "inspection"];
 
 function text(formData: FormData, name: string, max = 2000): string {
   const value = formData.get(name);

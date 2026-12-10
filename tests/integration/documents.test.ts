@@ -14,6 +14,8 @@ import { createContractor } from "@/modules/contractors/service";
 import { assignContractor, createWorkOrder, getWorkOrder } from "@/modules/maintenance/work-orders";
 import { authorizeWork, saveLimits } from "@/modules/finance/approvals";
 import { getInvoice, recordInvoice } from "@/modules/finance/invoices";
+import { createAsset } from "@/modules/assets/service";
+import { createTemplate, scheduleInspection } from "@/modules/inspections/service";
 import {
   addDocumentVersion,
   createDocument,
@@ -229,6 +231,27 @@ describeDb("documents", () => {
     const certificate = await create({ title: "Certificate", category: "insurance", target: { kind: "contractor", id: ids.acme } });
     expect((await detail(certificate.id))!).toMatchObject({ propertyId: null, links: [{ kind: "contractor", id: ids.acme, label: "Hotel Plumbing" }] });
     expect(await titles(ids.pm, "staff", { target: { kind: "contractor", id: ids.acme } })).toEqual([]);
+  });
+
+  it("files manuals against assets and reports against inspections", async () => {
+    const asset = await as(ids.admin, (tx, context) =>
+      createAsset(tx, context, { category: "hvac", name: "Boiler", location: `u:${ids.unitA1}`, condition: "good", status: "in_service", installedOn: "2019-01-01" }),
+    );
+    const manual = await create({ title: "Boiler Manual", category: "manual", target: { kind: "asset", id: asset.id }, shareWithOwners: true }, lease, ids.pm);
+    expect((await detail(manual.id))!).toMatchObject({ propertyId: ids.propA, unitId: ids.unitA1, category: "manual", links: [{ kind: "asset", id: asset.id }] });
+    expect(await titles(ids.pm, "staff", { target: { kind: "asset", id: asset.id } })).toEqual(["Boiler Manual"]);
+    expect(await titles(ids.landlord, "owners", { target: { kind: "asset", id: asset.id } })).toEqual(["Boiler Manual"]);
+    expect(await titles(ids.tenant, "tenants", { target: { kind: "asset", id: asset.id } })).toEqual([]);
+    await expect(create({ target: { kind: "asset", id: asset.id } }, lease, ids.otherPm)).rejects.toMatchObject({ code: "not_found" });
+
+    const template = await as(ids.admin, (tx, context) => createTemplate(tx, context, { name: "Move In", inspectionType: "move_in", checklist: "Kitchen:\nSink" }));
+    const inspection = await as(ids.admin, (tx, context) => scheduleInspection(tx, context, { templateId: template.id, location: `u:${ids.unitA1}`, scheduledOn: "2026-01-05" }));
+    const report = await create({ title: "Signed Report", category: "inspection", target: { kind: "inspection", id: inspection.id }, shareWithTenants: true }, lease, ids.pm);
+    expect((await detail(report.id))!).toMatchObject({ unitId: ids.unitA1, links: [{ kind: "inspection", id: inspection.id, label: inspection.reference }] });
+    expect(await titles(ids.tenant, "tenants", { target: { kind: "inspection", id: inspection.id } })).toEqual(["Signed Report"]);
+    expect(await titles(ids.neighbour, "tenants", { target: { kind: "inspection", id: inspection.id } })).toEqual([]);
+    expect(await titles(ids.landlord, "owners", { target: { kind: "inspection", id: inspection.id } })).toEqual([]);
+    await expect(create({ target: { kind: "inspection", id: inspection.id } }, lease, ids.otherPm)).rejects.toMatchObject({ code: "not_found" });
   });
 
   it("keeps versions and links insert-only and never lets the app role delete", async () => {
