@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarDays, ClipboardList, HardHat, MessageSquare, SlidersHorizontal } from "lucide-react";
+import { CalendarDays, Camera, ClipboardList, HardHat, MessageSquare, SlidersHorizontal } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { portalBase } from "@/components/shell/PortalLayout";
 import { AppointmentResponseBadge, PriorityBadge, RequestStatusBadge, WorkOrderStatusBadge } from "@/components/maintenance/RequestBadges";
 import { VisitResponseForm } from "@/components/maintenance/AppointmentActions";
+import { AddPhotosForm } from "@/components/maintenance/AddPhotosForm";
+import { PhotoGrid } from "@/components/maintenance/PhotoGrid";
 import { formatWindow } from "@/components/maintenance/format";
 import { CancelRequestForm, CommentForm, TriageForms } from "@/components/maintenance/RequestActions";
 import { Badge } from "@/components/ui/Badge";
@@ -17,6 +19,7 @@ import { CATEGORY_LABELS, PRIORITY_LABELS, SOURCE_LABELS, STATUS_LABELS, label }
 import { getRequest, isOpenStatus, type RequestEventView } from "@/modules/maintenance/requests";
 import { workOrdersForRequest } from "@/modules/maintenance/work-orders";
 import { appointmentsForRequest } from "@/modules/maintenance/appointments";
+import { listRequestPhotos } from "@/modules/maintenance/photos";
 
 function eventTitle(event: RequestEventView): string {
   switch (event.eventType) {
@@ -43,10 +46,11 @@ export async function RequestDetailScreen({ slug, portal, requestId }: { slug: s
     if (!request) return null;
     const workOrders = await workOrdersForRequest(tx, context, { id: request.id, propertyId: request.propertyId, basis: request.basis });
     const visits = request.basis === "staff" ? [] : await appointmentsForRequest(tx, context, request.id);
-    return { request, workOrders, visits };
+    const photos = await listRequestPhotos(tx, context, request.id);
+    return { request, workOrders, visits, photos };
   });
   if (!data) notFound();
-  const { request, workOrders, visits } = data;
+  const { request, workOrders, visits, photos } = data;
 
   const base = portalBase(slug, portal);
   const timezone = context.organization.timezone;
@@ -133,6 +137,14 @@ export async function RequestDetailScreen({ slug, portal, requestId }: { slug: s
               </div>
             </div>
           </Card>
+          {photos.length > 0 || request.canComment ? (
+            <Card title={`Photos (${photos.length})`} icon={<Camera size={16} aria-hidden="true" />}>
+              <div className="dw-stack">
+                {photos.length > 0 ? <PhotoGrid photos={photos} orgSlug={slug} /> : null}
+                {request.canComment ? <AddPhotosForm orgSlug={slug} portal={portal} requestId={request.id} /> : null}
+              </div>
+            </Card>
+          ) : null}
           <Card title="Activity" icon={<MessageSquare size={16} aria-hidden="true" />}>
             <div className="dw-stack">
               <ol className="dw-timeline" aria-label="Activity">

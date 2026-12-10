@@ -13,6 +13,12 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   // The worker and database scripts share server code; keep pg out of client bundles.
   serverExternalPackages: ["pg"],
+  experimental: {
+    serverActions: {
+      // Photos are shrunk in the browser first; the server re-checks every one.
+      bodySizeLimit: "4mb",
+    },
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

@@ -5,6 +5,7 @@ import { createRequestAction, type RequestActionState } from "@/app/o/[orgSlug]/
 import { Alert } from "@/components/ui/Alert";
 import { CheckField } from "@/components/ui/CheckField";
 import { Field } from "@/components/ui/Field";
+import { PhotoPicker } from "@/components/ui/PhotoPicker";
 import { SelectField } from "@/components/ui/SelectField";
 import { TextAreaField } from "@/components/ui/TextAreaField";
 import { CATEGORY_LABELS, PRIORITY_LABELS, SOURCE_LABELS } from "@/modules/maintenance/labels";
@@ -108,6 +109,8 @@ export function RequestForm({ orgSlug, portal, targets, staff }: { orgSlug: stri
         <CheckField id="request-entry" name="entryPermitted" label="Permission to Enter" defaultChecked={initial.entryPermitted === "on"} />
         <CheckField id="request-pets" name="petsPresent" label="Pets in Home" defaultChecked={initial.petsPresent === "on"} />
       </div>
+
+      <PhotoPicker id="request-photos" />
 
       <div className="dw-inline">
         <button type="submit" className="dw-button" disabled={pending} aria-disabled={pending}>

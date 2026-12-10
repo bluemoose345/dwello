@@ -1137,6 +1137,58 @@ svg {
   object-fit: cover;
 }
 
+.dw-photo a {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.dw-photo--removable {
+  position: relative;
+}
+
+.dw-photo__remove {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(15 23 42 / 72%);
+  color: #fff;
+  cursor: pointer;
+}
+
+.dw-photo__remove:focus-visible {
+  outline: 2px solid var(--dwello-blue-600);
+  outline-offset: 2px;
+}
+
+/* File chooser styled as a button: the real input stays focusable but invisible. */
+.dw-upload {
+  position: relative;
+  width: fit-content;
+  cursor: pointer;
+}
+
+.dw-upload:focus-within {
+  outline: 2px solid var(--dwello-blue-600);
+  outline-offset: 2px;
+}
+
+.dw-upload__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 .dw-document {
   display: flex;
   align-items: center;

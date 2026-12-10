@@ -23,6 +23,12 @@ export function getDatabase(): Database {
       idleTimeoutMillis: 10_000,
       connectionTimeoutMillis: 10_000,
     });
+    // An idle connection the database or pooler closes (restart, failover)
+    // reports here; without a listener it would crash the process. The pool
+    // drops that connection and opens a new one on the next query.
+    pool.on("error", (error) => {
+      console.error("Idle database connection closed:", error.message);
+    });
     database = drizzle(pool, { schema });
   }
   return database;
