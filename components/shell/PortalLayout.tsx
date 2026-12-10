@@ -10,6 +10,7 @@ import { canViewAutomation } from "@/modules/automation/service";
 import { canViewReports } from "@/modules/reports/service";
 import { canViewAssets } from "@/modules/assets/service";
 import { canViewPreventive } from "@/modules/preventive/service";
+import { canViewInspections } from "@/modules/inspections/service";
 
 export function portalBase(slug: string, portal: Portal): string {
   return `/o/${slug}/${PORTALS[portal].path}`;
@@ -45,6 +46,8 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
   if ((portal === "manager" || portal === "landlord") && canViewPreventive(context, portal)) {
     assets.push({ href: `${base}/preventive`, label: "Preventive Maintenance", icon: "preventive", matchPrefix: true });
   }
+  const inspections: NavItem[] = canViewInspections(context, portal) ? [{ href: `${base}/inspections`, label: "Inspections", icon: "inspections", matchPrefix: true }] : [];
+  if (portal !== "tenant") assets.push(...inspections);
   const documents: NavItem[] = (portal === "manager" ? holdsAsStaff(context, "document.view") : holdsAnywhere(context, "document.view"))
     ? [{ href: `${base}/documents`, label: "Documents", icon: "documents", matchPrefix: true }]
     : [];
@@ -93,7 +96,7 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
         notifications,
       ];
     case "tenant":
-      return [{ href: base, label: "My Home", icon: "home" }, ...requests, ...messages, ...documents, notifications];
+      return [{ href: base, label: "My Home", icon: "home" }, ...requests, ...inspections, ...messages, ...documents, notifications];
   }
 }
 

@@ -222,6 +222,21 @@ administrator copies the link and sends it themselves.
 - Staff act on what is due: Create Work Order, Done or Skip. Owners see their properties' schedules read-only, without
   draft work orders. Reminder rules `service_due` (no work order yet) and `warranties_expiring` join the automation set.
 
+## Inspections (spec 10)
+
+- `inspections.templates` are organization-wide; changing them needs an organization-wide `inspection.manage` grant.
+  A changed checklist becomes a new `template_versions` row with its `template_items`; renaming does not. A line ending
+  in ":" starts a section.
+- Scheduling copies the current version's items into `inspections.results`, so later template edits never change an
+  inspection. An inspection at a unit records the household living there on the date (`occupancy_id`); only that
+  household sees it, and only once it is completed.
+- The inspector saves results while it is open (Pass, Issue, N/A, condition, note; action and deadline for issues) and
+  completes it once nothing is pending, with an overall condition. Completing tells the household in-app (no email).
+- Staff turn an issue into a maintenance request (source `inspection`), linked one-to-one. A move-out lines each item up
+  with the unit's last completed move-in by section and label.
+- The household may agree or disagree once (a disagreement needs a comment); the inspector is told in-app. Owners see
+  their properties' inspections read-only, without corrective actions or request links.
+
 ## Notifications (spec 10)
 
 - In-app only for now (`messaging.notifications`). There is no worker on Vercel Hobby, so notifications are written in

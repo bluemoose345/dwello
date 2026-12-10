@@ -12,7 +12,7 @@ import { organizations, users } from "@/modules/identity/schema";
 export const messaging = pgSchema("messaging");
 
 export const NOTIFICATION_PORTALS = ["manager", "landlord", "tenant"] as const;
-export const NOTIFICATION_RESOURCES = ["maintenance_request", "work_order", "approval_request", "invoice", "conversation", "communication_log", "service_schedule", "asset"] as const;
+export const NOTIFICATION_RESOURCES = ["maintenance_request", "work_order", "approval_request", "invoice", "conversation", "communication_log", "service_schedule", "asset", "inspection"] as const;
 
 const inList = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(", "));
 
