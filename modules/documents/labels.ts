@@ -3,6 +3,7 @@ import type { DOCUMENT_CATEGORIES } from "@/modules/documents/schema";
 /** Title Case names for document values, shared by every portal. */
 export const DOCUMENT_CATEGORY_LABELS: Record<(typeof DOCUMENT_CATEGORIES)[number], string> = {
   lease: "Lease",
+  lease_application: "Lease Application",
   insurance: "Insurance",
   warranty: "Warranty",
   manual: "Manual",
