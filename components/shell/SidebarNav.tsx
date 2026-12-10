@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Bell, Building2, CalendarDays, ClipboardCheck, ClipboardList, HardHat, House, LayoutDashboard, Receipt, Users, Wrench, type LucideIcon } from "lucide-react";
+import { Bell, Building2, CalendarDays, ClipboardCheck, ClipboardList, HardHat, House, LayoutDashboard, PiggyBank, Receipt, Users, Wrench, type LucideIcon } from "lucide-react";
 
-export type NavIcon = "dashboard" | "properties" | "home" | "people" | "requests" | "work-orders" | "schedule" | "approvals" | "invoices" | "contractors" | "notifications";
+export type NavIcon = "dashboard" | "properties" | "home" | "people" | "requests" | "work-orders" | "schedule" | "approvals" | "invoices" | "budgets" | "contractors" | "notifications";
 type CountKey = "requests" | "schedule" | "approvals" | "invoices" | "notifications";
 
 const ICONS: Record<NavIcon, LucideIcon> = {
@@ -18,6 +18,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   schedule: CalendarDays,
   approvals: ClipboardCheck,
   invoices: Receipt,
+  budgets: PiggyBank,
   contractors: HardHat,
   notifications: Bell,
 };

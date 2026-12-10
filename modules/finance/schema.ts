@@ -3,7 +3,7 @@ import { type AnyPgColumn, check, date, foreignKey, index, integer, jsonb, numer
 import { actorColumns, timestamps } from "@/server/db/columns";
 import { organizations, users } from "@/modules/identity/schema";
 import { contractors } from "@/modules/contractors/schema";
-import { workOrders } from "@/modules/maintenance/schema";
+import { REQUEST_CATEGORIES, workOrders } from "@/modules/maintenance/schema";
 import { properties } from "@/modules/portfolio/schema";
 
 /**
@@ -580,5 +580,85 @@ export const creditAllocations = finance.table(
     foreignKey({ name: "credit_allocations_credit_fk", columns: [t.organizationId, t.creditNoteId], foreignColumns: [creditNotes.organizationId, creditNotes.id] }),
     foreignKey({ name: "credit_allocations_invoice_fk", columns: [t.organizationId, t.invoiceId], foreignColumns: [invoices.organizationId, invoices.id] }),
     check("credit_allocations_amount_check", sql`${t.amount} > 0`),
+  ],
+);
+
+/**
+ * Budgets (spec 6): one per property and period, in the organization's
+ * currency, with an amount per maintenance category. Budgets are never edited
+ * in place: each change is a new revision (with its own lines and a reason),
+ * and current_revision points at the one in force. Spend is never stored here;
+ * it is read from invoices and authorizations so nothing is counted twice.
+ */
+export const budgets = finance.table(
+  "budgets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id").notNull(),
+    periodStart: date("period_start").notNull(),
+    periodEnd: date("period_end").notNull(),
+    currency: text("currency").notNull(),
+    currentRevision: integer("current_revision").notNull().default(1),
+    ...timestamps(),
+    ...actorColumns(),
+  },
+  (t) => [
+    unique("budgets_org_id_key").on(t.organizationId, t.id),
+    index("budgets_property_idx").on(t.organizationId, t.propertyId, t.periodStart),
+    foreignKey({ name: "budgets_property_fk", columns: [t.organizationId, t.propertyId], foreignColumns: [properties.organizationId, properties.id] }),
+    check("budgets_period_check", sql`${t.periodEnd} >= ${t.periodStart}`),
+    check("budgets_currency_check", sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check("budgets_revision_check", sql`${t.currentRevision} >= 1`),
+  ],
+);
+
+export const budgetRevisions = finance.table(
+  "budget_revisions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    budgetId: uuid("budget_id").notNull(),
+    revisionNumber: integer("revision_number").notNull(),
+    total: numeric("total", { precision: 12, scale: 2 }).notNull(),
+    note: text("note"),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("budget_revisions_number_key").on(t.organizationId, t.budgetId, t.revisionNumber),
+    foreignKey({ name: "budget_revisions_budget_fk", columns: [t.organizationId, t.budgetId], foreignColumns: [budgets.organizationId, budgets.id] }),
+    check("budget_revisions_number_check", sql`${t.revisionNumber} >= 1`),
+    check("budget_revisions_total_check", sql`${t.total} >= 0`),
+    check("budget_revisions_note_length", noteLength(t.note)),
+  ],
+);
+
+export const budgetLines = finance.table(
+  "budget_lines",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    budgetId: uuid("budget_id").notNull(),
+    revisionNumber: integer("revision_number").notNull(),
+    category: text("category").notNull(),
+    amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("budget_lines_category_key").on(t.organizationId, t.budgetId, t.revisionNumber, t.category),
+    foreignKey({
+      name: "budget_lines_revision_fk",
+      columns: [t.organizationId, t.budgetId, t.revisionNumber],
+      foreignColumns: [budgetRevisions.organizationId, budgetRevisions.budgetId, budgetRevisions.revisionNumber],
+    }),
+    check("budget_lines_category_check", sql`${t.category} in (${inList(REQUEST_CATEGORIES)})`),
+    check("budget_lines_amount_check", sql`${t.amount} > 0`),
   ],
 );
