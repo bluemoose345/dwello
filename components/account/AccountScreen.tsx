@@ -9,7 +9,7 @@ import { requirePortal } from "@/server/auth/workspace";
 import type { Portal } from "@/server/authz/catalog";
 import { googleConnection } from "@/modules/google/service";
 
-const HOME_LABEL: Record<Portal, string> = { manager: "Dashboard", landlord: "Dashboard", tenant: "My Home" };
+const HOME_LABEL: Record<Portal, string> = { manager: "Dashboard", landlord: "Dashboard", tenant: "My Home", contractor: "Jobs" };
 
 const OUTCOME: Record<string, string> = {
   failed: "Google connection failed.",

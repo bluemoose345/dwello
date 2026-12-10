@@ -8,7 +8,7 @@ import type { Portal } from "@/server/authz/catalog";
 import { listNotifications } from "@/modules/notifications/service";
 import { markAllNotificationsReadAction, openNotificationAction } from "@/app/o/[orgSlug]/notification-actions";
 
-const HOME_LABEL: Record<Portal, string> = { manager: "Dashboard", landlord: "Dashboard", tenant: "My Home" };
+const HOME_LABEL: Record<Portal, string> = { manager: "Dashboard", landlord: "Dashboard", tenant: "My Home", contractor: "Jobs" };
 
 /** The signed-in person's notifications in this workspace, newest first. Opening one marks it read. */
 export async function NotificationsScreen({ slug, portal }: { slug: string; portal: Portal }) {

@@ -1,7 +1,7 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getSystemRole, SYSTEM_ROLES, type Portal, type RoleRelationship, type SystemRoleDefinition } from "@/server/authz/catalog";
-import { can, decideRoleAssignment, type AccessContext, type AssignmentScope } from "@/server/authz/policy";
+import { can, decideRoleAssignment, holdsAsStaff, type AccessContext, type AssignmentScope } from "@/server/authz/policy";
 import { recordAudit } from "@/server/audit/record";
 import type { Transaction } from "@/server/db/scope";
 import { AppError, forbidden, notFoundError, validationFailed } from "@/server/http/errors";
@@ -34,6 +34,7 @@ export const createInvitationInput = z.object({
   scope: z.enum(["organization", "property"]),
   propertyId: z.uuid().optional(),
   partyId: z.uuid().optional(),
+  contactId: z.uuid().optional(),
   displayName: z
     .string()
     .trim()
@@ -88,10 +89,19 @@ export interface InvitableParty {
   isOccupant: boolean;
 }
 
+/** A current contractor contact without a login (contractor role). */
+export interface InvitableContact {
+  id: string;
+  name: string;
+  email: string | null;
+  contractorName: string;
+}
+
 export interface InvitationOptions {
   roles: InvitableRole[];
   properties: { id: string; name: string; reference: string }[];
   parties: InvitableParty[];
+  contacts: InvitableContact[];
 }
 
 /**
@@ -133,8 +143,26 @@ export async function invitationOptions(tx: Transaction, context: AccessContext)
     });
   }
 
+  let contactRows: InvitableContact[] = [];
+  if (holdsAsStaff(context, "contractor.view") && offered.some((role) => role.relationship === "contractor")) {
+    const result = await tx.execute<{ id: string; name: string; email: string | null; contractor_name: string }>(sql`
+      select k.id, k.name, k.email, c.name as contractor_name
+      from contractors.contacts k
+      join contractors.contractors c on c.id = k.contractor_id
+      where k.active and c.status <> 'do_not_use'
+        and not exists (select 1 from contractors.contact_users cu where cu.contact_id = k.id)
+        and not exists (
+          select 1 from identity.invitations i
+          where i.contractor_contact_id = k.id and i.redeemed_at is null and i.revoked_at is null and i.expires_at > now()
+        )
+      order by c.name, k.name
+      limit 500
+    `);
+    contactRows = result.rows.map((row) => ({ id: row.id, name: row.name, email: row.email, contractorName: row.contractor_name }));
+  }
+
   let partyRows: InvitableParty[] = [];
-  if (can(context, "party.view") && offered.some((role) => role.relationship !== null)) {
+  if (can(context, "party.view") && offered.some((role) => role.relationship === "ownership" || role.relationship === "occupancy")) {
     const today = sql`(now() at time zone ${context.organization.timezone})::date`;
     const result = await tx.execute<{
       id: string;
@@ -182,6 +210,7 @@ export async function invitationOptions(tx: Transaction, context: AccessContext)
     roles: offered,
     properties: propertyRows.filter((property) => usedPropertyIds.has(property.id)),
     parties: partyRows,
+    contacts: contactRows,
   };
 }
 
@@ -213,7 +242,7 @@ async function auditDenied(
 async function partyProblem(
   tx: Transaction,
   context: AccessContext,
-  relationship: RoleRelationship,
+  relationship: "ownership" | "occupancy",
   partyId: string,
 ): Promise<string | null> {
   const [party] = await tx
@@ -247,6 +276,19 @@ async function partyProblem(
       ? "That record owns no property."
       : "That record has no current lease.";
   }
+  return null;
+}
+
+/** A contractor contact must be current, at a usable company, and not have a login yet. */
+async function contactProblem(tx: Transaction, contactId: string): Promise<string | null> {
+  const result = await tx.execute<{ active: boolean; status: string; linked: boolean }>(sql`
+    select k.active, c.status, exists (select 1 from contractors.contact_users cu where cu.contact_id = k.id) as linked
+    from contractors.contacts k join contractors.contractors c on c.id = k.contractor_id
+    where k.id = ${contactId}::uuid`);
+  const row = result.rows[0];
+  if (!row || !row.active) return "Select a contact.";
+  if (row.status === "do_not_use") return "That contractor is marked Do Not Use.";
+  if (row.linked) return "That contact already has a login.";
   return null;
 }
 
@@ -288,14 +330,18 @@ export async function createInvitation(
       .where(and(eq(properties.id, input.propertyId!), isNull(properties.archivedAt)));
     if (!property) throw validationFailed("Select a property.", { field: "propertyId" });
   }
-  if (role.relationship && !input.partyId) {
-    throw validationFailed(
-      role.relationship === "ownership" ? "Select an owner." : "Select a tenant.",
-      { field: "partyId" },
-    );
+  const partyRelationship = role.relationship === "ownership" || role.relationship === "occupancy" ? role.relationship : null;
+  if (partyRelationship && !input.partyId) {
+    throw validationFailed(partyRelationship === "ownership" ? "Select an owner." : "Select a tenant.", { field: "partyId" });
   }
-  if (!role.relationship && input.partyId) {
+  if (!partyRelationship && input.partyId) {
     throw validationFailed("Only landlords and tenants link to a record.", { field: "partyId" });
+  }
+  if (role.relationship === "contractor" && !input.contactId) {
+    throw validationFailed("Select a contact.", { field: "contactId" });
+  }
+  if (role.relationship !== "contractor" && input.contactId) {
+    throw validationFailed("Only contractors link to a contact.", { field: "contactId" });
   }
 
   const scope = toScope(input.scope, input.propertyId);
@@ -345,9 +391,13 @@ export async function createInvitation(
     if (same.rows.length > 0) return conflict(`${input.email} already has this access.`);
   }
 
-  if (input.partyId && role.relationship) {
-    const problem = await partyProblem(tx, context, role.relationship, input.partyId);
+  if (input.partyId && partyRelationship) {
+    const problem = await partyProblem(tx, context, partyRelationship, input.partyId);
     if (problem) throw validationFailed(problem, { field: "partyId" });
+  }
+  if (input.contactId) {
+    const problem = await contactProblem(tx, input.contactId);
+    if (problem) throw validationFailed(problem, { field: "contactId" });
   }
 
   // One open invitation per address. An expired one is cancelled and replaced.
@@ -390,6 +440,7 @@ export async function createInvitation(
       propertyId: scope.propertyId ?? null,
       propertyGroupId: null,
       partyId: input.partyId ?? null,
+      contractorContactId: input.contactId ?? null,
       displayName: input.displayName ?? null,
       expiresAt: LIFETIME,
       invitedBy: context.userId,
@@ -412,6 +463,7 @@ export async function createInvitation(
       roleKey: role.key,
       scope,
       partyId: input.partyId ?? null,
+      contractorContactId: input.contactId ?? null,
       expiresAt: created.expiresAt.toISOString(),
     },
   });
@@ -657,18 +709,21 @@ export async function listPendingInvitations(tx: Transaction, context: AccessCon
     scope_type: string;
     property_name: string | null;
     party_name: string | null;
+    contractor_name: string | null;
     invited_by_name: string | null;
     expires_at: Date | string;
     expired: boolean;
     sent_count: number;
   }>(sql`
     select i.id, i.email, i.display_name, r.key as role_key, r.name as role_name, i.scope_type,
-      p.name as property_name, pa.display_name as party_name, up.display_name as invited_by_name,
-      i.expires_at, i.expires_at <= now() as expired, i.sent_count
+      p.name as property_name, coalesce(pa.display_name, k.name) as party_name, kc.name as contractor_name,
+      up.display_name as invited_by_name, i.expires_at, i.expires_at <= now() as expired, i.sent_count
     from identity.invitations i
     join identity.roles r on r.id = i.role_id
     left join portfolio.properties p on p.id = i.property_id
     left join identity.parties pa on pa.id = i.party_id
+    left join contractors.contacts k on k.id = i.contractor_contact_id
+    left join contractors.contractors kc on kc.id = k.contractor_id
     left join identity.user_profiles up on up.user_id = i.invited_by
     where i.redeemed_at is null and i.revoked_at is null
     order by i.created_at desc
@@ -680,7 +735,7 @@ export async function listPendingInvitations(tx: Transaction, context: AccessCon
     displayName: row.display_name,
     roleKey: row.role_key,
     roleName: row.role_name,
-    scopeLabel: accessScopeLabel(row.role_key, row.scope_type, row.property_name),
+    scopeLabel: row.contractor_name ?? accessScopeLabel(row.role_key, row.scope_type, row.property_name),
     partyName: row.party_name,
     invitedByName: row.invited_by_name,
     expiresAt: new Date(row.expires_at),

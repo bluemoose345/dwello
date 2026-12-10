@@ -20,7 +20,6 @@ import { notifications } from "@/modules/notifications/schema";
  * from each participant's last_read_at, so no per-message receipt rows exist.
  */
 
-export const PORTAL_SIDES: Record<Portal, ParticipantSide> = { manager: "staff", landlord: "owner", tenant: "tenant" };
 const SIDE_PORTALS: Record<ParticipantSide, Portal> = { staff: "manager", owner: "landlord", tenant: "tenant" };
 
 export const INBOX_VIEWS = ["inbox", "starred", "archived"] as const;
@@ -94,6 +93,7 @@ export function conversationSide(
   if (portal === "landlord") {
     return conversation.kind === "owner" && holdsThrough(context, "ownership", permission) && context.ownedPropertyIds.has(conversation.propertyId) ? "owner" : null;
   }
+  if (portal !== "tenant") return null;
   return conversation.kind === "tenant" &&
     conversation.occupancyId !== null &&
     holdsThrough(context, "occupancy", permission) &&
@@ -106,6 +106,7 @@ export function conversationSide(
 export function canUseMessages(context: AccessContext, portal: Portal, permission: PermissionCode = "message.view"): boolean {
   if (portal === "manager") return context.grants.some((grant) => grant.relationship === null && grant.permissions.has(permission));
   if (portal === "landlord") return holdsThrough(context, "ownership", permission) && context.ownedPropertyIds.size > 0;
+  if (portal !== "tenant") return false;
   return holdsThrough(context, "occupancy", permission) && context.occupancies.size > 0;
 }
 
@@ -120,7 +121,7 @@ function visibleCondition(context: AccessContext, portal: Portal): SQL {
     if (!holdsThrough(context, "ownership", "message.view") || context.ownedPropertyIds.size === 0) return sql`false`;
     return sql`(c.kind = 'owner' and c.property_id = any(${uuidArray(context.ownedPropertyIds)}::uuid[]))`;
   }
-  if (!holdsThrough(context, "occupancy", "message.view") || context.occupancies.size === 0) return sql`false`;
+  if (portal !== "tenant" || !holdsThrough(context, "occupancy", "message.view") || context.occupancies.size === 0) return sql`false`;
   return sql`(c.kind = 'tenant' and c.occupancy_id = any(${uuidArray(context.occupancies.keys())}::uuid[]))`;
 }
 

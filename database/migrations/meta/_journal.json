@@ -407,6 +407,20 @@
       "when": 1796904985706,
       "tag": "0057_google_email_digest_security",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796907036556,
+      "tag": "0058_contractor_portal",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796907051165,
+      "tag": "0059_contractor_portal_security",
+      "breakpoints": true
     }
   ]
 }
