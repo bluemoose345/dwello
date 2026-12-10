@@ -8,4 +8,6 @@ export const AUTOMATION_RULE_LABELS: Record<AutomationRule, string> = {
   overdue_invoices: "Overdue Invoices",
   follow_ups: "Follow Ups",
   visit_reminders: "Visit Reminders",
+  service_due: "Service Due",
+  warranties_expiring: "Expiring Warranties",
 };

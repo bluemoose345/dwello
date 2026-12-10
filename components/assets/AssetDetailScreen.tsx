@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Archive, Boxes, ClipboardList, FileCheck, History, ShieldCheck } from "lucide-react";
+import { Archive, Boxes, CalendarCheck, ClipboardList, FileCheck, History, ShieldCheck } from "lucide-react";
 import { assetPlace } from "@/components/assets/AssetsScreen";
 import { ClaimForm, ClaimStatusForm, RetireAssetForm, WarrantyForm } from "@/components/assets/AssetForms";
 import { WorkOrderStatusBadge } from "@/components/maintenance/RequestBadges";
@@ -30,6 +30,9 @@ import {
   eventValue,
 } from "@/modules/assets/labels";
 import { canViewAssets, getAsset, replacementOptions, type AssetPortal, type ClaimView, type WarrantyView } from "@/modules/assets/service";
+import { frequencyLabel } from "@/modules/preventive/labels";
+import { canManagePreventiveAt, canViewPreventive, listSchedules } from "@/modules/preventive/service";
+import { DueBadge } from "@/components/preventive/PreventiveScreen";
 import type { WorkOrderStatus } from "@/modules/maintenance/work-orders";
 
 type ClaimRow = ClaimView & { provider: string };
@@ -41,10 +44,15 @@ export async function AssetDetailScreen({ slug, portal, assetId }: { slug: strin
   const data = await inWorkspace(context, async (tx) => {
     const asset = await getAsset(tx, context, portal, assetId);
     if (!asset) return null;
-    return { asset, replacements: asset.canManage && asset.status !== "retired" ? await replacementOptions(tx, context, asset.id) : [] };
+    return {
+      asset,
+      replacements: asset.canManage && asset.status !== "retired" ? await replacementOptions(tx, context, asset.id) : [],
+      schedules: canViewPreventive(context, portal) ? await listSchedules(tx, context, portal, { assetId: asset.id }) : [],
+    };
   });
   if (!data) notFound();
-  const { asset, replacements } = data;
+  const { asset, replacements, schedules } = data;
+  const canSchedule = portal === "manager" && asset.status !== "retired" && canManagePreventiveAt(context, asset.propertyId);
 
   const base = portalBase(slug, portal);
   const assetsPath = `${base}/assets`;
@@ -300,6 +308,34 @@ export async function AssetDetailScreen({ slug, portal, assetId }: { slug: strin
               ) : null}
             </div>
           </Card>
+          {schedules.length > 0 || canSchedule ? (
+            <Card title={`Service (${schedules.length})`} icon={<CalendarCheck size={16} aria-hidden="true" />}>
+              <div className="dw-stack">
+                {schedules.length > 0 ? (
+                  <ul className="dw-list">
+                    {schedules.map((schedule) => (
+                      <li key={schedule.id} className="dw-between">
+                        <div>
+                          <Link className="dw-table__primary" href={`${base}/preventive/${schedule.id}`}>
+                            {schedule.name}
+                          </Link>
+                          <span className="dw-table__secondary">{frequencyLabel(schedule.recurrence)}</span>
+                        </div>
+                        {schedule.nextDueOn ? <DueBadge dueOn={schedule.nextDueOn} today={today} /> : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {canSchedule ? (
+                  <div className="dw-inline">
+                    <ButtonLink href={`${base}/preventive/new?asset=${asset.id}`} variant="secondary">
+                      Add Schedule
+                    </ButtonLink>
+                  </div>
+                ) : null}
+              </div>
+            </Card>
+          ) : null}
           {asset.workOrders.length > 0 ? (
             <Card title={`Work Orders (${asset.workOrders.length})`} icon={<ClipboardList size={16} aria-hidden="true" />}>
               <ul className="dw-list">

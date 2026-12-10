@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const runReminders = vi.fn(async () => ({ members: 2, sent: 3, failed: 0 }));
+const runReminders = vi.fn(async () => ({ members: 2, generated: 1, sent: 3, failed: 0 }));
 vi.mock("@/modules/automation/service", () => ({ runReminders }));
 
 const { GET } = await import("@/app/api/cron/daily/route");
@@ -38,7 +38,7 @@ describe("daily cron route", () => {
     const response = await call(`Bearer ${SECRET}`);
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(await response.json()).toEqual({ status: "ok", members: 2, sent: 3, failed: 0 });
+    expect(await response.json()).toEqual({ status: "ok", members: 2, generated: 1, sent: 3, failed: 0 });
     expect(runReminders).toHaveBeenCalledTimes(1);
   });
 });

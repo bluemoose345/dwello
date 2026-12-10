@@ -240,7 +240,7 @@ describeDb("automation reminders", () => {
 
   it("keeps organizations apart", async () => {
     const other = await runReminders({ organizationId: ids.otherOrg }, db);
-    expect(other).toEqual({ members: 1, sent: 0, failed: 0 });
+    expect(other).toEqual({ members: 1, generated: 0, sent: 0, failed: 0 });
   });
 
   it("opens follow-up reminders on the follow-ups list", () => {
