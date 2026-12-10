@@ -1,5 +1,5 @@
 import type { BadgeTone } from "@/components/ui/Badge";
-import type { AssetCategory, AssetCondition, AssetEventType, AssetStatus, ClaimStatus, WarrantyCoverage, WarrantyState } from "@/modules/assets/service";
+import type { AssetCategory, AssetCondition, AssetEventType, AssetStatus, ClaimStatus, ReplacementConfidence, WarrantyCoverage, WarrantyState } from "@/modules/assets/service";
 
 export const ASSET_CATEGORY_LABELS: Record<AssetCategory, string> = {
   hvac: "HVAC",
@@ -42,7 +42,11 @@ export const ASSET_EVENT_LABELS: Record<AssetEventType, string> = {
   claim_updated: "Claim Updated",
   linked: "Work Order Linked",
   unlinked: "Work Order Unlinked",
+  replacement_planned: "Replacement Planned",
 };
+
+export const CONFIDENCE_LABELS: Record<ReplacementConfidence, string> = { high: "High", medium: "Medium", low: "Low" };
+export const CONFIDENCE_TONES: Record<ReplacementConfidence, BadgeTone> = { high: "success", medium: "info", low: "warning" };
 
 export const ASSET_VIEW_LABELS = { current: "Current", retired: "Retired", all: "All" } as const;
 

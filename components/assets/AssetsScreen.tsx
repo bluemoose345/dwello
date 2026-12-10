@@ -149,6 +149,12 @@ export async function AssetsScreen({ slug, portal, tab, filter }: { slug: string
                     </div>
                   ),
                 },
+                {
+                  key: "range",
+                  header: "Range",
+                  align: "right",
+                  render: (row) => (row.estimate > 0 ? <span className="dw-nowrap">{`${formatMoney(row.low, currency)} – ${formatMoney(row.high, currency)}`}</span> : "–"),
+                },
               ]}
             />
           )}

@@ -6,7 +6,7 @@ import { portalBase } from "@/components/shell/PortalLayout";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { AppError } from "@/server/http/errors";
 import { PhotoRejected, photosFromForm } from "@/server/storage/images";
-import { addAssetPhotos, addClaim, addWarranty, createAsset, linkAsset, retireAsset, unlinkAsset, updateAsset, updateClaim } from "@/modules/assets/service";
+import { addAssetPhotos, addClaim, addWarranty, createAsset, linkAsset, planReplacement, retireAsset, unlinkAsset, updateAsset, updateClaim } from "@/modules/assets/service";
 
 /**
  * Asset actions (manager portal). requirePortal checks the user may open the
@@ -89,6 +89,12 @@ export async function retireAssetAction(_previous: AssetActionState, formData: F
   const values = { retiredOn: text(formData, "retiredOn", 10), replacedById: text(formData, "replacedById", 64), note: text(formData, "note", 2000) };
   const input = { ...values, assetId: text(formData, "assetId", 64), rowVersion: Number(text(formData, "rowVersion", 12)) };
   return change(formData, values, (context) => inWorkspace(context, (tx) => retireAsset(tx, context, input)));
+}
+
+export async function planReplacementAction(_previous: AssetActionState, formData: FormData): Promise<AssetActionState> {
+  const values = { plannedYear: text(formData, "plannedYear", 4), estimate: text(formData, "estimate", 20), confidence: text(formData, "confidence", 20), note: text(formData, "note", 2000) };
+  const input = { ...values, assetId: text(formData, "assetId", 64) };
+  return change(formData, values, (context) => inWorkspace(context, (tx) => planReplacement(tx, context, input)));
 }
 
 export async function addWarrantyAction(_previous: AssetActionState, formData: FormData): Promise<AssetActionState> {

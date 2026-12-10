@@ -30,9 +30,10 @@ export const ASSET_CATEGORIES = [
 ] as const;
 export const ASSET_CONDITIONS = ["excellent", "good", "fair", "poor", "failed"] as const;
 export const ASSET_STATUSES = ["in_service", "out_of_service", "retired"] as const;
-export const ASSET_EVENT_TYPES = ["created", "updated", "moved", "condition_changed", "status_changed", "retired", "warranty_added", "claim_added", "claim_updated", "linked", "unlinked"] as const;
+export const ASSET_EVENT_TYPES = ["created", "updated", "moved", "condition_changed", "status_changed", "retired", "warranty_added", "claim_added", "claim_updated", "linked", "unlinked", "replacement_planned"] as const;
 export const WARRANTY_COVERAGES = ["parts", "labour", "parts_and_labour"] as const;
 export const CLAIM_STATUSES = ["open", "approved", "denied", "paid"] as const;
+export const REPLACEMENT_CONFIDENCES = ["high", "medium", "low"] as const;
 
 const inList = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(", "));
 const money = (name: string) => numeric(name, { precision: 12, scale: 2 });
@@ -213,5 +214,35 @@ export const assetFiles = assets.table(
     index("asset_files_asset_idx").on(t.organizationId, t.assetId),
     foreignKey({ name: "asset_files_asset_fk", columns: [t.organizationId, t.assetId], foreignColumns: [assetItems.organizationId, assetItems.id] }),
     foreignKey({ name: "asset_files_file_fk", columns: [t.organizationId, t.fileId], foreignColumns: [files.organizationId, files.id] }),
+  ],
+);
+
+/**
+ * Replacement plans (spec 12.1 asset_replacement_plans): the year, estimate and
+ * confidence staff expect for replacing an asset. Insert-only: the latest row
+ * is the plan, earlier rows are how it changed.
+ */
+export const replacementPlans = assets.table(
+  "replacement_plans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    assetId: uuid("asset_id").notNull(),
+    plannedYear: integer("planned_year").notNull(),
+    estimate: money("estimate"),
+    confidence: text("confidence").notNull(),
+    note: text("note"),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("replacement_plans_asset_idx").on(t.organizationId, t.assetId, t.createdAt),
+    foreignKey({ name: "replacement_plans_asset_fk", columns: [t.organizationId, t.assetId], foreignColumns: [assetItems.organizationId, assetItems.id] }),
+    check("replacement_plans_year_check", sql`${t.plannedYear} between 2000 and 2200`),
+    check("replacement_plans_estimate_check", sql`${t.estimate} is null or ${t.estimate} >= 0`),
+    check("replacement_plans_confidence_check", sql`${t.confidence} in (${inList(REPLACEMENT_CONFIDENCES)})`),
+    check("replacement_plans_note_length", sql`${t.note} is null or char_length(${t.note}) <= 2000`),
   ],
 );

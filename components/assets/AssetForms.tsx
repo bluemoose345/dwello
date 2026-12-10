@@ -5,6 +5,7 @@ import {
   addClaimAction,
   addWarrantyAction,
   linkAssetAction,
+  planReplacementAction,
   retireAssetAction,
   unlinkAssetAction,
   updateClaimAction,
@@ -14,8 +15,8 @@ import { Alert } from "@/components/ui/Alert";
 import { Field } from "@/components/ui/Field";
 import { SelectField } from "@/components/ui/SelectField";
 import { TextAreaField } from "@/components/ui/TextAreaField";
-import { CLAIM_STATUS_LABELS, COVERAGE_LABELS } from "@/modules/assets/labels";
-import type { ClaimStatus } from "@/modules/assets/service";
+import { CLAIM_STATUS_LABELS, CONFIDENCE_LABELS, COVERAGE_LABELS } from "@/modules/assets/labels";
+import type { ClaimStatus, ReplacementConfidence } from "@/modules/assets/service";
 
 type Option = { id: string; label: string };
 
@@ -54,6 +55,52 @@ export function RetireAssetForm({ orgSlug, assetId, rowVersion, options, today }
       <TextAreaField id="retire-note" name="note" label="Reason" defaultValue={value(state, "note")} maxLength={2000} rows={3} required />
       <div className="dw-inline">
         <Submit pending={pending} label="Retire Asset" pendingLabel="Retiring…" variant="danger" />
+      </div>
+    </form>
+  );
+}
+
+export function ReplacementPlanForm({
+  orgSlug,
+  assetId,
+  thisYear,
+  defaults,
+}: {
+  orgSlug: string;
+  assetId: string;
+  thisYear: number;
+  defaults: { year: number | null; estimate: string; confidence: ReplacementConfidence };
+}) {
+  const [state, action, pending] = useActionState<AssetActionState, FormData>(planReplacementAction, {});
+  return (
+    <form action={action} className="dw-stack" key={formKey(state)}>
+      <input type="hidden" name="orgSlug" value={orgSlug} />
+      <input type="hidden" name="assetId" value={assetId} />
+      {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
+      <div className="dw-form-grid dw-form-grid--3">
+        <Field
+          id="plan-year"
+          name="plannedYear"
+          label="Year"
+          type="number"
+          inputMode="numeric"
+          min={thisYear}
+          max={thisYear + 50}
+          defaultValue={value(state, "plannedYear") ?? (defaults.year === null ? "" : String(Math.max(defaults.year, thisYear)))}
+          required
+        />
+        <Field id="plan-estimate" name="estimate" label="Estimate" inputMode="decimal" defaultValue={value(state, "estimate") ?? defaults.estimate} maxLength={20} autoComplete="off" />
+        <SelectField id="plan-confidence" name="confidence" label="Confidence" defaultValue={value(state, "confidence") ?? defaults.confidence}>
+          {Object.entries(CONFIDENCE_LABELS).map(([key, text]) => (
+            <option key={key} value={key}>
+              {text}
+            </option>
+          ))}
+        </SelectField>
+      </div>
+      <TextAreaField id="plan-note" name="note" label="Notes" defaultValue={value(state, "note")} maxLength={2000} rows={2} />
+      <div className="dw-inline">
+        <Submit pending={pending} label="Save Plan" pendingLabel="Saving…" variant="secondary" />
       </div>
     </form>
   );
