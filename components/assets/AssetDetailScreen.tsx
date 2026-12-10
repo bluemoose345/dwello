@@ -1,0 +1,324 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Archive, Boxes, ClipboardList, FileCheck, History, ShieldCheck } from "lucide-react";
+import { assetPlace } from "@/components/assets/AssetsScreen";
+import { ClaimForm, ClaimStatusForm, RetireAssetForm, WarrantyForm } from "@/components/assets/AssetForms";
+import { WorkOrderStatusBadge } from "@/components/maintenance/RequestBadges";
+import { formatDay } from "@/components/maintenance/WorkOrderTable";
+import { PageHeader } from "@/components/shell/PageHeader";
+import { portalBase } from "@/components/shell/PortalLayout";
+import { Badge } from "@/components/ui/Badge";
+import { ButtonLink } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { DataTable } from "@/components/ui/DataTable";
+import { Disclosure } from "@/components/ui/Disclosure";
+import { inWorkspace, requirePortal } from "@/server/auth/workspace";
+import { formatMoney } from "@/modules/finance/money";
+import { localToday } from "@/modules/finance/quotes";
+import {
+  ASSET_CATEGORY_LABELS,
+  ASSET_CONDITION_LABELS,
+  ASSET_CONDITION_TONES,
+  ASSET_EVENT_LABELS,
+  ASSET_STATUS_LABELS,
+  ASSET_STATUS_TONES,
+  CLAIM_STATUS_LABELS,
+  CLAIM_STATUS_TONES,
+  COVERAGE_LABELS,
+  WARRANTY_STATE_LABELS,
+  WARRANTY_STATE_TONES,
+  eventValue,
+} from "@/modules/assets/labels";
+import { canViewAssets, getAsset, replacementOptions, type AssetPortal, type ClaimView, type WarrantyView } from "@/modules/assets/service";
+import type { WorkOrderStatus } from "@/modules/maintenance/work-orders";
+
+type ClaimRow = ClaimView & { provider: string };
+
+/** One asset: details, warranties and claims, history; changes for staff who manage its property. */
+export async function AssetDetailScreen({ slug, portal, assetId }: { slug: string; portal: AssetPortal; assetId: string }) {
+  const { context } = await requirePortal(slug, portal);
+  if (!canViewAssets(context, portal)) notFound();
+  const data = await inWorkspace(context, async (tx) => {
+    const asset = await getAsset(tx, context, portal, assetId);
+    if (!asset) return null;
+    return { asset, replacements: asset.canManage && asset.status !== "retired" ? await replacementOptions(tx, context, asset.id) : [] };
+  });
+  if (!data) notFound();
+  const { asset, replacements } = data;
+
+  const base = portalBase(slug, portal);
+  const assetsPath = `${base}/assets`;
+  const currency = context.organization.currency;
+  const timezone = context.organization.timezone;
+  const today = localToday(timezone);
+  const money = (cents: number | null) => (cents === null ? "–" : formatMoney(cents, currency));
+  const dateTime = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: timezone });
+  const claims: ClaimRow[] = asset.warranties.flatMap((warranty) => warranty.claims.map((claim) => ({ ...claim, provider: warranty.provider })));
+  const active = asset.status !== "retired";
+  const assetLink = (item: { id: string; reference: string; name: string }) => <Link href={`${assetsPath}/${item.id}`}>{`${item.reference} · ${item.name}`}</Link>;
+
+  return (
+    <>
+      <PageHeader
+        title={asset.name}
+        breadcrumbs={[{ label: "Dashboard", href: base }, { label: "Assets", href: assetsPath }, { label: asset.reference }]}
+        actions={
+          <span className="dw-inline">
+            {active ? <Badge tone={ASSET_CONDITION_TONES[asset.condition]}>{ASSET_CONDITION_LABELS[asset.condition]}</Badge> : null}
+            <Badge tone={ASSET_STATUS_TONES[asset.status]}>{ASSET_STATUS_LABELS[asset.status]}</Badge>
+            {asset.canManage && active ? (
+              <ButtonLink href={`${assetsPath}/${asset.id}/edit`} variant="secondary">
+                Edit
+              </ButtonLink>
+            ) : null}
+          </span>
+        }
+      />
+      <div className="dw-grid dw-grid--main-aside">
+        <div className="dw-stack">
+          <Card title="Details" icon={<Boxes size={16} aria-hidden="true" />}>
+            <div className="dw-stack">
+              <dl className="dw-details">
+                <div>
+                  <dt>Reference</dt>
+                  <dd>{asset.reference}</dd>
+                </div>
+                <div>
+                  <dt>Category</dt>
+                  <dd>{ASSET_CATEGORY_LABELS[asset.category]}</dd>
+                </div>
+                <div>
+                  <dt>Location</dt>
+                  <dd>{assetPlace(asset)}</dd>
+                </div>
+                <div>
+                  <dt>Manufacturer</dt>
+                  <dd>{asset.manufacturer ?? "–"}</dd>
+                </div>
+                <div>
+                  <dt>Model</dt>
+                  <dd>{asset.model ?? "–"}</dd>
+                </div>
+                <div>
+                  <dt>Serial Number</dt>
+                  <dd>{asset.serialNumber ?? "–"}</dd>
+                </div>
+                <div>
+                  <dt>Installed</dt>
+                  <dd>{formatDay(asset.installedOn)}</dd>
+                </div>
+                <div>
+                  <dt>Installer</dt>
+                  <dd>{asset.installer ?? "–"}</dd>
+                </div>
+                <div>
+                  <dt>Cost</dt>
+                  <dd>{money(asset.purchaseCost)}</dd>
+                </div>
+                <div>
+                  <dt>Life</dt>
+                  <dd>{asset.expectedLifeYears === null ? "–" : `${asset.expectedLifeYears} Years`}</dd>
+                </div>
+                <div>
+                  <dt>Replace By</dt>
+                  <dd>{asset.replacementYear ?? "–"}</dd>
+                </div>
+                <div>
+                  <dt>Replacement Cost</dt>
+                  <dd>{money(asset.replacementCost)}</dd>
+                </div>
+                {asset.retiredOn ? (
+                  <div>
+                    <dt>Retired</dt>
+                    <dd>{formatDay(asset.retiredOn)}</dd>
+                  </div>
+                ) : null}
+                {asset.replacedBy ? (
+                  <div>
+                    <dt>Replaced By</dt>
+                    <dd>{assetLink(asset.replacedBy)}</dd>
+                  </div>
+                ) : null}
+                {asset.replaces.length > 0 ? (
+                  <div>
+                    <dt>Replaces</dt>
+                    <dd>
+                      {asset.replaces.map((item, index) => (
+                        <span key={item.id}>
+                          {index > 0 ? ", " : null}
+                          {assetLink(item)}
+                        </span>
+                      ))}
+                    </dd>
+                  </div>
+                ) : null}
+              </dl>
+              {asset.notes ? (
+                <div className="dw-field">
+                  <span className="dw-field__label">Notes</span>
+                  <div className="dw-text-block">{asset.notes}</div>
+                </div>
+              ) : null}
+            </div>
+          </Card>
+
+          <Card title={`Warranties (${asset.warranties.length})`} icon={<ShieldCheck size={16} aria-hidden="true" />}>
+            <div className="dw-stack">
+              {asset.warranties.length > 0 ? (
+                <DataTable<WarrantyView>
+                  caption="Warranties"
+                  rows={asset.warranties}
+                  rowKey={(warranty) => warranty.id}
+                  columns={[
+                    {
+                      key: "provider",
+                      header: "Provider",
+                      render: (warranty) => (
+                        <div>
+                          <span className="dw-table__primary">{warranty.provider}</span>
+                          <span className="dw-table__secondary">{[COVERAGE_LABELS[warranty.coverage], warranty.registrationNumber].filter(Boolean).join(" · ")}</span>
+                        </div>
+                      ),
+                    },
+                    { key: "dates", header: "Dates", render: (warranty) => <span className="dw-nowrap">{`${formatDay(warranty.startsOn)} – ${formatDay(warranty.endsOn)}`}</span> },
+                    { key: "state", header: "Status", render: (warranty) => <Badge tone={WARRANTY_STATE_TONES[warranty.state]}>{WARRANTY_STATE_LABELS[warranty.state]}</Badge> },
+                  ]}
+                />
+              ) : null}
+              {asset.warranties
+                .filter((warranty) => warranty.terms)
+                .map((warranty) => (
+                  <div key={warranty.id} className="dw-field">
+                    <span className="dw-field__label">{`${warranty.provider} Terms`}</span>
+                    <div className="dw-text-block">{warranty.terms}</div>
+                  </div>
+                ))}
+              {asset.canManage ? (
+                <Disclosure label="Add Warranty">
+                  <WarrantyForm orgSlug={slug} assetId={asset.id} />
+                </Disclosure>
+              ) : null}
+            </div>
+          </Card>
+
+          {asset.warranties.length > 0 ? (
+            <Card title={`Claims (${claims.length})`} icon={<FileCheck size={16} aria-hidden="true" />}>
+              <div className="dw-stack">
+                {claims.length > 0 ? (
+                  <DataTable<ClaimRow>
+                    caption="Claims"
+                    rows={claims}
+                    rowKey={(claim) => claim.id}
+                    columns={[
+                      {
+                        key: "date",
+                        header: "Date",
+                        render: (claim) => (
+                          <div>
+                            <span className="dw-table__primary dw-nowrap">{formatDay(claim.claimedOn)}</span>
+                            <span className="dw-table__secondary">{claim.provider}</span>
+                          </div>
+                        ),
+                      },
+                      {
+                        key: "workOrder",
+                        header: "Work Order",
+                        render: (claim) => (claim.workOrder ? <Link href={`${base}/work-orders/${claim.workOrder.id}`}>{claim.workOrder.reference}</Link> : "–"),
+                      },
+                      { key: "amount", header: "Amount", align: "right", render: (claim) => <span className="dw-nowrap">{money(claim.amount)}</span> },
+                      {
+                        key: "status",
+                        header: "Status",
+                        render: (claim) =>
+                          asset.canManage ? (
+                            <ClaimStatusForm orgSlug={slug} claimId={claim.id} status={claim.status} />
+                          ) : (
+                            <Badge tone={CLAIM_STATUS_TONES[claim.status]}>{CLAIM_STATUS_LABELS[claim.status]}</Badge>
+                          ),
+                      },
+                    ]}
+                  />
+                ) : null}
+                {claims.some((claim) => claim.note) && portal === "manager" ? (
+                  <ul className="dw-list">
+                    {claims
+                      .filter((claim) => claim.note)
+                      .map((claim) => (
+                        <li key={claim.id}>
+                          <span className="dw-field__label">{`${formatDay(claim.claimedOn)} · ${claim.provider}`}</span>
+                          <div className="dw-text-block">{claim.note}</div>
+                        </li>
+                      ))}
+                  </ul>
+                ) : null}
+                {asset.canManage ? (
+                  <Disclosure label="Add Claim">
+                    <ClaimForm
+                      orgSlug={slug}
+                      today={today}
+                      warranties={asset.warranties.map((warranty) => ({ id: warranty.id, label: `${warranty.provider} · ${formatDay(warranty.endsOn)}` }))}
+                      workOrders={asset.workOrders.map((workOrder) => ({ id: workOrder.id, label: `${workOrder.reference} · ${workOrder.title}` }))}
+                    />
+                  </Disclosure>
+                ) : null}
+              </div>
+            </Card>
+          ) : null}
+
+          <Card title="History" icon={<History size={16} aria-hidden="true" />}>
+            <ol className="dw-timeline" aria-label="History">
+              {asset.events.map((event) => {
+                const from = eventValue(event.eventType, event.fromValue);
+                const to = eventValue(event.eventType, event.toValue);
+                const change = from && to ? `${from} → ${to}` : (to ?? from);
+                return (
+                  <li key={event.id} className="dw-timeline__item">
+                    <span className="dw-timeline__marker" aria-hidden="true" />
+                    <div className="dw-timeline__content">
+                      <span className="dw-timeline__title">{change ? `${ASSET_EVENT_LABELS[event.eventType]}: ${change}` : ASSET_EVENT_LABELS[event.eventType]}</span>
+                      <span className="dw-timeline__time">{[event.actorName, dateTime.format(event.createdAt)].filter(Boolean).join(" · ")}</span>
+                      {event.body ? <div className="dw-text-block dw-timeline__body">{event.body}</div> : null}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          </Card>
+        </div>
+
+        <div className="dw-stack">
+          <Card title="Status" icon={<Archive size={16} aria-hidden="true" />}>
+            <div className="dw-stack">
+              <span className="dw-inline">
+                <Badge tone={WARRANTY_STATE_TONES[asset.warranty.state]}>{WARRANTY_STATE_LABELS[asset.warranty.state]}</Badge>
+                {asset.warranty.endsOn ? <span className="dw-nowrap">{formatDay(asset.warranty.endsOn)}</span> : null}
+              </span>
+              {asset.canManage && active ? (
+                <Disclosure label="Retire Asset">
+                  <RetireAssetForm orgSlug={slug} assetId={asset.id} rowVersion={asset.rowVersion} options={replacements} today={today} />
+                </Disclosure>
+              ) : null}
+            </div>
+          </Card>
+          {asset.workOrders.length > 0 ? (
+            <Card title={`Work Orders (${asset.workOrders.length})`} icon={<ClipboardList size={16} aria-hidden="true" />}>
+              <ul className="dw-list">
+                {asset.workOrders.map((workOrder) => (
+                  <li key={workOrder.id} className="dw-between">
+                    <div>
+                      <Link className="dw-table__primary" href={`${base}/work-orders/${workOrder.id}`}>
+                        {workOrder.title}
+                      </Link>
+                      <span className="dw-table__secondary">{`${workOrder.reference} · ${formatDay(workOrder.createdAt.toISOString().slice(0, 10))}`}</span>
+                    </div>
+                    <WorkOrderStatusBadge status={workOrder.status as WorkOrderStatus} />
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ) : null}
+        </div>
+      </div>
+    </>
+  );
+}

@@ -267,6 +267,20 @@
       "when": 1796874322607,
       "tag": "0037_automation_security",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796875614806,
+      "tag": "0038_assets",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796875615881,
+      "tag": "0039_assets_security",
+      "breakpoints": true
     }
   ]
 }

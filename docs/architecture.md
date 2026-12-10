@@ -193,6 +193,21 @@ administrator copies the link and sends it themselves.
   permission for is left out, not shown as zero. Periods are calendar ranges in the organization's time zone.
 - Deferred: CSV export, scheduled summaries and budget variance (budgets have their own screen).
 
+## Assets and warranties (spec 10)
+
+- `assets.assets` (AST reference) is one item at a property, optionally in a unit, with a free-text spot. Condition,
+  status (in service, out of service, retired) and warranty are separate. Every change worth keeping (moved, condition,
+  status, retired, warranty, claim, work order link) is also written to the insert-only `assets.asset_events`. An asset
+  never moves to another property; retiring it can name the current asset at the same property that replaced it.
+- `assets.warranties` and `assets.warranty_claims` (open, approved, denied, paid; optional work order and amount).
+  The warranty that matters is the one in force today, else the next, else the latest; "expiring" is within 60 days.
+- `assets.work_order_assets` links work orders to assets (unlink stamps `removed_at`). The work order screen lists
+  linked assets with any warranty in force, so coverage is seen before paid work.
+- Staff with `asset.view` see the assets of the properties their grants cover; `asset.manage` changes them. Owners
+  see their own properties' assets read-only in the landlord portal, without notes, claim notes or work orders.
+  Tenants never see the register. The forecast groups current assets by install year plus expected life.
+- Deferred: asset documents and photos, QR labels, shared model specifications, repair versus replace analysis.
+
 ## Notifications (spec 10)
 
 - In-app only for now (`messaging.notifications`). There is no worker on Vercel Hobby, so notifications are written in

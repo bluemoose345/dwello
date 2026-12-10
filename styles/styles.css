@@ -1505,6 +1505,21 @@ svg {
   font-weight: 700;
 }
 
+/* Disclosure: a button-like summary that opens a form in place (keeps cards uncluttered). */
+.dw-disclosure > summary {
+  display: inline-flex;
+  list-style: none;
+  cursor: pointer;
+}
+
+.dw-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.dw-disclosure[open] > summary {
+  margin-bottom: var(--dwello-space-4);
+}
+
 /* Notification list: each row opens its record and marks it read. */
 .dw-notices {
   margin: 0;

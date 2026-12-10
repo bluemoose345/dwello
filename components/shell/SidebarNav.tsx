@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AlarmClock, BarChart3, Bell, Building2, CalendarDays, ClipboardCheck, ClipboardList, Files, HardHat, House, LayoutDashboard, MessageSquare, PiggyBank, Receipt, Users, Wrench, type LucideIcon } from "lucide-react";
+import { AlarmClock, BarChart3, Bell, Boxes, Building2, CalendarDays, ClipboardCheck, ClipboardList, Files, HardHat, House, LayoutDashboard, MessageSquare, PiggyBank, Receipt, Users, Wrench, type LucideIcon } from "lucide-react";
 
-export type NavIcon = "dashboard" | "properties" | "home" | "people" | "requests" | "work-orders" | "schedule" | "approvals" | "invoices" | "budgets" | "documents" | "messages" | "contractors" | "reports" | "automation" | "notifications";
+export type NavIcon = "dashboard" | "properties" | "home" | "people" | "requests" | "work-orders" | "schedule" | "approvals" | "invoices" | "budgets" | "documents" | "messages" | "contractors" | "reports" | "automation" | "assets" | "notifications";
 type CountKey = "requests" | "schedule" | "approvals" | "invoices" | "messages" | "notifications";
 
 const ICONS: Record<NavIcon, LucideIcon> = {
@@ -24,6 +24,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   contractors: HardHat,
   reports: BarChart3,
   automation: AlarmClock,
+  assets: Boxes,
   notifications: Bell,
 };
 

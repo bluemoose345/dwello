@@ -5,7 +5,7 @@ import { TEST_DATABASE_URL, createTestDatabase } from "@/tests/support/db";
 const describeDb = TEST_DATABASE_URL ? describe : describe.skip;
 
 /** Every schema that holds organization data. A new schema must be added here. */
-const BUSINESS_SCHEMAS = ["identity", "portfolio", "maintenance", "contractors", "documents", "messaging", "finance", "audit", "automation", "reference"];
+const BUSINESS_SCHEMAS = ["identity", "portfolio", "maintenance", "contractors", "documents", "messaging", "finance", "assets", "audit", "automation", "reference"];
 /** Global catalogs shared by every organization: no RLS, read-only for the app. */
 const CATALOGS = ["identity.permissions", "identity.role_permissions", "identity.roles", "portfolio.property_types"];
 /** The only table the app may delete from (removing a property from a group). */
