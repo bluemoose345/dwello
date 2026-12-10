@@ -73,7 +73,6 @@ export async function RequestDetailScreen({ slug, portal, requestId }: { slug: s
         breadcrumbs={[
           { label: portal === "tenant" ? "My Home" : "Dashboard", href: base },
           { label: "Requests", href: `${base}/requests` },
-          { label: request.reference },
         ]}
         actions={
           <span className="dw-inline">
@@ -87,10 +86,6 @@ export async function RequestDetailScreen({ slug, portal, requestId }: { slug: s
           <Card title="Details" icon={<ClipboardList size={16} aria-hidden="true" />}>
             <div className="dw-stack">
               <dl className="dw-details">
-                <div>
-                  <dt>Reference</dt>
-                  <dd>{request.reference}</dd>
-                </div>
                 <div>
                   <dt>Location</dt>
                   <dd>{place}</dd>

@@ -44,7 +44,7 @@ export async function NewWorkOrderScreen({ slug, requestId }: { slug: string; re
           ...(prefill.requestId && request
             ? [
                 { label: "Requests", href: `${base}/requests` },
-                { label: request.reference, href: `${base}/requests/${request.id}` },
+                { label: request.title, href: `${base}/requests/${request.id}` },
               ]
             : [{ label: "Work Orders", href: `${base}/work-orders` }]),
           { label: "New Work Order" },

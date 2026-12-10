@@ -134,7 +134,7 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
                 <ul className="dw-list">
                   {workOrder.requests.map((request) => (
                     <li key={request.id} className="dw-between">
-                      {canViewRequests ? <Link href={`${base}/requests/${request.id}`}>{`${request.reference} · ${request.title}`}</Link> : <span>{`${request.reference} · ${request.title}`}</span>}
+                      {canViewRequests ? <Link href={`${base}/requests/${request.id}`}>{request.title}</Link> : <span>{request.title}</span>}
                       <RequestStatusBadge status={request.status as RequestStatus} />
                     </li>
                   ))}

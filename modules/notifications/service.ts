@@ -84,7 +84,7 @@ export async function notifyAboutRequest(tx: Transaction, context: AccessContext
   if (!request) return 0;
   const ref = { propertyId: request.propertyId, unitId: request.unitId, occupancyId: request.occupancyId };
   const property = { kind: "property" as const, propertyId: request.propertyId };
-  const detail = [`${request.reference} · ${request.title}`, notice.extra].filter(Boolean).join(" · ").slice(0, MAX_DETAIL);
+  const detail = [request.title, notice.extra].filter(Boolean).join(" · ").slice(0, MAX_DETAIL);
 
   const rows: (typeof notifications.$inferInsert)[] = [];
   for (const userId of await candidates(tx, context, notice)) {

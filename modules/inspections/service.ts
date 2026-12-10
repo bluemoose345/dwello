@@ -346,7 +346,7 @@ export interface ResultView {
   note: string | null;
   action: string | null;
   dueOn: string | null;
-  request: { id: string; reference: string } | null;
+  request: { id: string; title: string } | null;
   photos: PhotoRef[];
   /** The same item on the unit's last completed move-in inspection (move-out only). */
   moveIn: { result: ResultValue; condition: ResultCondition | null; note: string | null; photos: PhotoRef[] } | null;
@@ -413,9 +413,9 @@ export async function getInspection(tx: Transaction, context: AccessContext, por
     action: string | null;
     due_on: string | null;
     request_id: string | null;
-    request_reference: string | null;
+    request_title: string | null;
   }>(sql`
-    select r.id, r.position, r.section, r.label, r.result, r.condition, r.note, r.action, r.due_on::text as due_on, r.request_id, mr.reference as request_reference
+    select r.id, r.position, r.section, r.label, r.result, r.condition, r.note, r.action, r.due_on::text as due_on, r.request_id, mr.title as request_title
     from inspections.results r left join maintenance.requests mr on mr.id = r.request_id
     where r.inspection_id = ${inspectionId}::uuid order by r.position`);
 
@@ -462,7 +462,7 @@ export async function getInspection(tx: Transaction, context: AccessContext, por
       // Corrective actions and requests are staff business.
       action: staff ? item.action : null,
       dueOn: staff ? item.due_on : null,
-      request: staff && item.request_id && item.request_reference ? { id: item.request_id, reference: item.request_reference } : null,
+      request: staff && item.request_id && item.request_title ? { id: item.request_id, title: item.request_title } : null,
       photos: photos.get(item.id) ?? [],
       moveIn: moveIn.get(`${item.section ?? ""}|${item.label}`) ?? null,
     })),

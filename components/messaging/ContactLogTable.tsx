@@ -44,7 +44,7 @@ export function ContactLogTable({ orgSlug, entries, basePath, timezone }: { orgS
                 {entry.request ? (
                   <>
                     {" · "}
-                    <Link href={`${basePath}/requests/${entry.request.id}`}>{entry.request.reference}</Link>
+                    <Link href={`${basePath}/requests/${entry.request.id}`}>{entry.request.title}</Link>
                   </>
                 ) : null}
               </span>

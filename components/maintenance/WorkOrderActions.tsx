@@ -154,7 +154,7 @@ export function LinkRequestForm({ target, requests }: { target: Target; requests
           </option>
           {requests.map((request) => (
             <option key={request.id} value={request.id}>
-              {request.reference} · {request.title}
+              {request.title}
             </option>
           ))}
         </SelectField>

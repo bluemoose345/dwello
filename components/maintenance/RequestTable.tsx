@@ -11,14 +11,11 @@ export function RequestTable({
   basePath,
   timezone,
   showProperty = true,
-  showReference = true,
 }: {
   requests: RequestListItem[];
   basePath: string;
   timezone: string;
   showProperty?: boolean;
-  /** Off on dashboards, which show the title and place only. */
-  showReference?: boolean;
 }) {
   const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: timezone });
   const place = (request: RequestListItem) =>
@@ -29,7 +26,7 @@ export function RequestTable({
       key: "request",
       header: "Request",
       render: (request) => {
-        const secondary = [showReference ? request.reference : null, place(request)].filter(Boolean).join(" · ");
+        const secondary = place(request);
         return (
           <div>
             <Link className="dw-table__primary" href={`${basePath}/${request.id}`}>
