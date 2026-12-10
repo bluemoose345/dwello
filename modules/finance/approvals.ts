@@ -77,6 +77,9 @@ export interface ApprovalDetail extends ApprovalListItem {
   quoteId: string | null;
   quoteReference: string | null;
   quoteVersion: number | null;
+  changeOrder: { id: string; number: number; scope: string } | null;
+  /** Authorized before this request (cents); null when nothing priced yet. */
+  authorizedTotal: number | null;
   entries: ApprovalEntryView[];
   canDecide: boolean;
   canRespond: boolean;
@@ -90,6 +93,7 @@ export interface AuthorizationView {
   currency: string;
   quoteReference: string | null;
   approvalReference: string | null;
+  changeOrderNumber: number | null;
   conditions: string | null;
   note: string | null;
   authorizedByName: string | null;
@@ -166,7 +170,8 @@ const listJoins = sql`
   join portfolio.properties p on p.id = w.property_id
   left join portfolio.units u on u.id = w.unit_id
   left join finance.quotes q on q.id = a.quote_id
-  left join contractors.contractors c on c.id = q.contractor_id`;
+  left join finance.change_orders co on co.id = a.change_order_id
+  left join contractors.contractors c on c.id = coalesce(q.contractor_id, w.contractor_id)`;
 
 function toListItem(row: ListRow): ApprovalListItem {
   return {
@@ -221,10 +226,14 @@ export async function getApproval(tx: Transaction, context: AccessContext, appro
       quote_id: string | null;
       quote_reference: string | null;
       quote_version: number | null;
+      change_order_id: string | null;
+      change_order_number: number | null;
+      change_order_scope: string | null;
     }
   >(sql`
     select ${listColumns}, a.note, a.decided_at, a.row_version, w.property_id, w.status as work_order_status, w.priority as work_order_priority,
       w.category as work_order_category, w.description as work_order_description, a.quote_id, q.reference as quote_reference,
+      co.id as change_order_id, co.number as change_order_number, co.scope as change_order_scope,
       (select v.version from finance.quote_versions v where v.id = a.quote_version_id) as quote_version,
       (select up.display_name from identity.user_profiles up where up.user_id = a.requested_by) as requested_by_name
     ${listJoins}
@@ -258,6 +267,8 @@ export async function getApproval(tx: Transaction, context: AccessContext, appro
     quoteId: row.quote_id,
     quoteReference: row.quote_reference,
     quoteVersion: row.quote_version === null ? null : Number(row.quote_version),
+    changeOrder: row.change_order_id ? { id: row.change_order_id, number: Number(row.change_order_number), scope: row.change_order_scope ?? "" } : null,
+    authorizedTotal: row.change_order_id ? await authorizedTotalBefore(tx, row.work_order_id, row.id) : null,
     entries: entries.rows.map((entry) => ({
       id: entry.id,
       action: entry.action,
@@ -271,6 +282,16 @@ export async function getApproval(tx: Transaction, context: AccessContext, appro
     canRespond: row.status === "info_requested" && canRequestApprovals(context, row.property_id),
     canWithdraw: open && canRequestApprovals(context, row.property_id),
   };
+}
+
+/** What was authorized on the work order when this request was made. */
+async function authorizedTotalBefore(tx: Transaction, workOrderId: string, approvalId: string): Promise<number | null> {
+  const result = await tx.execute<{ total: string | null }>(sql`
+    select sum(a.amount)::text as total from finance.work_authorizations a
+    where a.work_order_id = ${workOrderId}::uuid
+      and a.created_at < (select r.requested_at from finance.approval_requests r where r.id = ${approvalId}::uuid)`);
+  const total = result.rows[0]?.total;
+  return total == null ? null : decimalToCents(total);
 }
 
 /** Everything the work order's Authorization card needs (staff who may see approvals). */
@@ -288,12 +309,14 @@ export async function workOrderAuthorization(
     currency: string;
     quote_reference: string | null;
     approval_reference: string | null;
+    change_order_number: number | null;
     conditions: string | null;
     note: string | null;
     authorized_by_name: string | null;
     created_at: string | Date;
   }>(sql`
     select a.id, a.kind, a.amount::text as amount, a.currency, q.reference as quote_reference, r.reference as approval_reference,
+      (select co.number from finance.change_orders co where co.id = a.change_order_id) as change_order_number,
       a.conditions, a.note, a.created_at,
       (select up.display_name from identity.user_profiles up where up.user_id = a.authorized_by) as authorized_by_name
     from finance.work_authorizations a
@@ -308,6 +331,7 @@ export async function workOrderAuthorization(
     currency: row.currency,
     quoteReference: row.quote_reference,
     approvalReference: row.approval_reference,
+    changeOrderNumber: row.change_order_number === null ? null : Number(row.change_order_number),
     conditions: row.conditions,
     note: row.note,
     authorizedByName: row.authorized_by_name,
@@ -424,7 +448,7 @@ async function workOrderFacts(tx: Transaction, workOrderId: string) {
 }
 
 /** Owners hear about an emergency exception on the requests it answers (they can't open work orders). */
-async function notifyOwnersOfEmergency(tx: Transaction, context: AccessContext, workOrderId: string, amount: string) {
+export async function notifyOwnersOfEmergency(tx: Transaction, context: AccessContext, workOrderId: string, amount: string) {
   for (const requestId of await linkedRequestIds(tx, workOrderId)) {
     await notifyAboutRequest(tx, context, { eventType: "work_order.emergency_authorized", requestId, owner: { title: "Emergency Work Authorized" }, extra: amount });
   }
@@ -459,37 +483,70 @@ export async function requestApproval(tx: Transaction, context: AccessContext, r
     if (Number(priced.rows[0]?.count ?? 0) < limits.quotesRequired) throw new AppError("conflict", `Get at least ${limits.quotesRequired} quotes first.`);
   }
 
+  const created = await createApprovalRequest(tx, context, {
+    workOrder,
+    amount,
+    currency: quote?.currency ?? context.organization.currency,
+    quote,
+    note: input.note ?? null,
+    dueOn: input.dueOn ?? null,
+    limit,
+  });
+  if (workOrder.status !== "awaiting_authorization") await applyWorkOrderStatus(tx, context, workOrder, "awaiting_authorization");
+  return created;
+}
+
+/**
+ * Opens an approval request for the base work (tied to the selected quote
+ * version, if any) or for a change order, and asks the approvers. The caller
+ * holds the work order lock and has checked that none is open.
+ */
+export async function createApprovalRequest(
+  tx: Transaction,
+  context: AccessContext,
+  values: {
+    workOrder: LockedWorkOrder;
+    amount: number;
+    currency: string;
+    quote: SelectedQuote | null;
+    changeOrder?: { id: string; number: number } | null;
+    note: string | null;
+    dueOn: string | null;
+    limit: number | null;
+  },
+): Promise<{ id: string; reference: string }> {
+  const { workOrder, amount, currency, quote } = values;
+  const changeOrder = values.changeOrder ?? null;
   const ref = await tx.execute<{ reference: string }>(sql`select reference.next_reference(${context.organization.id}::uuid, 'APR') as reference`);
   const reference = ref.rows[0]?.reference;
   if (!reference) throw new Error("Could not allocate an approval reference");
-  const currency = quote?.currency ?? context.organization.currency;
   const inserted = await tx.execute<{ id: string }>(sql`
-    insert into finance.approval_requests (organization_id, reference, work_order_id, quote_id, quote_version_id, amount, currency, note, due_on,
-      requested_by, created_by, updated_by)
+    insert into finance.approval_requests (organization_id, reference, work_order_id, quote_id, quote_version_id, change_order_id, amount, currency,
+      note, due_on, requested_by, created_by, updated_by)
     values (${context.organization.id}::uuid, ${reference}, ${workOrder.id}::uuid, ${quote?.quoteId ?? null}::uuid, ${quote?.versionId ?? null}::uuid,
-      ${centsToDecimal(amount)}::numeric, ${currency}, ${input.note ?? null}, ${input.dueOn ?? null}::date,
+      ${changeOrder?.id ?? null}::uuid, ${centsToDecimal(amount)}::numeric, ${currency}, ${values.note}, ${values.dueOn}::date,
       ${context.userId}::uuid, ${context.userId}::uuid, ${context.userId}::uuid)
     returning id`);
   const id = inserted.rows[0]!.id;
-  await entry(tx, context, id, { action: "requested", note: input.note ?? null });
+  await entry(tx, context, id, { action: "requested", note: values.note });
   const money = formatMoney(amount, currency);
-  await workOrderEvent(tx, context, workOrder.id, { eventType: "approval_requested", toValue: `${reference} · ${money}`, body: input.note ?? null });
+  await workOrderEvent(tx, context, workOrder.id, { eventType: "approval_requested", toValue: `${reference} · ${money}`, body: values.note });
   await audit(tx, context, "approval.requested", "approval_request", id, {
     reference,
     workOrderId: workOrder.id,
     amount: centsToDecimal(amount),
     currency,
     quoteVersionId: quote?.versionId ?? null,
-    limit: limit === null ? null : centsToDecimal(limit),
+    changeOrderId: changeOrder?.id ?? null,
+    limit: values.limit === null ? null : centsToDecimal(values.limit),
   });
-  if (workOrder.status !== "awaiting_authorization") await applyWorkOrderStatus(tx, context, workOrder, "awaiting_authorization");
   const facts = await workOrderFacts(tx, workOrder.id);
   await notifyAboutApproval(tx, context, {
     eventType: "approval.requested",
     approvalId: id,
     propertyId: workOrder.propertyId,
-    detail: `${reference} · ${facts.title} · ${money}`,
-    approvers: { title: workOrder.priority === "emergency" ? "Emergency Approval" : "Approval Needed" },
+    detail: `${reference} · ${facts.title} · ${changeOrder ? `Change ${changeOrder.number} · ` : ""}${money}`,
+    approvers: { title: workOrder.priority === "emergency" ? "Emergency Approval" : changeOrder ? "Change Approval" : "Approval Needed" },
   });
   return { id, reference };
 }
@@ -519,15 +576,25 @@ async function lockApproval(tx: Transaction, context: AccessContext, approvalId:
     currency: string;
     quote_id: string | null;
     quote_version_id: string | null;
+    change_order_id: string | null;
     row_version: number;
   }>(sql`
-    select a.id, a.reference, a.status, a.amount::text as amount, a.currency, a.quote_id, a.quote_version_id, a.row_version
+    select a.id, a.reference, a.status, a.amount::text as amount, a.currency, a.quote_id, a.quote_version_id, a.change_order_id, a.row_version
     from finance.approval_requests a where a.id = ${approvalId}::uuid for update`);
   const approval = result.rows[0];
   if (!approval) throw notFoundError();
   if (Number(approval.row_version) !== rowVersion) throw versionConflict();
   if (approval.status !== "pending" && approval.status !== "info_requested") throw new AppError("conflict", "This approval is closed.");
   return { workOrder, title: row.title, approval: { ...approval, amount: decimalToCents(approval.amount) } };
+}
+
+/** Settles the change order an approval request carried. */
+async function closeChangeOrder(tx: Transaction, context: AccessContext, changeOrderId: string | null, status: "approved" | "declined" | "withdrawn") {
+  if (!changeOrderId) return;
+  await tx.execute(sql`
+    update finance.change_orders set status = ${status}, decided_at = now(), updated_by = ${context.userId}::uuid
+    where id = ${changeOrderId}::uuid and status = 'pending'`);
+  await audit(tx, context, `change_order.${status}`, "change_order", changeOrderId, {});
 }
 
 const decideInput = z.object({
@@ -567,13 +634,15 @@ export async function decideApproval(tx: Transaction, context: AccessContext, ra
       amount: maximum,
       quote,
       approvalRequestId: approval.id,
+      changeOrderId: approval.change_order_id,
       conditions: input.conditions ?? null,
       authority,
     });
+    await closeChangeOrder(tx, context, approval.change_order_id, "approved");
     const money = formatMoney(maximum, approval.currency);
     await workOrderEvent(tx, context, workOrder.id, { eventType: "approval_approved", toValue: `${approval.reference} · ${money}`, body: input.conditions ?? null });
     await audit(tx, context, "approval.approved", "approval_request", approval.id, { maximum: centsToDecimal(maximum), conditions: input.conditions ?? null, authority });
-    if (AUTHORIZABLE_STATUSES.includes(workOrder.status)) await applyWorkOrderStatus(tx, context, workOrder, "authorized");
+    if (!approval.change_order_id && AUTHORIZABLE_STATUSES.includes(workOrder.status)) await applyWorkOrderStatus(tx, context, workOrder, "authorized");
     await notifyAboutApproval(tx, context, { eventType: "approval.approved", approvalId: approval.id, propertyId: workOrder.propertyId, detail: detail(money), staff: { title: "Work Approved" } });
     return;
   }
@@ -589,9 +658,10 @@ export async function decideApproval(tx: Transaction, context: AccessContext, ra
           decided_at = now(), decided_by = ${context.userId}::uuid, updated_by = ${context.userId}::uuid
         where id = ${approval.quote_id}::uuid and status = 'selected'`);
     }
+    await closeChangeOrder(tx, context, approval.change_order_id, "declined");
     await workOrderEvent(tx, context, workOrder.id, { eventType: "approval_declined", toValue: approval.reference, body: input.note });
     await audit(tx, context, "approval.declined", "approval_request", approval.id, { reason: input.note, authority });
-    if (workOrder.status === "awaiting_authorization") await applyWorkOrderStatus(tx, context, workOrder, "awaiting_quote");
+    if (!approval.change_order_id && workOrder.status === "awaiting_authorization") await applyWorkOrderStatus(tx, context, workOrder, "awaiting_quote");
     await notifyAboutApproval(tx, context, {
       eventType: "approval.declined",
       approvalId: approval.id,
@@ -650,6 +720,7 @@ export async function withdrawApproval(tx: Transaction, context: AccessContext, 
   await entry(tx, context, approval.id, { action: "withdrawn", note: input.note ?? null });
   await tx.execute(sql`
     update finance.approval_requests set status = 'withdrawn', decided_at = now(), updated_by = ${context.userId}::uuid where id = ${approval.id}::uuid`);
+  await closeChangeOrder(tx, context, approval.change_order_id, "withdrawn");
   await workOrderEvent(tx, context, workOrder.id, { eventType: "approval_withdrawn", toValue: approval.reference, body: input.note ?? null });
   await audit(tx, context, "approval.withdrawn", "approval_request", approval.id, {});
   await notifyAboutApproval(tx, context, {

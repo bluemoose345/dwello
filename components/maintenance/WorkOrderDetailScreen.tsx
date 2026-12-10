@@ -13,6 +13,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { QuotesCard } from "@/components/finance/QuotesCard";
 import { AuthorizationCard } from "@/components/finance/AuthorizationCard";
+import { ChangeOrdersCard } from "@/components/finance/ChangeOrdersCard";
+import { workOrderChanges } from "@/modules/finance/change-orders";
 import { workOrderAuthorization } from "@/modules/finance/approvals";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { holdsAsStaff } from "@/server/authz/policy";
@@ -57,6 +59,8 @@ function eventTitle(event: WorkOrderEventView): string {
       return `Question · ${event.toValue ?? ""}`;
     case "approval_withdrawn":
       return `Approval Withdrawn · ${event.toValue ?? ""}`;
+    case "change_order_added":
+      return `Change Added · ${event.toValue ?? ""}`;
     default:
       return "Updated";
   }
@@ -75,12 +79,13 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
     const quotes = await quotesForWorkOrder(tx, context, workOrder);
     const canQuote = canManageQuotes(context, workOrder.propertyId) && QUOTABLE_STATUSES.includes(workOrder.status) && !workOrder.authorizedAt;
     const authorization = await workOrderAuthorization(tx, context, workOrder);
+    const changes = await workOrderChanges(tx, context, workOrder);
     const quoted = new Set(quotes.map((quote) => quote.contractorId));
     const quoteContractors = canQuote ? (options ?? (await workOrderOptions(tx, context))).contractors.filter((contractor) => !quoted.has(contractor.id)) : null;
-    return { workOrder, options, linkable, visits, photos, quotes, quoteContractors, authorization };
+    return { workOrder, options, linkable, visits, photos, quotes, quoteContractors, authorization, changes };
   });
   if (!data) notFound();
-  const { workOrder, options, linkable, visits, photos, quotes, quoteContractors, authorization } = data;
+  const { workOrder, options, linkable, visits, photos, quotes, quoteContractors, authorization, changes } = data;
   const timezone = context.organization.timezone;
   const canSchedule = workOrder.canManage && Boolean(workOrder.contractorId) && SCHEDULABLE_STATUSES.includes(workOrder.status);
 
@@ -161,6 +166,10 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
 
           {quotes.length > 0 || (quoteContractors && quoteContractors.length > 0) ? (
             <QuotesCard orgSlug={slug} workOrderPath={`${base}/work-orders/${workOrder.id}`} workOrderId={workOrder.id} quotes={quotes} contractors={quoteContractors} />
+          ) : null}
+
+          {changes && (changes.items.length > 0 || changes.canAuthorize || changes.canRequest) ? (
+            <ChangeOrdersCard orgSlug={slug} basePath={base} workOrderId={workOrder.id} rowVersion={workOrder.rowVersion} data={changes} />
           ) : null}
 
           {photos.length > 0 ? (

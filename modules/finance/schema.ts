@@ -7,7 +7,7 @@ import { workOrders } from "@/modules/maintenance/schema";
 import { properties } from "@/modules/portfolio/schema";
 
 /**
- * Finance (spec 6): quotes now; approvals, change orders, invoices and
+ * Finance (spec 6): quotes, approvals and change orders; invoices and
  * payments follow. Money is numeric(12,2) in the organization's currency and
  * is never handled as floating point: the service works in whole cents.
  *
@@ -121,6 +121,7 @@ export const APPROVAL_STATUSES = ["pending", "info_requested", "approved", "decl
 export const OPEN_APPROVAL_STATUSES = ["pending", "info_requested"] as const;
 export const APPROVAL_ACTIONS = ["requested", "approved", "declined", "info_requested", "responded", "withdrawn"] as const;
 export const AUTHORIZATION_KINDS = ["delegated", "approved", "emergency"] as const;
+export const CHANGE_ORDER_STATUSES = ["pending", "approved", "declined", "withdrawn"] as const;
 
 const optionalMoney = (name: string) => numeric(name, { precision: 12, scale: 2 });
 const noteLength = (column: unknown, max = 2000) => sql`${column} is null or char_length(${column}) <= ${sql.raw(String(max))}`;
@@ -156,6 +157,43 @@ export const approvalPolicies = finance.table(
 );
 
 /** A request for the owner's approval of an amount, tied to the exact quote version when there is one. */
+/**
+ * Additional scope on authorized work (spec 6). Numbered per work order
+ * (Change 1, 2, ...). Approved by staff within the delegated limit (counting
+ * what is already authorized) or through an approval request; an approved
+ * change adds a row to the authorization ledger.
+ */
+export const changeOrders = finance.table(
+  "change_orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    workOrderId: uuid("work_order_id").notNull(),
+    number: integer("number").notNull(),
+    scope: text("scope").notNull(),
+    amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+    currency: text("currency").notNull(),
+    status: text("status").notNull().default("pending"),
+    requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
+    requestedBy: uuid("requested_by").references(() => users.id),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    ...timestamps(),
+    ...actorColumns(),
+  },
+  (t) => [
+    unique("change_orders_org_id_key").on(t.organizationId, t.id),
+    unique("change_orders_number_key").on(t.organizationId, t.workOrderId, t.number),
+    foreignKey({ name: "change_orders_work_order_fk", columns: [t.organizationId, t.workOrderId], foreignColumns: [workOrders.organizationId, workOrders.id] }),
+    check("change_orders_number_check", sql`${t.number} > 0`),
+    check("change_orders_scope_length", sql`char_length(${t.scope}) between 1 and 4000`),
+    check("change_orders_amount_check", sql`${t.amount} > 0`),
+    check("change_orders_currency_check", sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check("change_orders_status_check", sql`${t.status} in (${inList(CHANGE_ORDER_STATUSES)})`),
+  ],
+);
+
 export const approvalRequests = finance.table(
   "approval_requests",
   {
@@ -167,6 +205,8 @@ export const approvalRequests = finance.table(
     workOrderId: uuid("work_order_id").notNull(),
     quoteId: uuid("quote_id"),
     quoteVersionId: uuid("quote_version_id"),
+    /** Set when the request is for a change order rather than the base work. */
+    changeOrderId: uuid("change_order_id"),
     amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
     currency: text("currency").notNull(),
     status: text("status").notNull().default("pending"),
@@ -189,7 +229,9 @@ export const approvalRequests = finance.table(
       columns: [t.organizationId, t.quoteId, t.quoteVersionId],
       foreignColumns: [quoteVersions.organizationId, quoteVersions.quoteId, quoteVersions.id],
     }),
+    foreignKey({ name: "approval_requests_change_order_fk", columns: [t.organizationId, t.changeOrderId], foreignColumns: [changeOrders.organizationId, changeOrders.id] }),
     check("approval_requests_quote_pair", sql`(${t.quoteId} is null) = (${t.quoteVersionId} is null)`),
+    check("approval_requests_change_or_quote", sql`${t.changeOrderId} is null or ${t.quoteId} is null`),
     check("approval_requests_amount_check", sql`${t.amount} > 0`),
     check("approval_requests_currency_check", sql`${t.currency} ~ '^[A-Z]{3}$'`),
     check("approval_requests_status_check", sql`${t.status} in (${inList(APPROVAL_STATUSES)})`),
@@ -248,6 +290,7 @@ export const workAuthorizations = finance.table(
     quoteId: uuid("quote_id"),
     quoteVersionId: uuid("quote_version_id"),
     approvalRequestId: uuid("approval_request_id"),
+    changeOrderId: uuid("change_order_id"),
     conditions: text("conditions"),
     /** The documented reason for an emergency exception. */
     note: text("note"),
@@ -268,6 +311,12 @@ export const workAuthorizations = finance.table(
       columns: [t.organizationId, t.approvalRequestId],
       foreignColumns: [approvalRequests.organizationId, approvalRequests.id],
     }),
+    foreignKey({
+      name: "work_authorizations_change_order_fk",
+      columns: [t.organizationId, t.changeOrderId],
+      foreignColumns: [changeOrders.organizationId, changeOrders.id],
+    }),
+    check("work_authorizations_change_or_quote", sql`${t.changeOrderId} is null or ${t.quoteId} is null`),
     check("work_authorizations_kind_check", sql`${t.kind} in (${inList(AUTHORIZATION_KINDS)})`),
     check("work_authorizations_amount_check", sql`${t.amount} is null or ${t.amount} > 0`),
     check("work_authorizations_currency_check", sql`${t.currency} ~ '^[A-Z]{3}$'`),

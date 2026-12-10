@@ -1,7 +1,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { recordAudit } from "@/server/audit/record";
-import { ensureAuthorized } from "@/modules/finance/authority";
+import { ensureAuthorized, withdrawOpenApproval } from "@/modules/finance/authority";
 import { accessBasis, propertyFilter, type AccessContext } from "@/server/authz/policy";
 import type { PermissionCode } from "@/server/authz/catalog";
 import type { Transaction } from "@/server/db/scope";
@@ -66,7 +66,7 @@ const textArray = (values: readonly string[]) => `{${values.join(",")}}`;
 const versionConflict = () => new AppError("version_conflict", "This work order changed. Refresh the page.");
 
 /** Timeline entries that carry amounts; shown only to staff who may see approvals. */
-const FINANCIAL_EVENT_TYPES = ["authorized", "approval_requested", "approval_approved", "approval_declined", "approval_info_requested", "approval_withdrawn"] as const;
+const FINANCIAL_EVENT_TYPES = ["authorized", "approval_requested", "approval_approved", "approval_declined", "approval_info_requested", "approval_withdrawn", "change_order_added"] as const;
 
 function staffBasis(context: AccessContext, permission: PermissionCode, propertyId: string): boolean {
   return accessBasis(context, permission, { kind: "property", propertyId }) === "staff";
@@ -654,6 +654,7 @@ export async function applyWorkOrderStatus(tx: Transaction, context: AccessConte
   await audit(tx, context, "work_order.status_changed", current.id, { from: current.status, to });
   await syncRequests(tx, context, current.id, to);
   if (to === "cancelled" || to === "closed") await cancelOpenVisits(tx, context, current.id, null);
+  if (to === "cancelled") await withdrawOpenApproval(tx, context, current.id, "Work order cancelled.");
   await enqueueEvent(tx, {
     organizationId: context.organization.id,
     eventType: "maintenance.work_order.status_changed",

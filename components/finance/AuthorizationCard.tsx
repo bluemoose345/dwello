@@ -54,7 +54,7 @@ export function AuthorizationCard({
                   <strong>{AUTHORIZATION_KIND_LABELS[entry.kind]}</strong>
                   <span>{entry.amount === null ? "Unpriced" : formatMoney(entry.amount, entry.currency)}</span>
                 </div>
-                <span className="dw-muted">{[entry.approvalReference ?? entry.quoteReference, entry.authorizedByName, dateTime.format(entry.createdAt)].filter(Boolean).join(" · ")}</span>
+                <span className="dw-muted">{[entry.changeOrderNumber ? `Change ${entry.changeOrderNumber}` : null, entry.approvalReference ?? entry.quoteReference, entry.authorizedByName, dateTime.format(entry.createdAt)].filter(Boolean).join(" · ")}</span>
                 {entry.conditions ? <div className="dw-text-block">{entry.conditions}</div> : null}
                 {entry.note ? <div className="dw-text-block">{entry.note}</div> : null}
               </li>

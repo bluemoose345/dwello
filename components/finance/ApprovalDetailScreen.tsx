@@ -47,10 +47,28 @@ export async function ApprovalDetailScreen({ slug, portal, approvalId }: { slug:
           <Card title="Request" icon={<ClipboardCheck size={16} aria-hidden="true" />}>
             <div className="dw-stack">
               <dl className="dw-details">
+                {approval.changeOrder ? (
+                  <div>
+                    <dt>Change</dt>
+                    <dd>{`Change ${approval.changeOrder.number}`}</dd>
+                  </div>
+                ) : null}
                 <div>
                   <dt>Amount</dt>
                   <dd>{formatMoney(approval.amount, approval.currency)}</dd>
                 </div>
+                {approval.changeOrder ? (
+                  <>
+                    <div>
+                      <dt>Authorized</dt>
+                      <dd>{approval.authorizedTotal === null ? "Unpriced" : formatMoney(approval.authorizedTotal, approval.currency)}</dd>
+                    </div>
+                    <div>
+                      <dt>New Total</dt>
+                      <dd>{formatMoney((approval.authorizedTotal ?? 0) + approval.amount, approval.currency)}</dd>
+                    </div>
+                  </>
+                ) : null}
                 <div>
                   <dt>Work Order</dt>
                   <dd>{staff ? <Link href={workOrderPath}>{approval.workOrderReference}</Link> : approval.workOrderReference}</dd>
@@ -96,6 +114,12 @@ export async function ApprovalDetailScreen({ slug, portal, approvalId }: { slug:
                   </div>
                 ) : null}
               </dl>
+              {approval.changeOrder ? (
+                <div className="dw-field">
+                  <span className="dw-field__label">Scope</span>
+                  <div className="dw-text-block">{approval.changeOrder.scope}</div>
+                </div>
+              ) : null}
               <div className="dw-field">
                 <span className="dw-field__label">Description</span>
                 <div className="dw-text-block">{approval.workOrderDescription}</div>
@@ -103,7 +127,7 @@ export async function ApprovalDetailScreen({ slug, portal, approvalId }: { slug:
             </div>
           </Card>
 
-          {priced.length > 0 ? (
+          {priced.length > 0 && !approval.changeOrder ? (
             <Card title={`Quotes (${priced.length})`} icon={<FileText size={16} aria-hidden="true" />} padded={false}>
               <QuoteCompareTable quotes={quotes} quoteHref={staff ? (id) => `${workOrderPath}/quotes/${id}` : undefined} />
             </Card>
