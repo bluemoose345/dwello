@@ -30,7 +30,7 @@ export interface ContactLogEntry {
   propertyName: string | null;
   unitNumber: string | null;
   workOrder: { id: string; reference: string } | null;
-  request: { id: string; reference: string } | null;
+  request: { id: string; title: string } | null;
   followUpOn: string | null;
   followUpUserName: string | null;
   followUpDone: boolean;
@@ -85,7 +85,7 @@ type Row = {
   work_order_id: string | null;
   work_order_reference: string | null;
   request_id: string | null;
-  request_reference: string | null;
+  request_title: string | null;
   follow_up_on: string | null;
   follow_up_user_name: string | null;
   follow_up_done: boolean;
@@ -108,7 +108,7 @@ export async function listContactLog(
   const result = await tx.execute<Row>(sql`
     select l.id, l.property_id, l.contact_name, l.channel, l.direction, l.occurred_at, l.summary, l.outcome,
       p.name as property_name, u.unit_number, w.id as work_order_id, w.reference as work_order_reference,
-      r.id as request_id, r.reference as request_reference, l.follow_up_on::text as follow_up_on,
+      r.id as request_id, r.title as request_title, l.follow_up_on::text as follow_up_on,
       fu.display_name as follow_up_user_name, l.follow_up_done_at is not null as follow_up_done,
       (l.follow_up_on is not null and l.follow_up_done_at is null and l.follow_up_on < ${today}) as overdue,
       cb.display_name as created_by_name
@@ -133,7 +133,7 @@ export async function listContactLog(
     propertyName: row.property_name,
     unitNumber: row.unit_number,
     workOrder: row.work_order_id && row.work_order_reference ? { id: row.work_order_id, reference: row.work_order_reference } : null,
-    request: row.request_id && row.request_reference ? { id: row.request_id, reference: row.request_reference } : null,
+    request: row.request_id && row.request_title ? { id: row.request_id, title: row.request_title } : null,
     followUpOn: row.follow_up_on,
     followUpUserName: row.follow_up_user_name,
     followUpDone: row.follow_up_done,

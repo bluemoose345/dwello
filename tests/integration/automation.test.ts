@@ -180,7 +180,7 @@ describeDb("automation reminders", () => {
 
     const detail = await db.execute<{ detail: string }>(sql`
       select detail from messaging.notifications where recipient_user_id = ${ids.tenant}::uuid and event_type = 'automation.visit_reminders'`);
-    expect(detail.rows[0]!.detail).toMatch(new RegExp(`^MR-${tag}1 · Dripping tap · .+10:00 AM – 12:00 PM$`));
+    expect(detail.rows[0]!.detail).toMatch(/^Dripping tap · .+10:00 AM – 12:00 PM$/);
     const actor = await db.execute<{ count: number }>(sql`
       select count(*)::int as count from messaging.notifications where organization_id = ${ids.org}::uuid and event_type like 'automation.%' and actor_user_id is not null`);
     expect(actor.rows[0]!.count).toBe(0);

@@ -222,7 +222,7 @@ export async function InspectionDetailScreen({ slug, portal, inspectionId }: { s
                   </div>
                   <span className="dw-inline">
                     {line.dueOn ? <span className="dw-nowrap">{formatDay(line.dueOn)}</span> : null}
-                    {line.request ? <Link href={`${base}/requests/${line.request.id}`}>{line.request.reference}</Link> : null}
+                    {line.request ? <Link href={`${base}/requests/${line.request.id}`}>{line.request.title}</Link> : null}
                   </span>
                 </div>
                 {!line.request && inspection.canManage && inspection.status === "completed" ? (

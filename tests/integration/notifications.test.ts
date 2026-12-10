@@ -94,7 +94,7 @@ describeDb("notifications", () => {
     const request = await report("Dripping Tap");
     const [adminNotice] = (await inbox(ids.admin)).filter((item) => item.resourceId === request.id);
     expect(adminNotice).toMatchObject({ portal: "manager", title: "New Request", resourceType: "maintenance_request", read: false });
-    expect(adminNotice!.detail).toBe(`${request.reference} · Dripping Tap`);
+    expect(adminNotice!.detail).toBe("Dripping Tap");
     for (const userId of [ids.pm, ids.auditor, ids.landlord, ids.tenant, ids.housemate, ids.neighbour]) {
       expect(about(await inbox(userId), request.id)).toEqual([]);
     }

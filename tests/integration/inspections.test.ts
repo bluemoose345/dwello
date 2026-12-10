@@ -199,7 +199,7 @@ describeDb("inspections", () => {
     expect(await failure(as(ids.pm, (tx, ctx) => createFindingRequest(tx, ctx, { resultId: cabinets!.id, category: "appliances", priority: "normal", title: "Again" })))).toBe("conflict");
 
     detail = (await as(ids.pm, (tx, ctx) => getInspection(tx, ctx, "manager", moveInId)))!;
-    expect(detail.results[1]!.request?.reference).toBe(request.reference);
+    expect(detail.results[1]!.request?.title).toBe("Cabinet Hinge");
     await as(ids.pm, (tx, ctx) =>
       saveResults(
         tx,

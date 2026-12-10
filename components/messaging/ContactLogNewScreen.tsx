@@ -30,7 +30,7 @@ export async function ContactLogNewScreen({ slug, workOrderId, requestId }: { sl
     const request = found?.basis === "staff" ? found : null;
     const record = workOrder ?? request;
     return {
-      record: record ? { reference: record.reference, title: record.title, propertyId: record.propertyId } : null,
+      record: record ? { reference: workOrder ? workOrder.reference : null, title: record.title, propertyId: record.propertyId } : null,
       locations: record ? [] : await messageLocations(tx, context, "manager"),
       options: await contactLogOptions(tx, context),
     };
@@ -45,7 +45,7 @@ export async function ContactLogNewScreen({ slug, workOrderId, requestId }: { sl
     ? [
         { label: "Dashboard", href: base },
         target.kind === "work_order" ? { label: "Work Orders", href: `${base}/work-orders` } : { label: "Requests", href: `${base}/requests` },
-        { label: record!.reference, href: `${base}/${target.kind === "work_order" ? "work-orders" : "requests"}/${target.id}` },
+        { label: record!.reference ?? record!.title, href: `${base}/${target.kind === "work_order" ? "work-orders" : "requests"}/${target.id}` },
         { label: "Log Contact" },
       ]
     : [{ label: "Dashboard", href: base }, { label: "Contact Log", href: `${base}/messages/contacts` }, { label: "Log Contact" }];
@@ -53,7 +53,7 @@ export async function ContactLogNewScreen({ slug, workOrderId, requestId }: { sl
   return (
     <>
       <PageHeader title="Log Contact" breadcrumbs={breadcrumbs} />
-      <Card title={record ? `${record.reference} ${record.title}` : "Contact"} icon={<PhoneCall size={16} aria-hidden="true" />}>
+      <Card title={record ? [record.reference, record.title].filter(Boolean).join(" ") : "Contact"} icon={<PhoneCall size={16} aria-hidden="true" />}>
         <ContactLogForm
           orgSlug={slug}
           target={target}

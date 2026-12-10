@@ -125,18 +125,18 @@ interface RuleInput {
 async function unreviewedRequests(tx: Transaction, { context, days, now }: RuleInput): Promise<Due[]> {
   const scope = staffClause(context, "request.triage", sql`r.property_id`);
   if (!scope) return [];
-  const result = await tx.execute<{ id: string; reference: string; title: string }>(sql`
-    select r.id, r.reference, r.title from maintenance.requests r
+  const result = await tx.execute<{ id: string; title: string }>(sql`
+    select r.id, r.title from maintenance.requests r
     where r.status = 'submitted' and r.created_at <= ${now.toISOString()}::timestamptz - make_interval(days => ${days}::int) and ${scope}
     order by r.created_at limit ${PER_RULE}`);
   return result.rows.map((row) => ({
     rule: "unreviewed_requests",
     resourceId: row.id,
     dueKey: "",
-    label: row.reference,
+    label: row.title,
     portal: "manager",
     title: "Request Waiting",
-    detail: `${row.reference} · ${row.title}`,
+    detail: row.title,
     target: { type: "maintenance_request", id: row.id },
   }));
 }
@@ -287,10 +287,10 @@ async function visitReminders(tx: Transaction, { context, days, now, today }: Ru
         rule: "visit_reminders",
         resourceId: row.id,
         dueKey: startsAt.toISOString(),
-        label: row.reference,
+        label: row.title,
         portal: "tenant",
         title,
-        detail: clip(`${row.reference} · ${row.title} · ${formatWindow(startsAt, new Date(row.ends_at), timezone)}`, MAX_DETAIL),
+        detail: clip(`${row.title} · ${formatWindow(startsAt, new Date(row.ends_at), timezone)}`, MAX_DETAIL),
         target: { type: "maintenance_request", id: row.request_id },
       } satisfies Due;
     });

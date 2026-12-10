@@ -35,7 +35,7 @@ export function OpenRequestsCard({
       {requests.length === 0 ? (
         <EmptyState title="No Open Requests" />
       ) : (
-        <RequestTable requests={requests} basePath={requestsPath} timezone={timezone} showProperty={showProperty} showReference={false} />
+        <RequestTable requests={requests} basePath={requestsPath} timezone={timezone} showProperty={showProperty} />
       )}
     </Card>
   );
