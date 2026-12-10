@@ -30,17 +30,22 @@ export async function withScope<T>(
   context: ScopeContext,
   fn: (tx: Transaction) => Promise<T>,
   database: Database = getDatabase(),
+  /** "snapshot": a read-only, repeatable-read transaction, so every statement sees the same moment (backups). */
+  mode: "default" | "snapshot" = "default",
 ): Promise<T> {
   assertUuid(context.userId, "user id");
   if (context.organizationId) assertUuid(context.organizationId, "organization id");
 
-  return database.transaction(async (tx) => {
-    await tx.execute(sql`set local role dwello_app`);
-    await tx.execute(
-      sql`select set_config('app.user_id', ${context.userId}, true), set_config('app.organization_id', ${context.organizationId ?? ""}, true)`,
-    );
-    return fn(tx);
-  });
+  return database.transaction(
+    async (tx) => {
+      await tx.execute(sql`set local role dwello_app`);
+      await tx.execute(
+        sql`select set_config('app.user_id', ${context.userId}, true), set_config('app.organization_id', ${context.organizationId ?? ""}, true)`,
+      );
+      return fn(tx);
+    },
+    mode === "snapshot" ? { isolationLevel: "repeatable read", accessMode: "read only" } : undefined,
+  );
 }
 
 /**

@@ -16,6 +16,7 @@ export const PERMISSIONS = {
   // Organization and security administration
   "organization.view": { category: "organization", description: "View organization profile" },
   "organization.manage": { category: "organization", description: "Edit organization settings", security: true },
+  "organization.export": { category: "organization", description: "Download a backup of all workspace data", security: true },
   "membership.view": { category: "security", description: "View members of the organization" },
   "membership.invite": { category: "security", description: "Invite people to the organization", security: true },
   "membership.manage": { category: "security", description: "Suspend, reactivate or end memberships", security: true },
@@ -158,6 +159,7 @@ export const SYSTEM_ROLES = [
       "portal.manager.access",
       "organization.view",
       "organization.manage",
+      "organization.export",
       "membership.view",
       "membership.invite",
       "membership.manage",
