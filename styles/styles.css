@@ -1626,6 +1626,11 @@ svg {
   width: 120px;
 }
 
+/* Reverse / Void reason inside a payments table row */
+.dw-entry-cancel {
+  min-width: 240px;
+}
+
 /* Tablet */
 
 @media (max-width: 1180px) {

@@ -451,3 +451,134 @@ export const invoiceVerifications = finance.table(
     check("invoice_verifications_note_length", noteLength(t.note)),
   ],
 );
+
+/**
+ * Payments and credits (spec 6). Dwello records payments; it never moves
+ * money. A payment to a contractor is allocated to invoices; a mistaken or
+ * bounced payment is reversed by a reversal row that points at it, never
+ * edited. A credit note from the contractor reduces what is owed on an
+ * invoice and can be voided with a reason. Outstanding = invoice total -
+ * allocated payments that aren't reversed - allocated credits that aren't void.
+ */
+export const PAYMENT_METHODS = ["check", "bank_transfer", "card", "cash", "other"] as const;
+export const PAYMENT_KINDS = ["payment", "reversal"] as const;
+
+export const payments = finance.table(
+  "payments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    kind: text("kind").notNull().default("payment"),
+    /** Set on a reversal: the payment it cancels. */
+    reversesPaymentId: uuid("reverses_payment_id"),
+    propertyId: uuid("property_id").notNull(),
+    contractorId: uuid("contractor_id").notNull(),
+    paidOn: date("paid_on").notNull(),
+    method: text("method"),
+    /** Check number, transfer confirmation and so on. */
+    transactionReference: text("transaction_reference"),
+    amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+    currency: text("currency").notNull(),
+    note: text("note"),
+    createdBy: uuid("created_by").references((): AnyPgColumn => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("payments_org_id_key").on(t.organizationId, t.id),
+    uniqueIndex("payments_one_reversal_idx").on(t.organizationId, t.reversesPaymentId).where(sql`${t.reversesPaymentId} is not null`),
+    index("payments_property_idx").on(t.organizationId, t.propertyId, t.paidOn),
+    index("payments_contractor_idx").on(t.organizationId, t.contractorId, t.paidOn),
+    foreignKey({ name: "payments_reverses_fk", columns: [t.organizationId, t.reversesPaymentId], foreignColumns: [t.organizationId, t.id] }),
+    foreignKey({ name: "payments_property_fk", columns: [t.organizationId, t.propertyId], foreignColumns: [properties.organizationId, properties.id] }),
+    foreignKey({ name: "payments_contractor_fk", columns: [t.organizationId, t.contractorId], foreignColumns: [contractors.organizationId, contractors.id] }),
+    check("payments_kind_check", sql`${t.kind} in (${inList(PAYMENT_KINDS)})`),
+    check("payments_reversal_check", sql`(${t.kind} = 'reversal') = (${t.reversesPaymentId} is not null)`),
+    check("payments_method_check", sql`(${t.kind} = 'reversal' and ${t.method} is null) or ${t.method} in (${inList(PAYMENT_METHODS)})`),
+    check("payments_reversal_note", sql`${t.kind} <> 'reversal' or ${t.note} is not null`),
+    check("payments_amount_check", sql`${t.amount} > 0`),
+    check("payments_currency_check", sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check("payments_reference_length", sql`${t.transactionReference} is null or char_length(${t.transactionReference}) between 1 and 100`),
+    check("payments_note_length", noteLength(t.note)),
+  ],
+);
+
+export const paymentAllocations = finance.table(
+  "payment_allocations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    paymentId: uuid("payment_id").notNull(),
+    invoiceId: uuid("invoice_id").notNull(),
+    amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("payment_allocations_invoice_key").on(t.organizationId, t.paymentId, t.invoiceId),
+    index("payment_allocations_invoice_idx").on(t.organizationId, t.invoiceId),
+    foreignKey({ name: "payment_allocations_payment_fk", columns: [t.organizationId, t.paymentId], foreignColumns: [payments.organizationId, payments.id] }),
+    foreignKey({ name: "payment_allocations_invoice_fk", columns: [t.organizationId, t.invoiceId], foreignColumns: [invoices.organizationId, invoices.id] }),
+    check("payment_allocations_amount_check", sql`${t.amount} > 0`),
+  ],
+);
+
+export const creditNotes = finance.table(
+  "credit_notes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id").notNull(),
+    contractorId: uuid("contractor_id").notNull(),
+    /** The contractor's credit note number. */
+    externalReference: text("external_reference").notNull(),
+    creditDate: date("credit_date").notNull(),
+    amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+    currency: text("currency").notNull(),
+    reason: text("reason").notNull(),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidedBy: uuid("voided_by").references((): AnyPgColumn => users.id),
+    voidReason: text("void_reason"),
+    createdBy: uuid("created_by").references((): AnyPgColumn => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("credit_notes_org_id_key").on(t.organizationId, t.id),
+    uniqueIndex("credit_notes_contractor_number_idx")
+      .on(t.organizationId, t.contractorId, sql`lower(${t.externalReference})`)
+      .where(sql`${t.voidedAt} is null`),
+    foreignKey({ name: "credit_notes_property_fk", columns: [t.organizationId, t.propertyId], foreignColumns: [properties.organizationId, properties.id] }),
+    foreignKey({ name: "credit_notes_contractor_fk", columns: [t.organizationId, t.contractorId], foreignColumns: [contractors.organizationId, contractors.id] }),
+    check("credit_notes_amount_check", sql`${t.amount} > 0`),
+    check("credit_notes_currency_check", sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check("credit_notes_reference_length", sql`char_length(${t.externalReference}) between 1 and 100`),
+    check("credit_notes_reason_length", sql`char_length(${t.reason}) between 1 and 2000`),
+    check("credit_notes_void_check", sql`(${t.voidedAt} is null) = (${t.voidReason} is null)`),
+    check("credit_notes_void_reason_length", noteLength(t.voidReason)),
+  ],
+);
+
+export const creditAllocations = finance.table(
+  "credit_allocations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    creditNoteId: uuid("credit_note_id").notNull(),
+    invoiceId: uuid("invoice_id").notNull(),
+    amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("credit_allocations_invoice_key").on(t.organizationId, t.creditNoteId, t.invoiceId),
+    index("credit_allocations_invoice_idx").on(t.organizationId, t.invoiceId),
+    foreignKey({ name: "credit_allocations_credit_fk", columns: [t.organizationId, t.creditNoteId], foreignColumns: [creditNotes.organizationId, creditNotes.id] }),
+    foreignKey({ name: "credit_allocations_invoice_fk", columns: [t.organizationId, t.invoiceId], foreignColumns: [invoices.organizationId, invoices.id] }),
+    check("credit_allocations_amount_check", sql`${t.amount} > 0`),
+  ],
+);

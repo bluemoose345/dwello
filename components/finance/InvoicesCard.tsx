@@ -44,7 +44,7 @@ export function InvoicesCard({ basePath, workOrderId, data, currency }: { basePa
               { key: "number", header: "Invoice Number", render: (item) => item.externalReference },
               { key: "date", header: "Date", render: (item) => formatDay(item.invoiceDate) },
               { key: "amount", header: "Amount", align: "right", render: (item) => formatMoney(item.amount, item.currency) },
-              { key: "status", header: "Status", render: (item) => <InvoiceStatusBadge status={item.status} /> },
+              { key: "status", header: "Status", render: (item) => <InvoiceStatusBadge status={item.status} total={item.total} outstanding={item.outstanding} /> },
             ]}
           />
         </div>

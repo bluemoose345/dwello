@@ -7,6 +7,7 @@ import type {
   INVOICE_REVIEW_OUTCOMES,
   INVOICE_STATUSES,
   MONEY_FIELDS,
+  PAYMENT_METHODS,
   QUOTE_STATUSES,
 } from "@/modules/finance/schema";
 
@@ -98,4 +99,18 @@ export const INVOICE_CHECK_LABELS = {
   duplicate: "No Duplicate",
   completion: "Work Complete",
   authorization: "Within Authorized",
+} as const;
+
+export const PAYMENT_METHOD_LABELS: Record<(typeof PAYMENT_METHODS)[number], string> = {
+  check: "Check",
+  bank_transfer: "Bank Transfer",
+  card: "Card",
+  cash: "Cash",
+  other: "Other",
+};
+
+export const PAYMENT_ENTRY_LABELS = {
+  payment: "Payment",
+  reversal: "Reversal",
+  credit: "Credit",
 } as const;

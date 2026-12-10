@@ -6,6 +6,7 @@ import { portalBase } from "@/components/shell/PortalLayout";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { AppError } from "@/server/http/errors";
 import { recordInvoice, reviewInvoice, voidInvoice } from "@/modules/finance/invoices";
+import { recordCredit, recordPayment, reversePayment, voidCredit } from "@/modules/finance/payments";
 
 export interface InvoiceActionState {
   error?: string;
@@ -80,4 +81,37 @@ export async function voidInvoiceAction(_previous: InvoiceActionState, formData:
   const values = { note: text(formData, "reason") };
   const input = { invoiceId: text(formData, "invoiceId", 64), rowVersion: Number(text(formData, "rowVersion", 12)), note: values.note };
   return run(formData, values, ({ context }) => inWorkspace(context, (tx) => voidInvoice(tx, context, input)));
+}
+
+export async function recordPaymentAction(_previous: InvoiceActionState, formData: FormData): Promise<InvoiceActionState> {
+  const values = {
+    paidOn: text(formData, "paidOn", 10),
+    method: text(formData, "method", 20),
+    transactionReference: text(formData, "transactionReference", 100),
+    amount: text(formData, "amount", 20),
+    note: text(formData, "note"),
+  };
+  const input = { invoiceId: text(formData, "invoiceId", 64), rowVersion: Number(text(formData, "rowVersion", 12)), ...values };
+  return run(formData, values, ({ context }) => inWorkspace(context, (tx) => recordPayment(tx, context, input)));
+}
+
+export async function recordCreditAction(_previous: InvoiceActionState, formData: FormData): Promise<InvoiceActionState> {
+  const values = {
+    externalReference: text(formData, "externalReference", 100),
+    creditDate: text(formData, "creditDate", 10),
+    amount: text(formData, "amount", 20),
+    reason: text(formData, "reason"),
+  };
+  const input = { invoiceId: text(formData, "invoiceId", 64), rowVersion: Number(text(formData, "rowVersion", 12)), ...values };
+  return run(formData, values, ({ context }) => inWorkspace(context, (tx) => recordCredit(tx, context, input)));
+}
+
+/** Reverses a payment or voids a credit, with a reason. */
+export async function cancelInvoiceMoneyAction(_previous: InvoiceActionState, formData: FormData): Promise<InvoiceActionState> {
+  const values = { note: text(formData, "reason") };
+  const id = text(formData, "entryId", 64);
+  const credit = text(formData, "entryType", 20) === "credit";
+  return run(formData, values, ({ context }) =>
+    inWorkspace(context, (tx) => (credit ? voidCredit(tx, context, { creditId: id, note: values.note }) : reversePayment(tx, context, { paymentId: id, note: values.note }))),
+  );
 }
