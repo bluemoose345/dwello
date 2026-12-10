@@ -45,36 +45,67 @@ export async function BudgetsScreen({ slug, portal, view }: { slug: string; port
           { href: `${listPath}?view=all`, label: "All", active: showAll },
         ]}
       />
-      <Card title={`${showAll ? "All Budgets" : "Current Budgets"} (${items.length})`} icon={<PiggyBank size={16} aria-hidden="true" />} padded={items.length === 0}>
-        {items.length === 0 ? (
-          <EmptyState title={showAll ? "No Budgets" : "No Current Budgets"} />
-        ) : (
-          <DataTable<BudgetListItem>
-            caption="Budgets"
-            rows={items}
-            rowKey={(item) => item.id}
-            columns={[
-              {
-                key: "property",
-                header: "Property",
-                render: (item) => (
-                  <>
-                    <Link href={`${listPath}/${item.id}`} className="dw-table__primary">
-                      {item.propertyName}
-                    </Link>
-                    <span className="dw-table__secondary">{periodLabel(item.periodStart, item.periodEnd)}</span>
-                  </>
-                ),
-              },
-              { key: "budget", header: "Budget", align: "right", render: (item) => formatMoney(item.budget, item.currency) },
-              { key: "spent", header: "Spent", align: "right", render: (item) => formatMoney(item.spent, item.currency) },
-              { key: "committed", header: "Committed", align: "right", render: (item) => formatMoney(item.committed, item.currency) },
-              { key: "remaining", header: "Remaining", align: "right", render: (item) => <Remaining cents={item.remaining} currency={item.currency} /> },
-              { key: "used", header: "Used", render: (item) => <BudgetMeter usage={item} /> },
-            ]}
-          />
-        )}
+      <Card
+        title={`${showAll ? "All Budgets" : "Current Budgets"} (${items.length})`}
+        icon={<PiggyBank size={16} aria-hidden="true" />}
+        padded={items.length === 0}
+      >
+        {items.length === 0 ? <EmptyState title={showAll ? "No Budgets" : "No Current Budgets"} /> : <BudgetTable items={items} listPath={listPath} />}
       </Card>
     </>
+  );
+}
+
+/** Budgets with property, period, amounts and the Used bar. */
+export function BudgetTable({ items, listPath }: { items: BudgetListItem[]; listPath: string }) {
+  return (
+    <DataTable<BudgetListItem>
+      caption="Budgets"
+      rows={items}
+      rowKey={(item) => item.id}
+      columns={[
+        {
+          key: "property",
+          header: "Property",
+          render: (item) => (
+            <>
+              <Link href={`${listPath}/${item.id}`} className="dw-table__primary">
+                {item.propertyName}
+              </Link>
+              <span className="dw-table__secondary">{periodLabel(item.periodStart, item.periodEnd)}</span>
+            </>
+          ),
+        },
+        {
+          key: "budget",
+          header: "Budget",
+          align: "right",
+          render: (item) => formatMoney(item.budget, item.currency),
+        },
+        {
+          key: "spent",
+          header: "Spent",
+          align: "right",
+          render: (item) => formatMoney(item.spent, item.currency),
+        },
+        {
+          key: "committed",
+          header: "Committed",
+          align: "right",
+          render: (item) => formatMoney(item.committed, item.currency),
+        },
+        {
+          key: "remaining",
+          header: "Remaining",
+          align: "right",
+          render: (item) => <Remaining cents={item.remaining} currency={item.currency} />,
+        },
+        {
+          key: "used",
+          header: "Used",
+          render: (item) => <BudgetMeter usage={item} />,
+        },
+      ]}
+    />
   );
 }

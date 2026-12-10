@@ -233,7 +233,7 @@ export const SYSTEM_ROLES = [
     portal: "landlord",
     assignableScopes: ["organization"],
     relationship: "ownership",
-    permissions: ["portal.landlord.access", "property.view", "unit.view", "occupancy.view", "request.view", "quote.view", "approval.view", "approval.decide", "approval.policy.manage", "invoice.view", ...BUDGETS_ALL],
+    permissions: ["portal.landlord.access", "property.view", "unit.view", "occupancy.view", "request.view", "work_order.view", "quote.view", "approval.view", "approval.decide", "approval.policy.manage", "invoice.view", ...BUDGETS_ALL],
   },
   {
     key: "tenant",

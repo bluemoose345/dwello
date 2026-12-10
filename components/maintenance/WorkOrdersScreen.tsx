@@ -8,22 +8,24 @@ import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { TabLinks } from "@/components/ui/TabLinks";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
-import { holdsAsStaff } from "@/server/authz/policy";
+import { holdsAnywhere, holdsAsStaff } from "@/server/authz/policy";
 import { listWorkOrders } from "@/modules/maintenance/work-orders";
 
-export async function WorkOrdersScreen({ slug, view }: { slug: string; view?: string }) {
-  const { context } = await requirePortal(slug, "manager");
-  if (!holdsAsStaff(context, "work_order.view")) notFound();
+/** Work orders: staff in the manager portal, owners (their properties, read-only) in the landlord portal. */
+export async function WorkOrdersScreen({ slug, view, portal = "manager" }: { slug: string; view?: string; portal?: "manager" | "landlord" }) {
+  const { context } = await requirePortal(slug, portal);
+  const owners = portal === "landlord";
+  if (owners ? !holdsAnywhere(context, "work_order.view") : !holdsAsStaff(context, "work_order.view")) notFound();
   const showAll = view === "all";
-  const items = await inWorkspace(context, (tx) => listWorkOrders(tx, context, { view: showAll ? "all" : "open" }));
-  const base = portalBase(slug, "manager");
+  const items = await inWorkspace(context, (tx) => listWorkOrders(tx, context, { view: showAll ? "all" : "open", owners }));
+  const base = portalBase(slug, portal);
   const listPath = `${base}/work-orders`;
   return (
     <>
       <PageHeader
         title="Work Orders"
         breadcrumbs={[{ label: "Dashboard", href: base }, { label: "Work Orders" }]}
-        actions={holdsAsStaff(context, "work_order.manage") ? <ButtonLink href={`${listPath}/new`}>New Work Order</ButtonLink> : undefined}
+        actions={!owners && holdsAsStaff(context, "work_order.manage") ? <ButtonLink href={`${listPath}/new`}>New Work Order</ButtonLink> : undefined}
       />
       <TabLinks
         label="Work Order Views"

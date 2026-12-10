@@ -32,36 +32,60 @@ export async function ApprovalsScreen({ slug, portal, view }: { slug: string; po
           { href: `${listPath}?view=all`, label: "All", active: showAll },
         ]}
       />
-      <Card title={`${showAll ? "All Approvals" : "Open Approvals"} (${items.length})`} icon={<ClipboardCheck size={16} aria-hidden="true" />} padded={items.length === 0}>
-        {items.length === 0 ? (
-          <EmptyState title={showAll ? "No Approvals" : "No Open Approvals"} />
-        ) : (
-          <DataTable<ApprovalListItem>
-            caption="Approvals"
-            rows={items}
-            rowKey={(item) => item.id}
-            columns={[
-              {
-                key: "approval",
-                header: "Approval",
-                render: (item) => (
-                  <>
-                    <Link href={`${listPath}/${item.id}`} className="dw-table__primary">
-                      {item.workOrderTitle}
-                    </Link>
-                    <span className="dw-table__secondary">{item.reference}</span>
-                  </>
-                ),
-              },
-              { key: "property", header: "Property", render: (item) => (item.unitNumber ? `${item.propertyName}, Unit ${item.unitNumber}` : item.propertyName) },
-              { key: "contractor", header: "Contractor", render: (item) => item.contractorName ?? "–" },
-              { key: "amount", header: "Amount", align: "right", render: (item) => formatMoney(item.amount, item.currency) },
-              { key: "due", header: "Due", render: (item) => formatDay(item.dueOn) },
-              { key: "status", header: "Status", render: (item) => <ApprovalStatusBadge status={item.status} /> },
-            ]}
-          />
-        )}
+      <Card
+        title={`${showAll ? "All Approvals" : "Open Approvals"} (${items.length})`}
+        icon={<ClipboardCheck size={16} aria-hidden="true" />}
+        padded={items.length === 0}
+      >
+        {items.length === 0 ? <EmptyState title={showAll ? "No Approvals" : "No Open Approvals"} /> : <ApprovalTable items={items} listPath={listPath} />}
       </Card>
     </>
+  );
+}
+
+/** Approvals with work order, place, contractor, amount, due date and status. */
+export function ApprovalTable({ items, listPath }: { items: ApprovalListItem[]; listPath: string }) {
+  return (
+    <DataTable<ApprovalListItem>
+      caption="Approvals"
+      rows={items}
+      rowKey={(item) => item.id}
+      columns={[
+        {
+          key: "approval",
+          header: "Approval",
+          render: (item) => (
+            <>
+              <Link href={`${listPath}/${item.id}`} className="dw-table__primary">
+                {item.workOrderTitle}
+              </Link>
+              <span className="dw-table__secondary">{item.reference}</span>
+            </>
+          ),
+        },
+        {
+          key: "property",
+          header: "Property",
+          render: (item) => (item.unitNumber ? `${item.propertyName}, Unit ${item.unitNumber}` : item.propertyName),
+        },
+        {
+          key: "contractor",
+          header: "Contractor",
+          render: (item) => item.contractorName ?? "–",
+        },
+        {
+          key: "amount",
+          header: "Amount",
+          align: "right",
+          render: (item) => formatMoney(item.amount, item.currency),
+        },
+        { key: "due", header: "Due", render: (item) => formatDay(item.dueOn) },
+        {
+          key: "status",
+          header: "Status",
+          render: (item) => <ApprovalStatusBadge status={item.status} />,
+        },
+      ]}
+    />
   );
 }

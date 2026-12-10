@@ -72,13 +72,24 @@ function staffBasis(context: AccessContext, permission: PermissionCode, property
   return accessBasis(context, permission, { kind: "property", propertyId }) === "staff";
 }
 
-/** SQL condition on alias w: work orders on properties the caller may see as staff. */
-function visibleWorkOrders(context: AccessContext): SQL {
-  const staffOnly = { ...context, grants: context.grants.filter((grant) => grant.relationship === null) };
-  const filter = propertyFilter(staffOnly, "work_order.view");
+/** Property ids (or all) that the given grants open for work_order.view, as SQL on alias w. */
+function propertyCondition(context: AccessContext, grants: AccessContext["grants"]): SQL {
+  const filter = propertyFilter({ ...context, grants }, "work_order.view");
   if (filter.all) return sql`true`;
   if (filter.propertyIds.size === 0) return sql`false`;
   return sql`w.property_id = any(${uuidArray(filter.propertyIds)}::uuid[])`;
+}
+
+/**
+ * SQL condition on alias w: work orders on properties the caller may see as
+ * staff, and with owners: true also those on properties they own (landlord
+ * portal), except drafts. Occupants never see work orders.
+ */
+function visibleWorkOrders(context: AccessContext, owners = false): SQL {
+  const staff = propertyCondition(context, context.grants.filter((grant) => grant.relationship === null));
+  if (!owners) return staff;
+  const owned = propertyCondition(context, context.grants.filter((grant) => grant.relationship === "ownership"));
+  return sql`(${staff} or (${owned} and w.status <> 'draft'))`;
 }
 
 // ---------------------------------------------------------------------------
@@ -143,7 +154,7 @@ const listItem = (row: ListRow): WorkOrderListItem => ({
 export async function listWorkOrders(
   tx: Transaction,
   context: AccessContext,
-  filter: { view?: "open" | "all"; contractorId?: string; limit?: number } = {},
+  filter: { view?: "open" | "all"; contractorId?: string; limit?: number; owners?: boolean } = {},
 ): Promise<WorkOrderListItem[]> {
   const status = filter.view === "all" ? sql`true` : sql`w.status = any(${textArray(OPEN_WORK_ORDER_STATUSES)}::text[])`;
   const contractor = filter.contractorId && z.uuid().safeParse(filter.contractorId).success ? sql`w.contractor_id = ${filter.contractorId}::uuid` : sql`true`;
@@ -154,22 +165,30 @@ export async function listWorkOrders(
     join portfolio.properties p on p.id = w.property_id
     left join portfolio.units u on u.id = w.unit_id
     left join contractors.contractors c on c.id = w.contractor_id
-    where ${visibleWorkOrders(context)} and ${status} and ${contractor}
+    where ${visibleWorkOrders(context, filter.owners)} and ${status} and ${contractor}
     order by (w.priority = 'emergency' and w.status = any(${textArray(OPEN_WORK_ORDER_STATUSES)}::text[])) desc,
       w.target_date nulls last, w.created_at desc
     limit ${limit}`);
   return result.rows.map(listItem);
 }
 
-export async function workOrderSummary(tx: Transaction, context: AccessContext): Promise<{ open: number; overdue: number; unassigned: number }> {
-  const result = await tx.execute<{ open: number; overdue: number; unassigned: number }>(sql`
+/** completedWithTarget: completed this calendar year with a target date; completedOnTime: of those, done by it. */
+export type WorkOrderSummary = { open: number; overdue: number; unassigned: number; completedWithTarget: number; completedOnTime: number };
+
+export async function workOrderSummary(tx: Transaction, context: AccessContext, options: { owners?: boolean } = {}): Promise<WorkOrderSummary> {
+  const today = sql`(now() at time zone ${context.organization.timezone})::date`;
+  const completedThisYear = sql`w.completed_at is not null and w.target_date is not null
+    and date_trunc('year', w.completed_at at time zone ${context.organization.timezone}) = date_trunc('year', ${today}::timestamp)`;
+  const result = await tx.execute<WorkOrderSummary>(sql`
     select
       count(*) filter (where w.status = any(${textArray(OPEN_WORK_ORDER_STATUSES)}::text[]))::int as open,
       count(*) filter (where w.status = any(${textArray(OPEN_WORK_ORDER_STATUSES)}::text[])
-        and w.target_date < (now() at time zone ${context.organization.timezone})::date)::int as overdue,
-      count(*) filter (where w.status = any(${textArray(OPEN_WORK_ORDER_STATUSES)}::text[]) and w.contractor_id is null)::int as unassigned
-    from maintenance.work_orders w where ${visibleWorkOrders(context)}`);
-  return result.rows[0] ?? { open: 0, overdue: 0, unassigned: 0 };
+        and w.target_date < ${today})::int as overdue,
+      count(*) filter (where w.status = any(${textArray(OPEN_WORK_ORDER_STATUSES)}::text[]) and w.contractor_id is null)::int as unassigned,
+      count(*) filter (where ${completedThisYear})::int as "completedWithTarget",
+      count(*) filter (where ${completedThisYear} and (w.completed_at at time zone ${context.organization.timezone})::date <= w.target_date)::int as "completedOnTime"
+    from maintenance.work_orders w where ${visibleWorkOrders(context, options.owners)}`);
+  return result.rows[0] ?? { open: 0, overdue: 0, unassigned: 0, completedWithTarget: 0, completedOnTime: 0 };
 }
 
 export interface WorkOrderEventView {
@@ -288,6 +307,68 @@ export async function getWorkOrder(tx: Transaction, context: AccessContext, work
     })),
     canManage,
     nextStatuses: canManage ? WORK_ORDER_TRANSITIONS[row.status] : [],
+  };
+}
+
+/** Timeline entries an owner sees: progress and money, never internal notes or edits. */
+const OWNER_EVENT_TYPES = [
+  "created",
+  "status_changed",
+  "priority_changed",
+  "assigned",
+  "quote_selected",
+  "authorized",
+  "approval_requested",
+  "approval_approved",
+  "approval_declined",
+  "approval_info_requested",
+  "approval_withdrawn",
+  "change_order_added",
+  "invoice_recorded",
+] as const;
+
+export interface OwnerWorkOrderDetail extends WorkOrderListItem {
+  description: string;
+  authorizedAt: Date | null;
+  completedAt: Date | null;
+  events: WorkOrderEventView[];
+}
+
+/**
+ * A work order on a property the caller owns (landlord portal): what is being
+ * done, by whom and when, and its timeline without notes, note text, access
+ * instructions or contractor contact details.
+ */
+export async function getOwnerWorkOrder(tx: Transaction, context: AccessContext, workOrderId: string): Promise<OwnerWorkOrderDetail | null> {
+  if (!z.uuid().safeParse(workOrderId).success) return null;
+  const result = await tx.execute<ListRow & { description: string; authorized_at: Date | string | null; completed_at: Date | string | null }>(sql`
+    select ${listColumns(context)}, w.description, w.authorized_at, w.completed_at
+    from maintenance.work_orders w
+    join portfolio.properties p on p.id = w.property_id
+    left join portfolio.units u on u.id = w.unit_id
+    left join contractors.contractors c on c.id = w.contractor_id
+    where w.id = ${workOrderId}::uuid and ${visibleWorkOrders(context, true)}`);
+  const row = result.rows[0];
+  if (!row || accessBasis(context, "work_order.view", { kind: "property", propertyId: row.property_id }) !== "owner") return null;
+  const events = await tx.execute<{ id: string; event_type: string; from_value: string | null; to_value: string | null; actor_name: string | null; created_at: Date | string }>(sql`
+    select e.id, e.event_type, e.from_value, e.to_value, up.display_name as actor_name, e.created_at
+    from maintenance.work_order_events e left join identity.user_profiles up on up.user_id = e.actor_user_id
+    where e.work_order_id = ${workOrderId}::uuid and e.event_type in (${sql.join(OWNER_EVENT_TYPES.map((type) => sql`${type}`), sql`, `)})
+    order by e.created_at, e.id`);
+  return {
+    ...listItem(row),
+    description: row.description,
+    authorizedAt: row.authorized_at ? new Date(row.authorized_at) : null,
+    completedAt: row.completed_at ? new Date(row.completed_at) : null,
+    events: events.rows.map((event) => ({
+      id: event.id,
+      eventType: event.event_type,
+      body: null,
+      fromValue: event.from_value,
+      toValue: event.to_value,
+      actorName: event.actor_name,
+      createdAt: new Date(event.created_at),
+    })),
   };
 }
 

@@ -223,6 +223,16 @@ administrator copies the link and sends it themselves.
 - `budget.view`: administrators, property managers, accounts officers, auditors and owners. `budget.manage`:
   administrators, property managers, accounts officers and owners (their own properties).
 
+## Landlord portal (spec 7)
+
+- Owners hold `work_order.view` through their ownership grant, but every staff screen and query still requires a staff
+  basis. Owner views opt in explicitly (`owners: true` in `listWorkOrders` and `workOrderSummary`,
+  `getOwnerWorkOrder`): drafts stay hidden, and the owner detail leaves out access notes, contractor contacts, internal
+  notes and note text.
+- Dashboard: pending approvals, open and overdue work orders, on-time completion (completed this year by the target
+  date), spent this year (invoice date), outstanding, current budget and budget used, then the matching lists.
+  Every figure is limited to the owner's own properties by the same property filters as the lists.
+
 ## Styles
 
 `styles/styles.css` is the single stylesheet. New shared components (focus ring, skip link, visually-hidden text,
