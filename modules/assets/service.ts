@@ -8,7 +8,7 @@ import { centsToDecimal, decimalToCents, parseCents } from "@/modules/finance/mo
 import { localToday } from "@/modules/finance/quotes";
 import { linkedPhotos, photoKey, storePhotos } from "@/modules/documents/photos";
 import type { ProcessedPhoto } from "@/server/storage/images";
-import { ASSET_CATEGORIES, ASSET_CONDITIONS, ASSET_STATUSES, CLAIM_STATUSES, WARRANTY_COVERAGES, type ASSET_EVENT_TYPES } from "@/modules/assets/schema";
+import { ASSET_CATEGORIES, ASSET_CONDITIONS, ASSET_STATUSES, CLAIM_STATUSES, REPLACEMENT_CONFIDENCES, WARRANTY_COVERAGES, type ASSET_EVENT_TYPES } from "@/modules/assets/schema";
 
 /**
  * Asset register and warranties (spec 10). Staff with asset.view see the
@@ -26,9 +26,12 @@ export type AssetStatus = (typeof ASSET_STATUSES)[number];
 export type WarrantyCoverage = (typeof WARRANTY_COVERAGES)[number];
 export type ClaimStatus = (typeof CLAIM_STATUSES)[number];
 export type AssetEventType = (typeof ASSET_EVENT_TYPES)[number];
+export type ReplacementConfidence = (typeof REPLACEMENT_CONFIDENCES)[number];
 export type WarrantyState = "active" | "expiring" | "expired" | "upcoming" | "none";
 
 const EXPIRING_DAYS = 60;
+/** How far a forecast estimate may run either way, by confidence; assets without a plan count as low. */
+export const CONFIDENCE_SPREAD: Record<ReplacementConfidence, number> = { high: 0.1, medium: 0.25, low: 0.5 };
 const uuidArray = (ids: Iterable<string>) => `{${[...ids].join(",")}}`;
 const isUuid = (value: unknown): value is string => typeof value === "string" && z.uuid().safeParse(value).success;
 const property = (propertyId: string) => ({ kind: "property" as const, propertyId });
@@ -122,6 +125,7 @@ type ListRow = {
   status: AssetStatus;
   installed_on: string | null;
   expected_life_years: number | null;
+  planned_year: number | null;
   warranty_starts: string | null;
   warranty_ends: string | null;
 };
@@ -134,6 +138,13 @@ const warrantyJoin = (today: string) => sql`
     order by (w.starts_on <= ${today}::date and w.ends_on >= ${today}::date) desc, (w.starts_on > ${today}::date) desc, w.ends_on desc
     limit 1
   ) wa on true`;
+
+/** The latest replacement plan, if any. */
+const planJoin = sql`
+  left join lateral (
+    select rp.planned_year, rp.estimate::text as estimate, rp.confidence, rp.note, rp.created_by, rp.created_at from assets.replacement_plans rp
+    where rp.asset_id = a.id order by rp.created_at desc, rp.id desc limit 1
+  ) pl on true`;
 
 function toListItem(row: ListRow, today: string): AssetListItem {
   const warranty = row.warranty_starts && row.warranty_ends ? { startsOn: row.warranty_starts, endsOn: row.warranty_ends } : null;
@@ -149,14 +160,14 @@ function toListItem(row: ListRow, today: string): AssetListItem {
     condition: row.condition,
     status: row.status,
     installedOn: row.installed_on,
-    replacementYear: replacementYear(row.installed_on, row.expected_life_years),
+    replacementYear: row.planned_year ?? replacementYear(row.installed_on, row.expected_life_years),
     warranty: { state: warrantyState(warranty, today), endsOn: warranty?.endsOn ?? null },
   };
 }
 
 const LIST_COLUMNS = sql`
   a.id, a.reference, a.name, a.category, a.property_id, p.name as property_name, u.unit_number, a.location, a.condition, a.status,
-  a.installed_on::text as installed_on, a.expected_life_years, wa.starts_on as warranty_starts, wa.ends_on as warranty_ends`;
+  a.installed_on::text as installed_on, a.expected_life_years, pl.planned_year, wa.starts_on as warranty_starts, wa.ends_on as warranty_ends`;
 
 export async function listAssets(tx: Transaction, context: AccessContext, portal: AssetPortal, filter: AssetFilter = {}): Promise<AssetListItem[]> {
   const scope = viewScope(context, portal);
@@ -178,6 +189,7 @@ export async function listAssets(tx: Transaction, context: AccessContext, portal
     from assets.assets a
     join portfolio.properties p on p.id = a.property_id
     left join portfolio.units u on u.id = a.unit_id
+    ${planJoin}
     ${warrantyJoin(today)}
     where ${sql.join(conditions, sql` and `)}
     order by p.name, u.unit_number nulls first, a.category, a.name
@@ -190,21 +202,45 @@ export interface ForecastRow {
   count: number;
   /** Replacement estimates in cents; assets without one are counted but not costed. */
   estimate: number;
+  /** The estimate widened by each asset's confidence (CONFIDENCE_SPREAD). */
+  low: number;
+  high: number;
   unestimated: number;
 }
 
-/** Expected replacements by year (install year + expected life), current assets only. */
+/**
+ * Expected replacements by year, current assets only. An asset's plan sets the
+ * year and estimate; without one (or without a planned estimate) it is install
+ * year + expected life and the asset's replacement cost, at low confidence.
+ */
 export async function replacementForecast(tx: Transaction, context: AccessContext, portal: AssetPortal, filter: { propertyId?: string } = {}): Promise<ForecastRow[]> {
   const scope = viewScope(context, portal);
   if (!scope) return [];
-  const result = await tx.execute<{ year: number; count: number; estimate: string; unestimated: number }>(sql`
-    select (extract(year from a.installed_on)::int + a.expected_life_years) as year, count(*)::int as count,
-      coalesce(sum(a.replacement_cost), 0)::text as estimate, count(*) filter (where a.replacement_cost is null)::int as unestimated
-    from assets.assets a
-    where ${scopeCondition(scope, sql`a.property_id`)} ${isUuid(filter.propertyId) ? sql`and a.property_id = ${filter.propertyId}::uuid` : sql``}
-      and a.status <> 'retired' and a.installed_on is not null and a.expected_life_years is not null
-    group by 1 order by 1`);
-  return result.rows.map((row) => ({ year: row.year, count: row.count, estimate: decimalToCents(row.estimate), unestimated: row.unestimated }));
+  const spread = sql.raw(
+    `case pl.confidence ${REPLACEMENT_CONFIDENCES.filter((level) => level !== "low").map((level) => `when '${level}' then ${CONFIDENCE_SPREAD[level]}`).join(" ")} else ${CONFIDENCE_SPREAD.low} end`,
+  );
+  const result = await tx.execute<{ year: number; count: number; estimate: string; low: string; high: string; unestimated: number }>(sql`
+    select f.year, count(*)::int as count, coalesce(sum(f.cost), 0)::text as estimate,
+      coalesce(round(sum(f.cost * (1 - f.spread)), 2), 0)::text as low, coalesce(round(sum(f.cost * (1 + f.spread)), 2), 0)::text as high,
+      count(*) filter (where f.cost is null)::int as unestimated
+    from (
+      select coalesce(pl.planned_year, extract(year from a.installed_on)::int + a.expected_life_years) as year,
+        coalesce(pl.estimate::numeric, a.replacement_cost) as cost, ${spread}::numeric as spread
+      from assets.assets a
+      ${planJoin}
+      where ${scopeCondition(scope, sql`a.property_id`)} ${isUuid(filter.propertyId) ? sql`and a.property_id = ${filter.propertyId}::uuid` : sql``}
+        and a.status <> 'retired'
+    ) f
+    where f.year is not null
+    group by f.year order by f.year`);
+  return result.rows.map((row) => ({
+    year: row.year,
+    count: row.count,
+    estimate: decimalToCents(row.estimate),
+    low: decimalToCents(row.low),
+    high: decimalToCents(row.high),
+    unestimated: row.unestimated,
+  }));
 }
 
 export interface WarrantyView {
@@ -238,6 +274,15 @@ export interface AssetEventView {
   createdAt: Date;
 }
 
+export interface ReplacementPlanView {
+  year: number;
+  estimate: number | null;
+  confidence: ReplacementConfidence;
+  /** Staff only. */
+  note: string | null;
+  createdAt: Date;
+}
+
 export interface AssetDetail extends AssetListItem {
   unitId: string | null;
   manufacturer: string | null;
@@ -253,6 +298,8 @@ export interface AssetDetail extends AssetListItem {
   replacedBy: { id: string; reference: string; name: string } | null;
   replaces: { id: string; reference: string; name: string }[];
   rowVersion: number;
+  /** The latest replacement plan; replacementYear already follows it. */
+  plan: ReplacementPlanView | null;
   warranties: WarrantyView[];
   events: AssetEventView[];
   workOrders: { id: string; reference: string; title: string; status: string; createdAt: Date }[];
@@ -279,15 +326,21 @@ export async function getAsset(tx: Transaction, context: AccessContext, portal: 
       replaced_by_reference: string | null;
       replaced_by_name: string | null;
       row_version: number;
+      plan_estimate: string | null;
+      plan_confidence: ReplacementConfidence | null;
+      plan_note: string | null;
+      plan_created_at: Date | string | null;
     }
   >(sql`
     select ${LIST_COLUMNS}, a.unit_id, a.manufacturer, a.model, a.serial_number, a.purchase_cost::text as purchase_cost, a.installer,
       a.replacement_cost::text as replacement_cost, a.currency, a.notes, a.retired_on::text as retired_on, a.replaced_by_id,
-      r.reference as replaced_by_reference, r.name as replaced_by_name, a.row_version
+      r.reference as replaced_by_reference, r.name as replaced_by_name, a.row_version,
+      pl.estimate as plan_estimate, pl.confidence as plan_confidence, pl.note as plan_note, pl.created_at as plan_created_at
     from assets.assets a
     join portfolio.properties p on p.id = a.property_id
     left join portfolio.units u on u.id = a.unit_id
     left join assets.assets r on r.id = a.replaced_by_id
+    ${planJoin}
     ${warrantyJoin(today)}
     where a.id = ${assetId}::uuid`);
   const row = found.rows[0];
@@ -357,6 +410,16 @@ export async function getAsset(tx: Transaction, context: AccessContext, portal: 
     replacedBy: row.replaced_by_id && row.replaced_by_reference && row.replaced_by_name ? { id: row.replaced_by_id, reference: row.replaced_by_reference, name: row.replaced_by_name } : null,
     replaces: replaces.rows,
     rowVersion: row.row_version,
+    plan:
+      row.planned_year !== null && row.plan_confidence && row.plan_created_at
+        ? {
+            year: row.planned_year,
+            estimate: row.plan_estimate === null ? null : decimalToCents(row.plan_estimate),
+            confidence: row.plan_confidence,
+            note: staff ? row.plan_note : null,
+            createdAt: new Date(row.plan_created_at),
+          }
+        : null,
     warranties,
     events: events.rows.map((event) => ({
       id: event.id,
@@ -627,6 +690,44 @@ export async function replacementOptions(tx: Transaction, context: AccessContext
     select o.id, o.reference, o.name, o.property_id from assets.assets a join assets.assets o on o.property_id = a.property_id and o.id <> a.id
     where a.id = ${assetId}::uuid and o.status <> 'retired' order by o.created_at desc limit 100`);
   return result.rows.filter((row) => canManageAssetsAt(context, row.property_id)).map((row) => ({ id: row.id, label: `${row.reference} · ${row.name}` }));
+}
+
+const planInput = z.object({
+  assetId: z.uuid(),
+  plannedYear: z.string().trim().regex(/^\d{4}$/).transform(Number),
+  estimate: optionalMoney,
+  confidence: z.enum(REPLACEMENT_CONFIDENCES),
+  note: optionalText(2000),
+});
+
+/** Records a new replacement plan (year, estimate, confidence); earlier plans stay as history. Never retires anything. */
+export async function planReplacement(tx: Transaction, context: AccessContext, raw: unknown): Promise<void> {
+  const parsed = planInput.safeParse(raw);
+  const thisYear = Number(localToday(context.organization.timezone).slice(0, 4));
+  const yearMessage = `Enter a year from ${thisYear} to ${thisYear + 50}.`;
+  if (!parsed.success) {
+    const field = String(parsed.error.issues[0]?.path[0] ?? "");
+    const messages: Record<string, string> = { plannedYear: yearMessage, estimate: "Enter amounts like 1250.00.", confidence: "Choose a confidence." };
+    throw validationFailed(messages[field] ?? "Check the plan.", { field });
+  }
+  const input = parsed.data;
+  if (input.plannedYear < thisYear || input.plannedYear > thisYear + 50) throw validationFailed(yearMessage, { field: "plannedYear" });
+  const current = await lockAsset(tx, context, input.assetId);
+  if (current.status === "retired") throw new AppError("conflict", "This asset is retired.");
+  const previous = await tx.execute<{ planned_year: number }>(sql`
+    select planned_year from assets.replacement_plans where asset_id = ${input.assetId}::uuid order by created_at desc, id desc limit 1`);
+  await tx.execute(sql`
+    insert into assets.replacement_plans (organization_id, asset_id, planned_year, estimate, confidence, note, created_by)
+    values (${context.organization.id}::uuid, ${input.assetId}::uuid, ${input.plannedYear}::int, ${money(input.estimate)}::numeric, ${input.confidence}, ${input.note},
+      ${context.userId}::uuid)`);
+  const fromYear = previous.rows[0]?.planned_year;
+  await assetEvent(tx, context, input.assetId, {
+    eventType: "replacement_planned",
+    fromValue: fromYear === undefined ? null : String(fromYear),
+    toValue: String(input.plannedYear),
+    body: input.note,
+  });
+  await audit(tx, context, "asset.replacement_planned", input.assetId, { year: input.plannedYear, confidence: input.confidence });
 }
 
 // ---------------------------------------------------------------------------

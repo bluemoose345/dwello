@@ -207,9 +207,16 @@ administrator copies the link and sends it themselves.
   (`coveringWarranties`), so coverage is seen before anyone approves or pays.
 - Staff with `asset.view` see the assets of the properties their grants cover; `asset.manage` changes them. Owners
   see their own properties' assets read-only in the landlord portal, without notes, claim notes or work orders.
-  Tenants never see the register. The forecast groups current assets by install year plus expected life.
+  Tenants never see the register.
+- `assets.replacement_plans` (insert-only) holds the planned year, estimate and confidence; the latest row is the
+  plan and each change is a `replacement_planned` event. Planning never retires anything. The forecast groups current
+  assets by planned year, else install year plus expected life, and widens each estimate by its confidence
+  (`CONFIDENCE_SPREAD`: high ±10%, medium ±25%, low ±50%; unplanned assets count as low) into a range.
+- Repair or Replace (`modules/assets/analysis.ts`, pure, run in the browser) compares cost per year from today: the
+  repair over the years it buys plus upkeep, against the new asset over its life plus upkeep less savings. Past
+  spending is sunk and not an input; safety and warranty show beside the figures. Nothing is saved or decided.
 - Asset photos (`asset_files`) and documents (manuals, warranty paperwork) through `document_links`.
-- Deferred: QR labels, shared model specifications, repair versus replace analysis.
+- Deferred: QR labels, shared model specifications.
 
 ## Preventive maintenance (spec 10)
 

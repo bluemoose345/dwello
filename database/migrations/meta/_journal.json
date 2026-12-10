@@ -337,6 +337,20 @@
       "when": 1796885680947,
       "tag": "0047_record_documents_security",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796888778239,
+      "tag": "0048_replacement_plans",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796888779593,
+      "tag": "0049_replacement_plans_security",
+      "breakpoints": true
     }
   ]
 }

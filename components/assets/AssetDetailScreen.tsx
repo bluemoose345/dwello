@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Archive, Boxes, CalendarCheck, Camera, ClipboardList, FileCheck, Files, History, ShieldCheck } from "lucide-react";
+import { Archive, Boxes, CalendarCheck, Camera, ClipboardList, FileCheck, Files, History, RefreshCw, ShieldCheck } from "lucide-react";
 import { assetPlace } from "@/components/assets/AssetsScreen";
-import { ClaimForm, ClaimStatusForm, RetireAssetForm, WarrantyForm } from "@/components/assets/AssetForms";
+import { ClaimForm, ClaimStatusForm, ReplacementPlanForm, RetireAssetForm, WarrantyForm } from "@/components/assets/AssetForms";
+import { RepairOrReplace } from "@/components/assets/RepairOrReplace";
 import { PhotoGrid } from "@/components/maintenance/PhotoGrid";
 import { WorkOrderStatusBadge } from "@/components/maintenance/RequestBadges";
 import { formatDay } from "@/components/maintenance/WorkOrderTable";
@@ -19,7 +20,7 @@ import { DocumentsCard } from "@/components/documents/DocumentsCard";
 import { DocumentTable } from "@/components/documents/DocumentTable";
 import { listDocuments, staffOn } from "@/modules/documents/service";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
-import { formatMoney } from "@/modules/finance/money";
+import { formatMoney, moneyInput } from "@/modules/finance/money";
 import { localToday } from "@/modules/finance/quotes";
 import {
   ASSET_CATEGORY_LABELS,
@@ -30,6 +31,8 @@ import {
   ASSET_STATUS_TONES,
   CLAIM_STATUS_LABELS,
   CLAIM_STATUS_TONES,
+  CONFIDENCE_LABELS,
+  CONFIDENCE_TONES,
   COVERAGE_LABELS,
   WARRANTY_STATE_LABELS,
   WARRANTY_STATE_TONES,
@@ -66,10 +69,13 @@ export async function AssetDetailScreen({ slug, portal, assetId }: { slug: strin
   const currency = context.organization.currency;
   const timezone = context.organization.timezone;
   const today = localToday(timezone);
+  const thisYear = Number(today.slice(0, 4));
   const money = (cents: number | null) => (cents === null ? "–" : formatMoney(cents, currency));
   const dateTime = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: timezone });
   const claims: ClaimRow[] = asset.warranties.flatMap((warranty) => warranty.claims.map((claim) => ({ ...claim, provider: warranty.provider })));
   const active = asset.status !== "retired";
+  const estimate = asset.plan?.estimate ?? asset.replacementCost;
+  const remaining = asset.replacementYear === null ? null : asset.replacementYear - thisYear;
   const assetLink = (item: { id: string; reference: string; name: string }) => <Link href={`${assetsPath}/${item.id}`}>{`${item.reference} · ${item.name}`}</Link>;
 
   return (
@@ -134,14 +140,6 @@ export async function AssetDetailScreen({ slug, portal, assetId }: { slug: strin
                   <dt>Life</dt>
                   <dd>{asset.expectedLifeYears === null ? "–" : `${asset.expectedLifeYears} Years`}</dd>
                 </div>
-                <div>
-                  <dt>Replace By</dt>
-                  <dd>{asset.replacementYear ?? "–"}</dd>
-                </div>
-                <div>
-                  <dt>Replacement Cost</dt>
-                  <dd>{money(asset.replacementCost)}</dd>
-                </div>
                 {asset.retiredOn ? (
                   <div>
                     <dt>Retired</dt>
@@ -176,6 +174,65 @@ export async function AssetDetailScreen({ slug, portal, assetId }: { slug: strin
               ) : null}
             </div>
           </Card>
+
+          {active ? (
+            <Card title="Replacement" icon={<RefreshCw size={16} aria-hidden="true" />}>
+              <div className="dw-stack">
+                <dl className="dw-details">
+                  <div>
+                    <dt>Replace By</dt>
+                    <dd>
+                      <span className="dw-inline">
+                        {asset.replacementYear ?? "–"}
+                        {remaining === null ? null : remaining < 0 ? <Badge tone="danger">Past Due</Badge> : remaining === 0 ? <Badge tone="warning">This Year</Badge> : null}
+                      </span>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Estimate</dt>
+                    <dd>{money(estimate)}</dd>
+                  </div>
+                  {asset.plan ? (
+                    <div>
+                      <dt>Confidence</dt>
+                      <dd>
+                        <Badge tone={CONFIDENCE_TONES[asset.plan.confidence]}>{CONFIDENCE_LABELS[asset.plan.confidence]}</Badge>
+                      </dd>
+                    </div>
+                  ) : null}
+                  {remaining !== null && remaining > 0 ? (
+                    <div>
+                      <dt>Remaining Life</dt>
+                      <dd>{`${remaining} ${remaining === 1 ? "Year" : "Years"}`}</dd>
+                    </div>
+                  ) : null}
+                </dl>
+                {asset.plan?.note ? (
+                  <div className="dw-field">
+                    <span className="dw-field__label">Plan Notes</span>
+                    <div className="dw-text-block">{asset.plan.note}</div>
+                  </div>
+                ) : null}
+                {asset.canManage ? (
+                  <Disclosure label={asset.plan ? "Change Plan" : "Plan Replacement"}>
+                    <ReplacementPlanForm
+                      orgSlug={slug}
+                      assetId={asset.id}
+                      thisYear={thisYear}
+                      defaults={{ year: asset.replacementYear, estimate: estimate === null ? "" : moneyInput(estimate), confidence: asset.plan?.confidence ?? "medium" }}
+                    />
+                  </Disclosure>
+                ) : null}
+                <Disclosure label="Repair or Replace">
+                  <RepairOrReplace
+                    currency={currency}
+                    warranty={asset.warranty.state}
+                    defaults={{ replaceCost: estimate, replaceYears: asset.expectedLifeYears, repairYears: remaining !== null && remaining > 0 ? remaining : null }}
+                  />
+                </Disclosure>
+              </div>
+            </Card>
+          ) : null}
 
           {asset.photos.length > 0 || asset.canManage ? (
             <Card title={`Photos (${asset.photos.length})`} icon={<Camera size={16} aria-hidden="true" />}>

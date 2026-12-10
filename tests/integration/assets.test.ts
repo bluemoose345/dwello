@@ -16,6 +16,7 @@ import {
   getAsset,
   linkAsset,
   listAssets,
+  planReplacement,
   replacementForecast,
   replacementYear,
   retireAsset,
@@ -265,5 +266,46 @@ describeDb("assets and warranties", () => {
     expect(await covering(ids.pm, [ids.otherWorkOrder])).toEqual([]);
     await as(ids.pm, (tx, ctx) => unlinkAsset(tx, ctx, { workOrderId: ids.workOrder, assetId: furnace.id }));
     expect(await covering(ids.pm)).toEqual([]);
+  });
+
+  it("plans replacements, keeps earlier plans as history and forecasts a range", async () => {
+    const thisYear = Number(new Intl.DateTimeFormat("en-CA", { year: "numeric", timeZone: "UTC" }).format(new Date()));
+    const heater = await as(ids.pm, (tx, ctx) => createAsset(tx, ctx, { ...base, name: "Water Heater", category: "plumbing", location: `u:${ids.unitA1}` }));
+    const plan = (userId: string, fields: Record<string, string>) =>
+      as(userId, (tx, ctx) => planReplacement(tx, ctx, { assetId: heater.id, plannedYear: String(thisYear + 7), estimate: "1800", confidence: "high", ...fields }));
+
+    expect(await failure(plan(ids.pm, { plannedYear: String(thisYear - 1) }))).toBe("validation_failed");
+    expect(await failure(plan(ids.pm, { plannedYear: "soon" }))).toBe("validation_failed");
+    expect(await failure(plan(ids.pm, { estimate: "lots" }))).toBe("validation_failed");
+    expect(await failure(plan(ids.pm, { confidence: "certain" }))).toBe("validation_failed");
+    expect(await failure(plan(ids.tech, {}))).toBe("forbidden");
+    expect(await failure(plan(ids.landlord, {}))).toBe("not_found");
+    expect(await failure(plan(ids.tenant, {}))).toBe("not_found");
+
+    await plan(ids.pm, { plannedYear: String(thisYear + 6), estimate: "", confidence: "low" });
+    await plan(ids.pm, { note: "Anode rod worn." });
+    const detail = await as(ids.pm, (tx, ctx) => getAsset(tx, ctx, "manager", heater.id));
+    expect(detail).toMatchObject({ replacementYear: thisYear + 7, plan: { year: thisYear + 7, estimate: 180000, confidence: "high", note: "Anode rod worn." } });
+    const planned = detail!.events.filter((event) => event.eventType === "replacement_planned");
+    expect(planned.map((event) => [event.fromValue, event.toValue])).toEqual([
+      [String(thisYear + 6), String(thisYear + 7)],
+      [null, String(thisYear + 6)],
+    ]);
+    const owner = await as(ids.landlord, (tx, ctx) => getAsset(tx, ctx, "landlord", heater.id));
+    expect(owner?.plan).toMatchObject({ year: thisYear + 7, estimate: 180000, confidence: "high", note: null });
+    expect((await as(ids.pm, (tx, ctx) => listAssets(tx, ctx, "manager"))).find((item) => item.id === heater.id)?.replacementYear).toBe(thisYear + 7);
+
+    // The plan moves the asset out of 2030 (install year + life) into its planned year, at ±10% for high confidence.
+    const forecast = await as(ids.admin, (tx, ctx) => replacementForecast(tx, ctx, "manager"));
+    expect(forecast.find((row) => row.year === thisYear + 7)).toMatchObject({ count: 1, estimate: 180000, low: 162000, high: 198000, unestimated: 0 });
+    // Assets without a plan count as low confidence (±50%).
+    const unplanned = forecast.find((row) => row.year === 2030)!;
+    expect(unplanned).toMatchObject({ low: unplanned.estimate / 2, high: (unplanned.estimate * 3) / 2 });
+
+    // Retired assets can't be planned.
+    const retiredOn = `${thisYear}-01-01`;
+    await as(ids.pm, (tx, ctx) => retireAsset(tx, ctx, { assetId: heater.id, rowVersion: detail!.rowVersion, retiredOn, note: "Replaced early." }));
+    expect(await failure(plan(ids.pm, {}))).toBe("conflict");
+    expect((await as(ids.admin, (tx, ctx) => replacementForecast(tx, ctx, "manager"))).some((row) => row.year === thisYear + 7)).toBe(false);
   });
 });
