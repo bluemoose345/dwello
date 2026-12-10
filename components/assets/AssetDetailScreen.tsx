@@ -225,6 +225,7 @@ export async function AssetDetailScreen({ slug, portal, assetId }: { slug: strin
                 ) : null}
                 <Disclosure label="Repair or Replace">
                   <RepairOrReplace
+                    key={`${estimate ?? ""}-${asset.expectedLifeYears ?? ""}-${remaining ?? ""}`}
                     currency={currency}
                     warranty={asset.warranty.state}
                     defaults={{ replaceCost: estimate, replaceYears: asset.expectedLifeYears, repairYears: remaining !== null && remaining > 0 ? remaining : null }}
