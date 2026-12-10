@@ -91,6 +91,11 @@ export async function AssetDetailScreen({ slug, portal, assetId }: { slug: strin
           <span className="dw-inline">
             {active ? <Badge tone={ASSET_CONDITION_TONES[asset.condition]}>{ASSET_CONDITION_LABELS[asset.condition]}</Badge> : null}
             <Badge tone={ASSET_STATUS_TONES[asset.status]}>{ASSET_STATUS_LABELS[asset.status]}</Badge>
+            {portal === "manager" && active ? (
+              <ButtonLink href={`${assetsPath}/labels?asset=${asset.id}`} variant="secondary">
+                Print Label
+              </ButtonLink>
+            ) : null}
             {asset.canManage && active ? (
               <ButtonLink href={`${assetsPath}/${asset.id}/edit`} variant="secondary">
                 Edit

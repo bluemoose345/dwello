@@ -71,6 +71,15 @@ export async function AssetsScreen({ slug, portal, tab, filter }: { slug: string
             canManageModels(context) ? (
               <ButtonLink href={`${base}/models/new`}>Add Model</ButtonLink>
             ) : undefined
+          ) : portal === "manager" && registerTab ? (
+            <span className="dw-inline">
+              {data.items.length > 0 ? (
+                <ButtonLink href={`${base}/labels${propertyQuery}`} variant="secondary">
+                  Print Labels
+                </ButtonLink>
+              ) : null}
+              {canAddAssets(context) ? <ButtonLink href={`${base}/new`}>Add Asset</ButtonLink> : null}
+            </span>
           ) : portal === "manager" && canAddAssets(context) ? (
             <ButtonLink href={`${base}/new`}>Add Asset</ButtonLink>
           ) : undefined
