@@ -32,7 +32,8 @@ import {
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 export type RequestPriority = (typeof REQUEST_PRIORITIES)[number];
 
-const OPEN_STATUSES: readonly RequestStatus[] = ["submitted", "reviewing", "in_progress", "on_hold"];
+export const OPEN_REQUEST_STATUSES: readonly RequestStatus[] = ["submitted", "reviewing", "in_progress", "on_hold"];
+const OPEN_STATUSES = OPEN_REQUEST_STATUSES;
 const DUPLICATE_WINDOW_DAYS = 30;
 
 /** Status changes staff may make. Everything else is refused on the server. */

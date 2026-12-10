@@ -7,6 +7,7 @@ import { PORTALS, type Portal } from "@/server/authz/catalog";
 import { can, holdsAnywhere, holdsAsStaff, type AccessContext } from "@/server/authz/policy";
 import { canUseMessages } from "@/modules/messaging/service";
 import { canViewAutomation } from "@/modules/automation/service";
+import { canViewReports } from "@/modules/reports/service";
 
 export function portalBase(slug: string, portal: Portal): string {
   return `/o/${slug}/${PORTALS[portal].path}`;
@@ -37,6 +38,7 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
     ? [{ href: `${base}/invoices`, label: "Invoices", icon: "invoices", matchPrefix: true, count: counts.invoices, countKey: "invoices", countUnit: "To Verify" }]
     : [];
   const budgets: NavItem[] = holdsAnywhere(context, "budget.view") ? [{ href: `${base}/budgets`, label: "Budgets", icon: "budgets", matchPrefix: true }] : [];
+  const reports: NavItem[] = (portal === "manager" || portal === "landlord") && canViewReports(context, portal) ? [{ href: `${base}/reports`, label: "Reports", icon: "reports" }] : [];
   const documents: NavItem[] = (portal === "manager" ? holdsAsStaff(context, "document.view") : holdsAnywhere(context, "document.view"))
     ? [{ href: `${base}/documents`, label: "Documents", icon: "documents", matchPrefix: true }]
     : [];
@@ -64,6 +66,7 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
           : []),
         { href: `${base}/properties`, label: "Properties", icon: "properties", matchPrefix: true },
         ...(can(context, "membership.view") ? [{ href: `${base}/people`, label: "People", icon: "people" as const }] : []),
+        ...reports,
         ...(canViewAutomation(context) ? [{ href: `${base}/automation`, label: "Automation", icon: "automation" as const }] : []),
         notifications,
       ];
@@ -76,6 +79,7 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
         ...approvals,
         ...invoices,
         ...budgets,
+        ...reports,
         ...documents,
         { href: `${base}/properties`, label: "My Properties", icon: "properties", matchPrefix: true },
         notifications,

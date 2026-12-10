@@ -183,6 +183,16 @@ administrator copies the link and sends it themselves.
   organization-wide staff grant.
 - Deferred to Phase 6: custom rules, escalation chains, on-call rotas and quiet hours.
 
+## Reports (spec 9, 12.3)
+
+- Manager and landlord portals (`/reports`), one screen: requests, average response (created to triaged), jobs
+  completed and on time, invoiced, paid and outstanding, by property; contractors; open requests and work orders by age;
+  top categories and repeat problems (same unit and category twice or more in the period).
+- Every figure is an aggregate over what the caller may see with the permission that guards it: staff grants in the
+  manager portal, owned properties in the landlord portal (owners never see drafts). A section the caller has no
+  permission for is left out, not shown as zero. Periods are calendar ranges in the organization's time zone.
+- Deferred: CSV export, scheduled summaries and budget variance (budgets have their own screen).
+
 ## Notifications (spec 10)
 
 - In-app only for now (`messaging.notifications`). There is no worker on Vercel Hobby, so notifications are written in
