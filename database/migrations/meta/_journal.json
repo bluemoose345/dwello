@@ -428,6 +428,13 @@
       "when": 1796908321689,
       "tag": "0060_contractor_visit_replies",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1796910592911,
+      "tag": "0061_contractor_quotes_invoices",
+      "breakpoints": true
     }
   ]
 }

@@ -10,7 +10,7 @@ import { authorizedTotal } from "@/modules/finance/authority";
 import { creditedSql, invoiceBalance, paidSql } from "@/modules/finance/balances";
 import { localToday } from "@/modules/finance/quotes";
 import { workOrderEvent, type WorkOrderStatus } from "@/modules/maintenance/work-orders";
-import { notifyInvoiceVerifiers } from "@/modules/notifications/service";
+import { notifyInvoiceVerifiers, notifyJobContractor } from "@/modules/notifications/service";
 
 /**
  * Invoices (spec 6): what the contractor actually charged. Recorded against a
@@ -428,8 +428,11 @@ function recordError(issue: z.core.$ZodIssue | undefined) {
   }
 }
 
-/** Records a contractor's invoice against a work order and allocates it in full. */
-export async function recordInvoice(tx: Transaction, context: AccessContext, raw: unknown): Promise<{ id: string; reference: string }> {
+type InvoiceLine = { number: number; kind: (typeof lineInput.shape.kind.options)[number]; description: string; quantity: number; unitPrice: number; amount: number };
+export type ParsedInvoice = { input: z.infer<typeof recordInput>; lines: InvoiceLine[]; subtotal: number; tax: number; total: number };
+
+/** Checks an invoice's fields and lines (amounts in cents). */
+export function parseInvoice(raw: unknown): ParsedInvoice {
   const parsed = recordInput.safeParse(raw);
   if (!parsed.success) throw recordError(parsed.error.issues[0]);
   const input = parsed.data;
@@ -450,7 +453,13 @@ export async function recordInvoice(tx: Transaction, context: AccessContext, raw
   const total = subtotal + tax;
   if (total <= 0) throw validationFailed("The total must be more than zero.", { field: "lines" });
   if (total > MAX_CENTS) throw validationFailed("Enter amounts like 1250.00.", { field: "lines" });
+  return { input, lines, subtotal, tax, total };
+}
 
+/** Records a contractor's invoice against a work order and allocates it in full. */
+export async function recordInvoice(tx: Transaction, context: AccessContext, raw: unknown): Promise<{ id: string; reference: string }> {
+  const parsed = parseInvoice(raw);
+  const input = parsed.input;
   const locked = await tx.execute<{ id: string; property_id: string; contractor_id: string | null; title: string; reference: string }>(sql`
     select w.id, w.property_id, w.contractor_id, w.title, w.reference from maintenance.work_orders w where w.id = ${input.workOrderId}::uuid for update`);
   const workOrder = locked.rows[0];
@@ -463,6 +472,17 @@ export async function recordInvoice(tx: Transaction, context: AccessContext, raw
   if (!workOrder.contractor_id) throw new AppError("conflict", "Assign a contractor first.");
   const contractorId = workOrder.contractor_id;
 
+  return insertInvoice(tx, context, workOrder, contractorId, parsed);
+}
+
+/** Inserts an invoice for a locked work order and its contractor, allocates it in full and tells the verifiers. */
+export async function insertInvoice(
+  tx: Transaction,
+  context: AccessContext,
+  workOrder: { id: string; property_id: string; title: string },
+  contractorId: string,
+  { input, lines, subtotal, tax, total }: ParsedInvoice,
+): Promise<{ id: string; reference: string }> {
   const duplicate = await tx.execute<{ id: string }>(sql`
     select i.id from finance.invoices i
     where i.contractor_id = ${contractorId}::uuid and lower(i.external_reference) = lower(${input.externalReference}) and i.status <> 'voided'`);
@@ -528,7 +548,17 @@ async function review(tx: Transaction, context: AccessContext, invoiceId: string
     insert into finance.invoice_verifications (organization_id, invoice_id, outcome, checks, note, actor_user_id, created_at)
     values (${context.organization.id}::uuid, ${invoiceId}::uuid, ${outcome}, ${JSON.stringify(checks)}::jsonb, ${note}, ${context.userId}::uuid, clock_timestamp())`);
   await tx.execute(sql`update finance.invoices set status = ${outcome}, updated_by = ${context.userId}::uuid where id = ${invoiceId}::uuid`);
+  // The contractor hears the outcome on the job the invoice is for (status only, never the note).
+  const jobs = await tx.execute<{ work_order_id: string; external_reference: string }>(sql`
+    select a.work_order_id, i.external_reference from finance.invoice_allocations a
+    join finance.invoices i on i.id = a.invoice_id join maintenance.work_orders w on w.id = a.work_order_id
+    where a.invoice_id = ${invoiceId}::uuid and w.contractor_id = i.contractor_id`);
+  for (const job of jobs.rows) {
+    await notifyJobContractor(tx, context, { eventType: `invoice.${outcome}`, workOrderId: job.work_order_id, title: INVOICE_NOTICES[outcome], extra: job.external_reference });
+  }
 }
+
+const INVOICE_NOTICES: Record<InvoiceReviewOutcome, string> = { verified: "Invoice Verified", disputed: "Invoice Disputed", voided: "Invoice Void" };
 
 const reviewInput = z.object({
   invoiceId: z.uuid(),

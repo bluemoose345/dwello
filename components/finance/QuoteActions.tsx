@@ -73,15 +73,32 @@ function liveTotal(amounts: Record<MoneyField, string>): number | null {
  * Records the figures a contractor sent as the next version. A revision starts
  * from the latest version's figures; every save is kept.
  */
-export function QuoteVersionForm({ orgSlug, quoteId, latest, today, currency }: { orgSlug: string; quoteId: string; latest: QuoteVersionView | null; today: string; currency: string }) {
-  const [state, action, pending] = useActionState<QuoteActionState, FormData>(recordQuoteVersionAction, {});
+export function QuoteVersionForm({
+  orgSlug,
+  quoteId,
+  latest,
+  today,
+  currency,
+  contractor = false,
+  submit = recordQuoteVersionAction,
+}: {
+  orgSlug: string;
+  quoteId: string;
+  latest: QuoteVersionView | null;
+  today: string;
+  currency: string;
+  /** The contractor's own form: sent today, so no Received date. */
+  contractor?: boolean;
+  submit?: (state: QuoteActionState, formData: FormData) => Promise<QuoteActionState>;
+}) {
+  const [state, action, pending] = useActionState<QuoteActionState, FormData>(submit, {});
   const [open, setOpen] = useState(!latest);
   const [amounts, setAmounts] = useState(() => amountsFrom(latest, state.values));
   if (!open && !state.error) {
     return (
       <div className="dw-inline">
         <button type="button" className="dw-button dw-button--secondary dw-button--small" onClick={() => setOpen(true)}>
-          Record Revision
+          {contractor ? "Revise Quote" : "Record Revision"}
         </button>
       </div>
     );
@@ -94,7 +111,7 @@ export function QuoteVersionForm({ orgSlug, quoteId, latest, today, currency }: 
       <input type="hidden" name="quoteId" value={quoteId} />
       {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
       <div className="dw-form-grid dw-form-grid--3">
-        <Field id="quote-received" name="receivedOn" type="date" label="Received" defaultValue={values?.receivedOn ?? today} required />
+        {contractor ? null : <Field id="quote-received" name="receivedOn" type="date" label="Received" defaultValue={values?.receivedOn ?? today} required />}
         <Field id="quote-valid" name="validUntil" type="date" label="Valid Until" defaultValue={values?.validUntil ?? latest?.validUntil ?? ""} />
         <Field id="quote-number" name="externalReference" label="Quote Number" maxLength={100} defaultValue={values?.externalReference ?? latest?.externalReference ?? ""} />
       </div>
@@ -125,8 +142,8 @@ export function QuoteVersionForm({ orgSlug, quoteId, latest, today, currency }: 
         <Field id="quote-warranty" name="warranty" label="Warranty" maxLength={500} defaultValue={values?.warranty ?? latest?.warranty ?? ""} />
       </div>
       <div className="dw-inline">
-        <Submit pending={pending} pendingLabel="Saving…">
-          Save
+        <Submit pending={pending} pendingLabel={contractor ? "Sending…" : "Saving…"}>
+          {contractor ? "Send Quote" : "Save"}
         </Submit>
         {latest ? (
           <button type="button" className="dw-button dw-button--quiet" onClick={() => setOpen(false)}>

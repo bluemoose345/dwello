@@ -383,6 +383,13 @@ administrator copies the link and sends it themselves.
   the visit), starts work and marks it complete with a note (staff then verify). Staff with `work_order.manage` at the
   property are notified of each reply; contractor logins are notified of new jobs, visit changes and jobs cancelled,
   reopened or put on hold (portal `contractor`, checked with `actsForContractor` per recipient).
+- Quotes: `/contractor/quotes` lists quote requests sent to the company; the contractor sends figures as the next
+  quote version (received today; same rules as staff-recorded versions) and sees only its own versions and status
+  (Requested, Sent, Selected, Declined), never other bids or decision notes. Staff with `quote.manage` are notified;
+  the contractor is notified when a quote is requested or declined (notification resource `quote`).
+- Invoices: once work has started, the contractor sends an invoice for its own job (same checks as staff-recorded
+  invoices, received today). The job page lists the company's invoices on that job with status only; verifiers are
+  notified, and the contractor hears when an invoice is verified, disputed or voided (never the note).
 
 ## Styles
 

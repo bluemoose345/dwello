@@ -1,11 +1,16 @@
 import { Badge } from "@/components/ui/Badge";
-import { APPROVAL_STATUS_LABELS, APPROVAL_STATUS_TONES, INVOICE_STATUS_LABELS, INVOICE_STATUS_TONES, QUOTE_STATUS_LABELS, QUOTE_STATUS_TONES } from "@/modules/finance/labels";
+import { APPROVAL_STATUS_LABELS, APPROVAL_STATUS_TONES, CONTRACTOR_QUOTE_LABELS, INVOICE_STATUS_LABELS, INVOICE_STATUS_TONES, QUOTE_STATUS_LABELS, QUOTE_STATUS_TONES } from "@/modules/finance/labels";
 import type { ApprovalStatus } from "@/modules/finance/approvals";
 import type { InvoiceStatus } from "@/modules/finance/invoices";
 import type { QuoteStatus } from "@/modules/finance/quotes";
 
 export function QuoteStatusBadge({ status }: { status: QuoteStatus }) {
   return <Badge tone={QUOTE_STATUS_TONES[status]}>{QUOTE_STATUS_LABELS[status]}</Badge>;
+}
+
+/** Contractor portal: the company's own quote (Sent rather than Received). */
+export function ContractorQuoteBadge({ status }: { status: QuoteStatus }) {
+  return <Badge tone={QUOTE_STATUS_TONES[status]}>{CONTRACTOR_QUOTE_LABELS[status]}</Badge>;
 }
 
 /** Status, plus Expired while the latest version is past its Valid Until date and still open. */

@@ -17,7 +17,7 @@ import {
   type SelectedQuote,
 } from "@/modules/finance/authority";
 import { applyWorkOrderStatus, lockForManage, workOrderEvent, type LockedWorkOrder, type WorkOrderStatus } from "@/modules/maintenance/work-orders";
-import { linkedRequestIds, notifyAboutApproval, notifyAboutRequest } from "@/modules/notifications/service";
+import { linkedRequestIds, notifyAboutApproval, notifyAboutRequest, notifyQuoteContractor } from "@/modules/notifications/service";
 
 /**
  * Approvals (spec 6). When work is over the property's delegated limit, staff
@@ -657,6 +657,7 @@ export async function decideApproval(tx: Transaction, context: AccessContext, ra
         update finance.quotes set status = 'declined', selected_version_id = null, decision_note = ${`Approval declined: ${input.note}`.slice(0, 2000)},
           decided_at = now(), decided_by = ${context.userId}::uuid, updated_by = ${context.userId}::uuid
         where id = ${approval.quote_id}::uuid and status = 'selected'`);
+      await notifyQuoteContractor(tx, context, { eventType: "quote.declined", quoteId: approval.quote_id, title: "Quote Declined" });
     }
     await closeChangeOrder(tx, context, approval.change_order_id, "declined");
     await workOrderEvent(tx, context, workOrder.id, { eventType: "approval_declined", toValue: approval.reference, body: input.note });

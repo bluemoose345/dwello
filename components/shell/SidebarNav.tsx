@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AlarmClock, Archive, BarChart3, Bell, Boxes, CalendarCheck, Building2, CalendarDays, ClipboardCheck, ClipboardList, Files, HardHat, House, LayoutDashboard, MessageSquare, PiggyBank, Receipt, SearchCheck, Users, Wrench, type LucideIcon } from "lucide-react";
+import { AlarmClock, Archive, BarChart3, Bell, Boxes, CalendarCheck, Building2, CalendarDays, ClipboardCheck, ClipboardList, FileText, Files, HardHat, House, LayoutDashboard, MessageSquare, PiggyBank, Receipt, SearchCheck, Users, Wrench, type LucideIcon } from "lucide-react";
 
-export type NavIcon = "dashboard" | "properties" | "home" | "people" | "requests" | "work-orders" | "schedule" | "approvals" | "invoices" | "budgets" | "documents" | "messages" | "contractors" | "reports" | "automation" | "assets" | "preventive" | "inspections" | "notifications" | "backup";
+export type NavIcon = "dashboard" | "properties" | "home" | "people" | "requests" | "work-orders" | "schedule" | "approvals" | "invoices" | "budgets" | "documents" | "messages" | "contractors" | "reports" | "automation" | "assets" | "preventive" | "inspections" | "notifications" | "backup" | "quotes";
 type CountKey = "requests" | "schedule" | "approvals" | "invoices" | "messages" | "notifications";
 
 const ICONS: Record<NavIcon, LucideIcon> = {
@@ -29,6 +29,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   inspections: SearchCheck,
   notifications: Bell,
   backup: Archive,
+  quotes: FileText,
 };
 
 /** How often open tabs re-read the badges while visible. */
