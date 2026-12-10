@@ -6,6 +6,7 @@ import { emailDeps, emailRoute, sendEmail, type EmailDeps } from "@/modules/emai
 import { activeWorkspaces, publicAppUrl } from "@/modules/google/service";
 import { notificationPath, type NotificationResource } from "@/modules/notifications/service";
 import type { Portal } from "@/server/authz/catalog";
+import { APP_NAME } from "@/server/config/brand";
 
 /**
  * Daily Email (spec 10): once a day, a person who turned it on gets their new
@@ -83,7 +84,7 @@ export function digestText(items: Item[]): { subject: string; text: string } {
     if (item.link) lines.push(`  ${item.link}`);
   }
   const count = items.length;
-  return { subject: `Dwello: ${count} New ${count === 1 ? "Notification" : "Notifications"}`, text: lines.join("\n") };
+  return { subject: `${APP_NAME}: ${count} New ${count === 1 ? "Notification" : "Notifications"}`, text: lines.join("\n") };
 }
 
 /** Sends one person's daily email when they have anything new and unread. */

@@ -1,10 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "@/styles/styles.css";
+import { APP_NAME } from "@/server/config/brand";
 
 export const metadata: Metadata = {
-  title: { default: "Dwello", template: "%s | Dwello" },
-  description: "Dwello: property care, simplified.",
+  title: { default: APP_NAME, template: `%s | ${APP_NAME}` },
+  description: `${APP_NAME}: property care, simplified.`,
   robots: { index: false, follow: false },
 };
 

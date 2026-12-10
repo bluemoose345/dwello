@@ -59,7 +59,7 @@ describeDb("email through Resend for people without Google", () => {
     }
   });
 
-  it("sends as 'Name via Dwello' with replies to the person, only to the given address", async () => {
+  it("sends as 'Name via Dwellorz' with replies to the person, only to the given address", async () => {
     expect(await canSendEmail(ids.admin, off, db)).toBe(false);
     expect(await sendEmail(ids.admin, { to: "x@example.com", subject: "Hi", text: "Hi" }, off, db)).toEqual({ ok: false, error: "Email isn't set up." });
     expect(await emailRoute(ids.admin, deps, db)).toBe("dwello");
@@ -69,7 +69,7 @@ describeDb("email through Resend for people without Google", () => {
     const message = sent.at(-1)!;
     expect(message.url).toBe("https://api.resend.com/emails");
     expect(message.headers.Authorization).toBe("Bearer re_test_key");
-    expect(message.body.from).toBe("Rae Resend via Dwello <mail@dwello.example>");
+    expect(message.body.from).toBe("Rae Resend via Dwellorz <mail@dwello.example>");
     expect(message.body.to).toEqual(["Pat Pipes Lee <pat@plumbing.example>"]);
     expect(message.body.reply_to).toMatch(/^rae\.resend\..+@example\.test$/u);
     expect(message.body.subject).toBe("WO-000001: Bcc: evil@example.com");
@@ -96,7 +96,7 @@ describeDb("email through Resend for people without Google", () => {
     expect(sent.length).toBe(before + 1);
     const message = sent.at(-1)!;
     expect(message.body.to[0]).toBe(`Rae Resend <${message.body.reply_to}>`);
-    expect(message.body.subject).toBe("Dwello: 1 New Notification");
+    expect(message.body.subject).toBe("Dwellorz: 1 New Notification");
     expect(message.body.text).toContain("Quote Received");
     expect(await sendDigest(ids.admin, deps, db)).toBe("empty");
     // Without any way to send, nothing goes out.

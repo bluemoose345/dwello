@@ -64,8 +64,8 @@ export async function PreventiveScreen({ slug, portal, tab, propertyId, view }: 
   return (
     <>
       <PageHeader
-        title="Preventive Maintenance"
-        breadcrumbs={[{ label: "Dashboard", href: portalBase(slug, portal) }, { label: "Preventive Maintenance" }]}
+        title="Maintenance"
+        breadcrumbs={[{ label: "Dashboard", href: portalBase(slug, portal) }, { label: "Maintenance" }]}
         actions={portal === "manager" && canAddSchedules(context) ? <ButtonLink href={`${base}/new`}>Add Schedule</ButtonLink> : undefined}
       />
       <TabLinks

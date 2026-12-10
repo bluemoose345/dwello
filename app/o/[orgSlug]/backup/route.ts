@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { requirePortal } from "@/server/auth/workspace";
 import { canExportWorkspace, writeWorkspaceBackup } from "@/server/backup/export";
 import { localToday } from "@/modules/finance/quotes";
+import { APP_NAME } from "@/server/config/brand";
 
 /** Backups can be large; the zip is streamed (no 4.5 MB response cap) within the function's time limit. */
 export const maxDuration = 300;
@@ -11,7 +12,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ org
   const { orgSlug } = await params;
   const { context } = await requirePortal(orgSlug, "manager");
   if (!canExportWorkspace(context)) notFound();
-  const fileName = `dwello-${context.organization.slug}-${localToday(context.organization.timezone)}.zip`;
+  const fileName = `${APP_NAME.toLowerCase()}-${context.organization.slug}-${localToday(context.organization.timezone)}.zip`;
   const body = new ReadableStream<Uint8Array>({
     async start(controller) {
       try {

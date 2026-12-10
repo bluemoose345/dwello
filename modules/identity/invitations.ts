@@ -8,6 +8,7 @@ import { AppError, forbidden, notFoundError, validationFailed } from "@/server/h
 import { invitations, organizationMemberships, parties, partyUsers, roles, users } from "@/modules/identity/schema";
 import { properties } from "@/modules/portfolio/schema";
 import { INVITATION_LIFETIME_DAYS, hashInvitationToken, invitationPath, newInvitationToken } from "@/modules/identity/invitation-tokens";
+import { APP_NAME } from "@/server/config/brand";
 
 /**
  * Invitations, administrator side (spec 3). Everything runs inside withScope()
@@ -649,11 +650,11 @@ export async function invitationEmail(
       invitationId: input.invitationId,
       to: row.email,
       toName: row.display_name,
-      subject: `Join ${organization} on Dwello`,
+      subject: `Join ${organization} on ${APP_NAME}`,
       text: [
         greeting,
         "",
-        `${inviter} invited you to ${organization} on Dwello as ${role}.`,
+        `${inviter} invited you to ${organization} on ${APP_NAME} as ${role}.`,
         "",
         "Accept the invitation:",
         `${input.origin}${invitationPath(input.token)}`,

@@ -46,7 +46,7 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
   const reports: NavItem[] = (portal === "manager" || portal === "landlord") && canViewReports(context, portal) ? [{ href: `${base}/reports`, label: "Reports", icon: "reports" }] : [];
   const assets: NavItem[] = (portal === "manager" || portal === "landlord") && canViewAssets(context, portal) ? [{ href: `${base}/assets`, label: "Assets", icon: "assets", matchPrefix: true }] : [];
   if ((portal === "manager" || portal === "landlord") && canViewPreventive(context, portal)) {
-    assets.push({ href: `${base}/preventive`, label: "Preventive Maintenance", icon: "preventive", matchPrefix: true });
+    assets.push({ href: `${base}/preventive`, label: "Maintenance", icon: "preventive", matchPrefix: true });
   }
   const inspections: NavItem[] = canViewInspections(context, portal) ? [{ href: `${base}/inspections`, label: "Inspections", icon: "inspections", matchPrefix: true }] : [];
   if (portal !== "tenant") assets.push(...inspections);

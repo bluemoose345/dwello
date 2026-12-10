@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { optionalEnv } from "@/server/config/env";
 import { headerText } from "@/server/google/mime";
+import { APP_NAME } from "@/server/config/brand";
 
 /**
  * Resend (spec 10): Dwello's own sender for people who haven't connected
@@ -58,7 +59,7 @@ export async function sendWithResend(config: ResendConfig, email: ResendEmail, f
     method: "POST",
     headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      from: mailbox(config.from, email.fromName ? `${email.fromName} via Dwello` : "Dwello"),
+      from: mailbox(config.from, email.fromName ? `${email.fromName} via ${APP_NAME}` : APP_NAME),
       to: [mailbox(email.to, email.toName)],
       ...(email.replyTo ? { reply_to: email.replyTo } : {}),
       subject: headerText(email.subject),
