@@ -273,14 +273,14 @@ export async function getApproval(tx: Transaction, context: AccessContext, appro
   };
 }
 
-/** Everything the work order's Authorization card needs (staff only). */
+/** Everything the work order's Authorization card needs (staff who may see approvals). */
 export async function workOrderAuthorization(
   tx: Transaction,
   context: AccessContext,
   workOrder: { id: string; propertyId: string; priority: string; status: WorkOrderStatus },
 ): Promise<WorkOrderAuthorization | null> {
   const target = property(workOrder.propertyId);
-  if (accessBasis(context, "work_order.view", target) !== "staff") return null;
+  if (accessBasis(context, "approval.view", target) !== "staff") return null;
   const ledger = await tx.execute<{
     id: string;
     kind: AuthorizationKind;

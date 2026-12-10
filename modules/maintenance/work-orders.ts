@@ -65,6 +65,9 @@ const uuidArray = (ids: Iterable<string>) => `{${[...ids].join(",")}}`;
 const textArray = (values: readonly string[]) => `{${values.join(",")}}`;
 const versionConflict = () => new AppError("version_conflict", "This work order changed. Refresh the page.");
 
+/** Timeline entries that carry amounts; shown only to staff who may see approvals. */
+const FINANCIAL_EVENT_TYPES = ["authorized", "approval_requested", "approval_approved", "approval_declined", "approval_info_requested", "approval_withdrawn"] as const;
+
 function staffBasis(context: AccessContext, permission: PermissionCode, propertyId: string): boolean {
   return accessBasis(context, permission, { kind: "property", propertyId }) === "staff";
 }
@@ -253,7 +256,10 @@ export async function getWorkOrder(tx: Transaction, context: AccessContext, work
   }>(sql`
     select e.id, e.event_type, e.body, e.from_value, e.to_value, up.display_name as actor_name, e.created_at
     from maintenance.work_order_events e left join identity.user_profiles up on up.user_id = e.actor_user_id
-    where e.work_order_id = ${workOrderId}::uuid order by e.created_at, e.id`);
+    where e.work_order_id = ${workOrderId}::uuid ${
+      staffBasis(context, "approval.view", row.property_id) ? sql`` : sql`and e.event_type not in (${sql.join(FINANCIAL_EVENT_TYPES.map((type) => sql`${type}`), sql`, `)})`
+    }
+    order by e.created_at, e.id`);
 
   const canManage = staffBasis(context, "work_order.manage", row.property_id);
   return {

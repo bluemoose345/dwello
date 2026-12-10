@@ -35,7 +35,7 @@ describeDb("approvals", () => {
   let db: Database;
   let pool: Pool;
   const ids = {} as Record<
-    "org" | "otherOrg" | "admin" | "pm" | "mc" | "accounts" | "landlord" | "otherLandlord" | "tenant" | "otherAdmin" | "propA" | "propB" | "propC" | "unitA1" | "acme" | "beta",
+    "org" | "otherOrg" | "admin" | "pm" | "mc" | "assistant" | "accounts" | "landlord" | "otherLandlord" | "tenant" | "otherAdmin" | "propA" | "propB" | "propC" | "unitA1" | "acme" | "beta",
     string
   >;
 
@@ -63,6 +63,7 @@ describeDb("approvals", () => {
     ids.pm = await staff("Approval Manager", "property_manager", { propertyId: ids.propA });
     ids.mc = await staff("Approval Coordinator", "maintenance_coordinator", { propertyId: ids.propA });
     ids.accounts = await staff("Approval Accounts", "accounts_officer");
+    ids.assistant = await staff("Approval Assistant", "admin_assistant");
     ids.landlord = await staff("Approval Landlord", "landlord");
     const owner = await linkParty(db, ids.org, ids.landlord, "Approval Landlord");
     await db.insert(propertyOwnerships).values({ organizationId: ids.org, propertyId: ids.propA, ownerPartyId: owner, startsOn: "2020-01-01" });
@@ -137,6 +138,11 @@ describeDb("approvals", () => {
       ["selected", "Best value."],
       ["declined", "Another quote selected."],
     ]);
+    // Staff without approval access see the work order but no amounts.
+    const assistantView = (await as(ids.assistant, (tx, context) => getWorkOrder(tx, context, id)))!;
+    expect(assistantView.events.some((event) => event.eventType === "authorized")).toBe(false);
+    expect((await workOrder(id)).events.some((event) => event.eventType === "authorized")).toBe(true);
+    expect(await as(ids.assistant, (tx, context) => workOrderAuthorization(tx, context, assistantView))).toBeNull();
     // Only the selected contractor can be assigned.
     const current = await workOrder(id);
     await as(ids.pm, (tx, context) => assignContractor(tx, context, { workOrderId: id, contractorId: ids.acme, rowVersion: current.rowVersion }));
