@@ -397,6 +397,17 @@ export const CALENDAR_SOURCE_TYPES = ["visit", "inspection", "service"] as const
  * The refresh token is AES-256-GCM ciphertext bound to the user id; the key
  * lives only in the app's environment, never in the database.
  */
+/** A person's own email settings (self only; no other member reads them). */
+export const emailSettings = identity.table("email_settings", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id),
+  /** Daily email of new notifications to the person's own address. Off until they turn it on. */
+  dailyEmail: boolean("daily_email").notNull().default(false),
+  dailyEmailSentAt: timestamp("daily_email_sent_at", { withTimezone: true }),
+  ...timestamps(),
+});
+
 export const googleConnections = identity.table(
   "google_connections",
   {

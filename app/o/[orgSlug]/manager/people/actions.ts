@@ -5,7 +5,7 @@ import { appOrigin } from "@/server/auth/redirects";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { AppError } from "@/server/http/errors";
 import { createInvitation, invitationEmail, recordInvitationEmailed, renewInvitationLink, revokeInvitation, type InvitationResult } from "@/modules/identity/invitations";
-import { sendAsUser } from "@/modules/google/mail";
+import { sendEmail } from "@/modules/email/outgoing";
 import { publicAppUrl } from "@/modules/google/service";
 import { invitationPath } from "@/modules/identity/invitation-tokens";
 
@@ -124,7 +124,7 @@ export async function emailInvitationAction(_previous: InvitationEmailState, for
     const origin = publicAppUrl() ?? (await appOrigin());
     const built = await inWorkspace(context, (tx) => invitationEmail(tx, context, { invitationId, token: text(formData, "token", 64), origin }));
     if (!built.ok) return { error: built.error.message };
-    const sent = await sendAsUser(context.userId, built.email);
+    const sent = await sendEmail(context.userId, built.email);
     if (!sent.ok) return { error: sent.error };
     await inWorkspace(context, (tx) => recordInvitationEmailed(tx, context, invitationId));
     return { sent: true };
