@@ -18,6 +18,8 @@ export const AUTOMATION_RULES = [
   "overdue_invoices",
   "follow_ups",
   "visit_reminders",
+  "service_due",
+  "warranties_expiring",
 ] as const;
 export type AutomationRule = (typeof AUTOMATION_RULES)[number];
 export const MAX_RULE_DAYS = 60;

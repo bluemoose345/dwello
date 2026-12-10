@@ -281,6 +281,20 @@
       "when": 1796875615881,
       "tag": "0039_assets_security",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796876609099,
+      "tag": "0040_preventive",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796876612742,
+      "tag": "0041_preventive_security",
+      "breakpoints": true
     }
   ]
 }

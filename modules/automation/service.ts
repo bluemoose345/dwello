@@ -16,6 +16,7 @@ import { canDecideApprovals } from "@/modules/finance/approvals";
 import { requestBasis } from "@/modules/maintenance/requests";
 import { ACTIVE_ASSIGNMENT_STATUSES, OPEN_WORK_ORDER_STATUSES } from "@/modules/maintenance/work-orders";
 import { staffOnLog } from "@/modules/messaging/contact-log";
+import { generateOccurrences } from "@/modules/preventive/service";
 import { formatWindow } from "@/components/maintenance/format";
 
 /**
@@ -35,6 +36,8 @@ export const RULE_DEFAULT_DAYS: Record<AutomationRule, number> = {
   overdue_invoices: 1,
   follow_ups: 0,
   visit_reminders: 1,
+  service_due: 7,
+  warranties_expiring: 30,
 };
 
 /** At most this many reminders per rule per person per run; the rest follow on later runs. */
@@ -57,6 +60,8 @@ export interface ReminderHistoryItem {
 
 export interface RunSummary {
   members: number;
+  /** Preventive maintenance occurrences created. */
+  generated: number;
   sent: number;
   failed: number;
 }
@@ -291,6 +296,52 @@ async function visitReminders(tx: Transaction, { context, days, now, today }: Ru
     });
 }
 
+/** Preventive maintenance due within `days` that has no work order yet. */
+async function serviceDue(tx: Transaction, { context, days, today }: RuleInput): Promise<Due[]> {
+  const scope = staffClause(context, "preventive.manage", sql`s.property_id`);
+  if (!scope) return [];
+  const result = await tx.execute<{ id: string; schedule_id: string; name: string; due_on: string; place: string }>(sql`
+    select o.id, s.id as schedule_id, s.name, o.due_on::text as due_on, p.name || coalesce(' · ' || u.unit_number, '') as place
+    from preventive.service_occurrences o
+    join preventive.service_schedules s on s.id = o.schedule_id
+    join portfolio.properties p on p.id = s.property_id
+    left join portfolio.units u on u.id = s.unit_id
+    where o.status = 'open' and o.due_on <= ${today}::date + ${days}::int and s.status = 'active' and ${scope}
+    order by o.due_on, s.name limit ${PER_RULE}`);
+  return result.rows.map((row) => ({
+    rule: "service_due",
+    resourceId: row.id,
+    dueKey: row.due_on,
+    label: clip(row.name, 120),
+    portal: "manager",
+    title: row.due_on < today ? "Service Overdue" : "Service Due",
+    detail: clip(`${row.name} · ${row.place}`, MAX_DETAIL),
+    target: { type: "service_schedule", id: row.schedule_id },
+  }));
+}
+
+/** Warranties ending within `days` on current assets, unless a later warranty already follows. */
+async function warrantiesExpiring(tx: Transaction, { context, days, today }: RuleInput): Promise<Due[]> {
+  const scope = staffClause(context, "asset.manage", sql`a.property_id`);
+  if (!scope) return [];
+  const result = await tx.execute<{ id: string; asset_id: string; reference: string; name: string; provider: string; ends_on: string }>(sql`
+    select w.id, a.id as asset_id, a.reference, a.name, w.provider, w.ends_on::text as ends_on
+    from assets.warranties w join assets.assets a on a.id = w.asset_id
+    where a.status <> 'retired' and w.ends_on between ${today}::date and ${today}::date + ${days}::int and ${scope}
+      and not exists (select 1 from assets.warranties later where later.asset_id = w.asset_id and later.ends_on > w.ends_on)
+    order by w.ends_on, a.reference limit ${PER_RULE}`);
+  return result.rows.map((row) => ({
+    rule: "warranties_expiring",
+    resourceId: row.id,
+    dueKey: row.ends_on,
+    label: row.reference,
+    portal: "manager",
+    title: "Warranty Expiring",
+    detail: clip(`${row.reference} · ${row.name} · ${row.provider}`, MAX_DETAIL),
+    target: { type: "asset", id: row.asset_id },
+  }));
+}
+
 const RULES: Record<AutomationRule, (tx: Transaction, input: RuleInput) => Promise<Due[]>> = {
   unreviewed_requests: unreviewedRequests,
   overdue_work_orders: overdueWorkOrders,
@@ -299,6 +350,8 @@ const RULES: Record<AutomationRule, (tx: Transaction, input: RuleInput) => Promi
   overdue_invoices: overdueInvoices,
   follow_ups: followUps,
   visit_reminders: visitReminders,
+  service_due: serviceDue,
+  warranties_expiring: warrantiesExpiring,
 };
 
 /**
@@ -361,8 +414,22 @@ export async function runReminders(options: { organizationId?: string; now?: Dat
     );
     return result.rows;
   }, database);
-  const summary: RunSummary = { members: members.length, sent: 0, failed: 0 };
+  const summary: RunSummary = { members: members.length, generated: 0, sent: 0, failed: 0 };
   for (const member of members) {
+    // Due preventive work first, so it can be reminded about in the same run.
+    try {
+      summary.generated += await withScope(
+        { userId: member.user_id, organizationId: member.organization_id },
+        async (tx) => {
+          const context = await loadAccessContext(tx, member.user_id, member.organization_id);
+          return context ? generateOccurrences(tx, context, now) : 0;
+        },
+        database,
+      );
+    } catch (error) {
+      summary.failed += 1;
+      console.error("automation: preventive run failed for a member", { organizationId: member.organization_id, error: error instanceof Error ? error.message : "unknown" });
+    }
     try {
       summary.sent += await withScope(
         { userId: member.user_id, organizationId: member.organization_id },

@@ -12,3 +12,4 @@ export * from "@/modules/finance/schema";
 export * from "@/modules/messaging/schema";
 export * from "@/modules/automation/schema";
 export * from "@/modules/assets/schema";
+export * from "@/modules/preventive/schema";

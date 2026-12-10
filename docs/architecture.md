@@ -208,6 +208,20 @@ administrator copies the link and sends it themselves.
   Tenants never see the register. The forecast groups current assets by install year plus expected life.
 - Deferred: asset documents and photos, QR labels, shared model specifications, repair versus replace analysis.
 
+## Preventive maintenance (spec 10)
+
+- `preventive.service_schedules` targets a property, unit or asset and repeats on a fixed interval from its first due
+  date, in chosen months (on the start date's day), or a set time after the last one was done
+  (`modules/preventive/recurrence.ts`, pure and unit-tested). Missed periods are not back-filled: the latest due date
+  that has passed becomes one overdue occurrence.
+- `preventive.service_occurrences` is one due date, unique per schedule and date. The daily run (the same cron as the
+  reminders) creates occurrences once they are within the schedule's days ahead, running as each member who holds
+  `preventive.manage` for the property; the unique key makes the first one win. When the schedule asks, that member
+  also creates the work order, if they hold `work_order.manage` there (a savepoint keeps a refused work order from
+  stopping the run). A work order's completion completes its occurrence; a cancelled one reopens it.
+- Staff act on what is due: Create Work Order, Done or Skip. Owners see their properties' schedules read-only, without
+  draft work orders. Reminder rules `service_due` (no work order yet) and `warranties_expiring` join the automation set.
+
 ## Notifications (spec 10)
 
 - In-app only for now (`messaging.notifications`). There is no worker on Vercel Hobby, so notifications are written in
