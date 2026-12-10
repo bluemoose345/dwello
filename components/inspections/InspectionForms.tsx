@@ -2,6 +2,7 @@
 
 import { Fragment, startTransition, useActionState, useState, type FormEvent } from "react";
 import {
+  addResultPhotosAction,
   cancelInspectionAction,
   findingRequestAction,
   respondInspectionAction,
@@ -14,6 +15,7 @@ import {
 import { Alert } from "@/components/ui/Alert";
 import { Card } from "@/components/ui/Card";
 import { Field } from "@/components/ui/Field";
+import { PhotoUploadForm } from "@/components/ui/PhotoUploadForm";
 import { SelectField } from "@/components/ui/SelectField";
 import { TextAreaField } from "@/components/ui/TextAreaField";
 import { CONDITION_LABELS, INSPECTION_TYPE_LABELS, OVERALL_LABELS } from "@/modules/inspections/labels";
@@ -338,5 +340,20 @@ export function ResponseForm({ orgSlug, inspectionId }: { orgSlug: string; inspe
         <Submit pending={pending} label="Send" pendingLabel="Sending…" />
       </div>
     </form>
+  );
+}
+
+/** Photos for one checklist item, chosen from the list. */
+export function ResultPhotosForm({ orgSlug, items }: { orgSlug: string; items: Option[] }) {
+  return (
+    <PhotoUploadForm id="result-photos" action={addResultPhotosAction} fields={{ orgSlug }}>
+      <SelectField id="photo-item" name="resultId" label="Item" defaultValue={items[0]?.value} required>
+        {items.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </SelectField>
+    </PhotoUploadForm>
   );
 }

@@ -3,6 +3,7 @@ import { check, date, foreignKey, index, integer, numeric, pgSchema, text, times
 import { actorColumns, timestamps } from "@/server/db/columns";
 import { organizations, users } from "@/modules/identity/schema";
 import { properties, units } from "@/modules/portfolio/schema";
+import { files } from "@/modules/documents/schema";
 
 /**
  * Asset register and warranties (spec 10, 12.1). An asset sits at a property
@@ -191,5 +192,26 @@ export const workOrderAssets = assets.table(
     check("work_order_assets_removed_pair", sql`(${t.removedAt} is null) = (${t.removedBy} is null)`),
     index("work_order_assets_asset_idx").on(t.organizationId, t.assetId),
     foreignKey({ name: "work_order_assets_asset_fk", columns: [t.organizationId, t.assetId], foreignColumns: [assetItems.organizationId, assetItems.id] }),
+  ],
+);
+
+/** Photos of an asset (nameplate, condition). Insert-only. */
+export const assetFiles = assets.table(
+  "asset_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    assetId: uuid("asset_id").notNull(),
+    fileId: uuid("file_id").notNull(),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("asset_files_file_key").on(t.organizationId, t.fileId),
+    index("asset_files_asset_idx").on(t.organizationId, t.assetId),
+    foreignKey({ name: "asset_files_asset_fk", columns: [t.organizationId, t.assetId], foreignColumns: [assetItems.organizationId, assetItems.id] }),
+    foreignKey({ name: "asset_files_file_fk", columns: [t.organizationId, t.fileId], foreignColumns: [files.organizationId, files.id] }),
   ],
 );

@@ -5,7 +5,9 @@ import { redirect } from "next/navigation";
 import { portalBase } from "@/components/shell/PortalLayout";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { AppError, notFoundError } from "@/server/http/errors";
+import { PhotoRejected, photosFromForm } from "@/server/storage/images";
 import {
+  addResultPhotos,
   cancelInspection,
   completeInspection,
   createFindingRequest,
@@ -43,6 +45,7 @@ async function portalContext(formData: FormData, portal: "manager" | "tenant") {
 }
 
 function failure(error: unknown, values?: Record<string, string>): InspectionActionState {
+  if (error instanceof PhotoRejected) return { error: error.message, values };
   if (error instanceof AppError && error.status < 500) return { error: error.message, values };
   throw error;
 }
@@ -155,4 +158,18 @@ export async function respondInspectionAction(_previous: InspectionActionState, 
   }
   refresh();
   return { done: Date.now() };
+}
+
+export async function addResultPhotosAction(_previous: InspectionActionState, formData: FormData): Promise<InspectionActionState> {
+  const values = { resultId: text(formData, "resultId", 64) };
+  try {
+    const { context } = await portalContext(formData, "manager");
+    const photos = await photosFromForm(formData);
+    if (photos.length === 0) return { error: "Choose a photo.", values };
+    await inWorkspace(context, (tx) => addResultPhotos(tx, context, values.resultId, photos));
+  } catch (error) {
+    return failure(error, values);
+  }
+  refresh();
+  return { done: Date.now(), values };
 }

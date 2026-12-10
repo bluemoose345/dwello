@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertTriangle, ClipboardCheck, MessageSquare } from "lucide-react";
-import { CancelInspectionButton, FindingRequestForm, ResponseForm, ResultsForm } from "@/components/inspections/InspectionForms";
+import { AlertTriangle, Camera, ClipboardCheck, MessageSquare } from "lucide-react";
+import { CancelInspectionButton, FindingRequestForm, ResponseForm, ResultPhotosForm, ResultsForm } from "@/components/inspections/InspectionForms";
+import { PhotoGrid } from "@/components/maintenance/PhotoGrid";
 import { dayIn, inspectionPlace } from "@/components/inspections/InspectionsScreen";
 import { formatDay } from "@/components/maintenance/WorkOrderTable";
 import { PageHeader } from "@/components/shell/PageHeader";
@@ -57,6 +58,9 @@ export async function InspectionDetailScreen({ slug, portal, inspectionId }: { s
   const compare = inspection.moveInReference !== null;
   const issues = inspection.results.filter((line) => line.result === "issue");
   const staff = portal === "manager";
+  const itemName = (line: ResultView) => (line.section ? `${line.section} · ${line.label}` : line.label);
+  const photographed = inspection.results.filter((line) => line.photos.length > 0);
+  const photoCount = photographed.reduce((sum, line) => sum + line.photos.length, 0);
 
   return (
     <>
@@ -117,6 +121,20 @@ export async function InspectionDetailScreen({ slug, portal, inspectionId }: { s
       </Card>
 
       {editing ? (
+        <Card title={`Photos (${photoCount})`} icon={<Camera size={16} aria-hidden="true" />}>
+          <div className="dw-stack">
+            {photographed.map((line) => (
+              <div key={line.id} className="dw-stack-sm">
+                <span className="dw-field__label">{itemName(line)}</span>
+                <PhotoGrid photos={line.photos} orgSlug={slug} />
+              </div>
+            ))}
+            <ResultPhotosForm orgSlug={slug} items={inspection.results.map((line) => ({ value: line.id, label: itemName(line) }))} />
+          </div>
+        </Card>
+      ) : null}
+
+      {editing ? (
         <ResultsForm
           orgSlug={slug}
           inspectionId={inspection.id}
@@ -155,13 +173,19 @@ export async function InspectionDetailScreen({ slug, portal, inspectionId }: { s
                       <td>
                         <ResultBadge result={line.result} condition={line.condition} />
                       </td>
-                      <td className="dw-table__text">{line.note ?? "–"}</td>
+                      <td>
+                        <div className="dw-stack-sm">
+                          <span className="dw-table__text">{line.note ?? (line.photos.length > 0 ? null : "–")}</span>
+                          {line.photos.length > 0 ? <PhotoGrid photos={line.photos} orgSlug={slug} /> : null}
+                        </div>
+                      </td>
                       {compare ? (
                         <td>
                           {line.moveIn ? (
                             <div>
                               <ResultBadge result={line.moveIn.result} condition={line.moveIn.condition} />
                               {line.moveIn.note ? <span className="dw-table__secondary">{line.moveIn.note}</span> : null}
+                              {line.moveIn.photos.length > 0 ? <PhotoGrid photos={line.moveIn.photos} orgSlug={slug} /> : null}
                             </div>
                           ) : (
                             "–"
@@ -184,7 +208,7 @@ export async function InspectionDetailScreen({ slug, portal, inspectionId }: { s
               <li key={line.id} className="dw-stack-sm">
                 <div className="dw-between">
                   <div>
-                    <strong>{line.section ? `${line.section} · ${line.label}` : line.label}</strong>
+                    <strong>{itemName(line)}</strong>
                     {line.action ? <span className="dw-table__secondary">{line.action}</span> : null}
                   </div>
                   <span className="dw-inline">

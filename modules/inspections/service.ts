@@ -9,6 +9,8 @@ import { localToday } from "@/modules/finance/quotes";
 import { REQUEST_CATEGORIES, REQUEST_PRIORITIES } from "@/modules/maintenance/schema";
 import { createRequest } from "@/modules/maintenance/requests";
 import { notifications } from "@/modules/notifications/schema";
+import { linkedPhotos, photoKey, storePhotos } from "@/modules/documents/photos";
+import type { ProcessedPhoto } from "@/server/storage/images";
 import {
   INSPECTION_TYPES,
   MAX_TEMPLATE_ITEMS,
@@ -344,9 +346,12 @@ export interface ResultView {
   action: string | null;
   dueOn: string | null;
   request: { id: string; reference: string } | null;
+  photos: PhotoRef[];
   /** The same item on the unit's last completed move-in inspection (move-out only). */
-  moveIn: { result: ResultValue; condition: ResultCondition | null; note: string | null } | null;
+  moveIn: { result: ResultValue; condition: ResultCondition | null; note: string | null; photos: PhotoRef[] } | null;
 }
+
+export type PhotoRef = { id: string; width: number | null; height: number | null };
 
 export interface InspectionDetail extends InspectionListItem {
   unitId: string | null;
@@ -363,6 +368,12 @@ export interface InspectionDetail extends InspectionListItem {
   forHousehold: boolean;
   canManage: boolean;
   canRespond: boolean;
+}
+
+function photosByResult(photos: Awaited<ReturnType<typeof linkedPhotos>>): Map<string, PhotoRef[]> {
+  const byResult = new Map<string, PhotoRef[]>();
+  for (const photo of photos) byResult.set(photo.ownerId, [...(byResult.get(photo.ownerId) ?? []), { id: photo.id, width: photo.width, height: photo.height }]);
+  return byResult;
 }
 
 export async function getInspection(tx: Transaction, context: AccessContext, portal: InspectionPortal, inspectionId: string): Promise<InspectionDetail | null> {
@@ -419,11 +430,15 @@ export async function getInspection(tx: Transaction, context: AccessContext, por
     const before = previous.rows[0];
     if (before) {
       moveInReference = before.reference;
-      const lines = await tx.execute<{ section: string | null; label: string; result: ResultValue; condition: ResultCondition | null; note: string | null }>(sql`
-        select section, label, result, condition, note from inspections.results where inspection_id = ${before.id}::uuid`);
-      for (const line of lines.rows) moveIn.set(`${line.section ?? ""}|${line.label}`, { result: line.result, condition: line.condition, note: line.note });
+      const lines = await tx.execute<{ id: string; section: string | null; label: string; result: ResultValue; condition: ResultCondition | null; note: string | null }>(sql`
+        select id, section, label, result, condition, note from inspections.results where inspection_id = ${before.id}::uuid`);
+      const earlier = photosByResult(await linkedPhotos(tx, "inspections.result_files", "result_id", sql`l.result_id in (select id from inspections.results where inspection_id = ${before.id}::uuid)`));
+      for (const line of lines.rows) {
+        moveIn.set(`${line.section ?? ""}|${line.label}`, { result: line.result, condition: line.condition, note: line.note, photos: earlier.get(line.id) ?? [] });
+      }
     }
   }
+  const photos = photosByResult(await linkedPhotos(tx, "inspections.result_files", "result_id", sql`l.result_id in (select id from inspections.results where inspection_id = ${inspectionId}::uuid)`));
 
   return {
     ...toListItem(row),
@@ -447,6 +462,7 @@ export async function getInspection(tx: Transaction, context: AccessContext, por
       action: staff ? item.action : null,
       dueOn: staff ? item.due_on : null,
       request: staff && item.request_id && item.request_reference ? { id: item.request_id, reference: item.request_reference } : null,
+      photos: photos.get(item.id) ?? [],
       moveIn: moveIn.get(`${item.section ?? ""}|${item.label}`) ?? null,
     })),
     rowVersion: row.row_version,
@@ -738,6 +754,46 @@ export async function respondToInspection(tx: Transaction, context: AccessContex
 async function inspectorOrCreator(tx: Transaction, inspectionId: string): Promise<string | null> {
   const found = await tx.execute<{ user_id: string | null }>(sql`select coalesce(inspector_user_id, created_by) as user_id from inspections.inspections where id = ${inspectionId}::uuid`);
   return found.rows[0]?.user_id ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// Photos
+// ---------------------------------------------------------------------------
+
+export const MAX_PHOTOS_PER_ITEM = 10;
+
+/** Adds photos to one checklist item while the inspection is open (staff who may record it). */
+export async function addResultPhotos(tx: Transaction, context: AccessContext, resultId: string, photos: ProcessedPhoto[]): Promise<number> {
+  if (photos.length === 0) return 0;
+  if (!isUuid(resultId)) throw notFoundError();
+  const found = await tx.execute<{ inspection_id: string }>(sql`select inspection_id from inspections.results where id = ${resultId}::uuid`);
+  const line = found.rows[0];
+  if (!line) throw notFoundError();
+  const inspection = await lockInspection(tx, context, line.inspection_id);
+  if (inspection.status !== "scheduled" && inspection.status !== "in_progress") throw new AppError("conflict", "This inspection is closed.");
+  const existing = await tx.execute<{ count: number }>(sql`select count(*)::int as count from inspections.result_files where result_id = ${resultId}::uuid`);
+  if ((existing.rows[0]?.count ?? 0) + photos.length > MAX_PHOTOS_PER_ITEM) throw new AppError("conflict", `Items can have up to ${MAX_PHOTOS_PER_ITEM} photos.`);
+  for (const fileId of await storePhotos(tx, context, photos)) {
+    await tx.execute(sql`
+      insert into inspections.result_files (organization_id, result_id, file_id, created_by)
+      values (${context.organization.id}::uuid, ${resultId}::uuid, ${fileId}::uuid, ${context.userId}::uuid)`);
+  }
+  await audit(tx, context, "inspection.photos_added", inspection.id, { resultId, count: photos.length });
+  return photos.length;
+}
+
+/** The storage key of an inspection photo the caller may see in any portal, or null. */
+export async function inspectionPhotoKey(tx: Transaction, context: AccessContext, fileId: string, size: "full" | "thumb"): Promise<string | null> {
+  if (!isUuid(fileId)) return null;
+  const found = await tx.execute<{ storage_key: string; thumbnail_key: string | null; property_id: string; occupancy_id: string | null; status: InspectionStatus }>(sql`
+    select f.storage_key, f.thumbnail_key, i.property_id, i.occupancy_id, i.status
+    from inspections.result_files l join documents.files f on f.id = l.file_id
+    join inspections.results r on r.id = l.result_id join inspections.inspections i on i.id = r.inspection_id
+    where l.file_id = ${fileId}::uuid`);
+  const row = found.rows[0];
+  if (!row) return null;
+  const allowed = (["manager", "landlord", "tenant"] as const).some((portal) => inspectionBasis(context, portal, row));
+  return allowed ? photoKey(row, size) : null;
 }
 
 export const DEFAULT_CHECKLIST = checklistText(

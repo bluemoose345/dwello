@@ -4,6 +4,7 @@ import { actorColumns, timestamps } from "@/server/db/columns";
 import { organizations, users } from "@/modules/identity/schema";
 import { occupancies, properties, units } from "@/modules/portfolio/schema";
 import { requests } from "@/modules/maintenance/schema";
+import { files } from "@/modules/documents/schema";
 
 /**
  * Inspections (spec 10, 12.1). A template is a checklist; every change makes
@@ -170,6 +171,7 @@ export const inspectionResults = inspectionsSchema.table(
     updatedBy: uuid("updated_by").references(() => users.id),
   },
   (t) => [
+    unique("results_org_id_key").on(t.organizationId, t.id),
     unique("results_position_key").on(t.inspectionId, t.position),
     unique("results_request_key").on(t.requestId),
     foreignKey({ name: "results_inspection_fk", columns: [t.organizationId, t.inspectionId], foreignColumns: [inspections.organizationId, inspections.id] }),
@@ -179,5 +181,26 @@ export const inspectionResults = inspectionsSchema.table(
     check("results_lengths", sql`char_length(btrim(${t.label})) between 1 and 200 and coalesce(char_length(${t.section}), 0) <= 80
       and coalesce(char_length(${t.note}), 0) <= 2000 and coalesce(char_length(${t.action}), 0) <= 2000`),
     check("results_request_issue", sql`${t.requestId} is null or ${t.result} = 'issue'`),
+  ],
+);
+
+/** Photos of one checklist item. Insert-only: a photo stays with the record it documents. */
+export const resultFiles = inspectionsSchema.table(
+  "result_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    resultId: uuid("result_id").notNull(),
+    fileId: uuid("file_id").notNull(),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("result_files_file_key").on(t.organizationId, t.fileId),
+    index("result_files_result_idx").on(t.organizationId, t.resultId),
+    foreignKey({ name: "result_files_result_fk", columns: [t.organizationId, t.resultId], foreignColumns: [inspectionResults.organizationId, inspectionResults.id] }),
+    foreignKey({ name: "result_files_file_fk", columns: [t.organizationId, t.fileId], foreignColumns: [files.organizationId, files.id] }),
   ],
 );
