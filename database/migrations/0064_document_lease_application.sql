@@ -1,0 +1,2 @@
+ALTER TABLE "documents"."documents" DROP CONSTRAINT "documents_category_check";--> statement-breakpoint
+ALTER TABLE "documents"."documents" ADD CONSTRAINT "documents_category_check" CHECK ("documents"."documents"."category" in ('lease', 'lease_application', 'insurance', 'warranty', 'manual', 'inspection', 'compliance', 'contract', 'quote', 'invoice', 'receipt', 'other'));

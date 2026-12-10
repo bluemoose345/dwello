@@ -50,7 +50,7 @@ export const files = documents.table(
   ],
 );
 
-export const DOCUMENT_CATEGORIES = ["lease", "insurance", "warranty", "manual", "inspection", "compliance", "contract", "quote", "invoice", "receipt", "other"] as const;
+export const DOCUMENT_CATEGORIES = ["lease", "lease_application", "insurance", "warranty", "manual", "inspection", "compliance", "contract", "quote", "invoice", "receipt", "other"] as const;
 export type DocumentCategory = (typeof DOCUMENT_CATEGORIES)[number];
 export const DOCUMENT_AUDIENCES = ["owners", "tenants"] as const;
 export type DocumentAudience = (typeof DOCUMENT_AUDIENCES)[number];

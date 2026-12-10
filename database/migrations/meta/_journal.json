@@ -449,6 +449,13 @@
       "when": 1796912182861,
       "tag": "0063_email_settings_security",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1796920882219,
+      "tag": "0064_document_lease_application",
+      "breakpoints": true
     }
   ]
 }
