@@ -20,6 +20,8 @@ export interface AppShellProps {
   workspaceName: string;
   portalLabel: string;
   nav: NavItem[];
+  /** Where the nav badges are re-read from after navigating. */
+  countsUrl?: string;
   children: ReactNode;
 }
 
@@ -27,7 +29,7 @@ export interface AppShellProps {
  * The one application shell for every portal: navy sidebar, sticky topbar and
  * page area, all from styles.css. Portals differ only in the nav items passed in.
  */
-export function AppShell({ userName, roleLabel, workspaceName, portalLabel, nav, children }: AppShellProps) {
+export function AppShell({ userName, roleLabel, workspaceName, portalLabel, nav, countsUrl, children }: AppShellProps) {
   return (
     <div className="dw-app">
       <a className="dw-skip-link" href="#main-content">
@@ -45,7 +47,7 @@ export function AppShell({ userName, roleLabel, workspaceName, portalLabel, nav,
               <span className="dw-user__role">{roleLabel}</span>
             </span>
           </div>
-          <SidebarNav items={nav} label={`${portalLabel} Navigation`} />
+          <SidebarNav items={nav} label={`${portalLabel} Navigation`} countsUrl={countsUrl} />
           <div className="dw-sidebar__footer dw-nav">
             <Link href="/workspaces" className="dw-nav__link">
               <span className="dw-nav__icon" aria-hidden="true">

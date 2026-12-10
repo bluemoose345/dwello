@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/shell/AppShell";
 import type { NavItem } from "@/components/shell/SidebarNav";
-import { inWorkspace, requirePortal } from "@/server/auth/workspace";
+import { navCounts } from "@/components/shell/nav-counts";
+import { requirePortal } from "@/server/auth/workspace";
 import { PORTALS, type Portal } from "@/server/authz/catalog";
 import { can, holdsAnywhere, holdsAsStaff, type AccessContext } from "@/server/authz/policy";
-import { requestSummary } from "@/modules/maintenance/requests";
-import { rescheduleRequestCount } from "@/modules/maintenance/appointments";
 
 export function portalBase(slug: string, portal: Portal): string {
   return `/o/${slug}/${PORTALS[portal].path}`;
@@ -17,17 +16,18 @@ export function portalBase(slug: string, portal: Portal): string {
  */
 async function navFor(slug: string, portal: Portal, context: AccessContext): Promise<NavItem[]> {
   const base = portalBase(slug, portal);
-  const seesRequests = holdsAnywhere(context, "request.view");
-  // Staff see how many requests nobody has reviewed yet.
-  const waiting =
-    seesRequests && portal === "manager" && holdsAnywhere(context, "request.triage")
-      ? (await inWorkspace(context, (tx) => requestSummary(tx, context))).unreviewed
-      : 0;
-  const requests: NavItem[] = seesRequests
-    ? [{ href: `${base}/requests`, label: "Requests", icon: "requests", matchPrefix: true, count: waiting, countLabel: `${waiting} New` }]
+  const counts = await navCounts(context, portal);
+  const requests: NavItem[] = holdsAnywhere(context, "request.view")
+    ? [{ href: `${base}/requests`, label: "Requests", icon: "requests", matchPrefix: true, count: counts.requests, countKey: "requests", countUnit: "New" }]
     : [];
-  const moveRequests =
-    portal === "manager" && holdsAsStaff(context, "work_order.view") ? await inWorkspace(context, (tx) => rescheduleRequestCount(tx, context)) : 0;
+  const notifications: NavItem = {
+    href: `${base}/notifications`,
+    label: "Notifications",
+    icon: "notifications",
+    count: counts.notifications,
+    countKey: "notifications",
+    countUnit: "Unread",
+  };
   switch (portal) {
     case "manager":
       return [
@@ -36,7 +36,7 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
         ...(holdsAsStaff(context, "work_order.view")
           ? [
               { href: `${base}/work-orders`, label: "Work Orders", icon: "work-orders" as const, matchPrefix: true },
-              { href: `${base}/schedule`, label: "Schedule", icon: "schedule" as const, count: moveRequests, countLabel: `${moveRequests} New Time Requested` },
+              { href: `${base}/schedule`, label: "Schedule", icon: "schedule" as const, count: counts.schedule, countKey: "schedule" as const, countUnit: "New Time Requested" },
             ]
           : []),
         ...(holdsAsStaff(context, "contractor.view")
@@ -44,15 +44,17 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
           : []),
         { href: `${base}/properties`, label: "Properties", icon: "properties", matchPrefix: true },
         ...(can(context, "membership.view") ? [{ href: `${base}/people`, label: "People", icon: "people" as const }] : []),
+        notifications,
       ];
     case "landlord":
       return [
         { href: base, label: "Dashboard", icon: "dashboard" },
         ...requests,
         { href: `${base}/properties`, label: "My Properties", icon: "properties", matchPrefix: true },
+        notifications,
       ];
     case "tenant":
-      return [{ href: base, label: "My Home", icon: "home" }, ...requests];
+      return [{ href: base, label: "My Home", icon: "home" }, ...requests, notifications];
   }
 }
 
@@ -66,6 +68,7 @@ export async function PortalLayout({ slug, portal, children }: { slug: string; p
       workspaceName={access.context.organization.name}
       portalLabel={PORTALS[portal].label}
       nav={await navFor(slug, portal, access.context)}
+      countsUrl={`/o/${slug}/nav-counts?portal=${portal}`}
     >
       {children}
     </AppShell>

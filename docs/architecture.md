@@ -126,6 +126,19 @@ administrator copies the link and sends it themselves.
 - Downloads go through `/o/<org>/files/<id>`, which re-checks the caller's access to the request on every call and
   answers 404 for both missing and forbidden. Responses are `private` cache, `nosniff` and sandboxed by CSP.
 
+## Notifications (spec 10)
+
+- In-app only for now (`messaging.notifications`). There is no worker on Vercel Hobby, so notifications are written in
+  the same transaction as the change they report (`modules/notifications/service.ts`): never lost, never sent for a
+  change that rolled back. Outbox events are still recorded for email and other channels later.
+- Recipients are chosen per change, then each candidate's access is loaded and checked with the same policy the
+  screens use (`requestBasis`, `accessBasis`): staff who hold the permission for the property, the owner (emergencies
+  only), the household of the request's home. Never the person who made the change; never internal notes or costs.
+- Rows are append-only apart from `read_at` (column grant). RLS adds restrictive policies so a session can read and mark
+  only its own user's rows, even with a raw query.
+- Nav badges live in the shared layout, which client navigation keeps, so the sidebar re-reads them from
+  `/o/<org>/nav-counts` after navigating, on focus and every two minutes.
+
 ## Styles
 
 `styles/styles.css` is the single stylesheet. New shared components (focus ring, skip link, visually-hidden text,

@@ -7,6 +7,8 @@ import { AppError, forbidden, notFoundError, validationFailed } from "@/server/h
 import { enqueueEvent } from "@/server/outbox/enqueue";
 import { APPOINTMENT_RESPONSES, APPOINTMENT_STATUSES, appointmentEvents } from "@/modules/maintenance/schema";
 import { requestBasis } from "@/modules/maintenance/requests";
+import { linkedRequestIds, notifyAboutRequest } from "@/modules/notifications/service";
+import { formatWindow } from "@/components/maintenance/format";
 import { ACTIVE_ASSIGNMENT_STATUSES, applyWorkOrderStatus, lockForManage, type LockedWorkOrder, type WorkOrderStatus } from "@/modules/maintenance/work-orders";
 
 /**
@@ -351,6 +353,21 @@ async function outbox(tx: Transaction, context: AccessContext, eventType: string
   });
 }
 
+/** Tells the households on a job's requests about a change to one of its visits. */
+async function notifyHouseholds(
+  tx: Transaction,
+  context: AccessContext,
+  workOrderId: string,
+  eventType: string,
+  title: string,
+  window?: { startsAt: string | Date; endsAt: string | Date },
+): Promise<void> {
+  const extra = window ? formatWindow(new Date(window.startsAt), new Date(window.endsAt), context.organization.timezone) : undefined;
+  for (const requestId of await linkedRequestIds(tx, workOrderId)) {
+    await notifyAboutRequest(tx, context, { eventType, requestId, occupant: { title }, extra });
+  }
+}
+
 /** Books a visit with the work order's contractor. */
 export async function scheduleAppointment(tx: Transaction, context: AccessContext, raw: unknown): Promise<{ id: string }> {
   const input = parseWindow({ workOrderId: z.uuid() }, raw);
@@ -369,6 +386,7 @@ export async function scheduleAppointment(tx: Transaction, context: AccessContex
   await appointmentEvent(tx, context, id, { eventType: "scheduled", ...window });
   await audit(tx, context, "appointment.scheduled", id, { workOrderId: workOrder.id, overlapAllowed: Boolean(input.allowOverlap) });
   await outbox(tx, context, "maintenance.appointment.scheduled", id, { workOrderId: workOrder.id });
+  await notifyHouseholds(tx, context, workOrder.id, "appointment.scheduled", "Visit Booked", window);
   if (workOrder.status === "assigned" || workOrder.status === "reopened") await applyWorkOrderStatus(tx, context, workOrder, "scheduled");
   return { id };
 }
@@ -403,6 +421,7 @@ export async function rescheduleAppointment(tx: Transaction, context: AccessCont
   await appointmentEvent(tx, context, appointment.id, { eventType: "rescheduled", ...window });
   await audit(tx, context, "appointment.rescheduled", appointment.id, { workOrderId: appointment.workOrderId });
   await outbox(tx, context, "maintenance.appointment.rescheduled", appointment.id, { workOrderId: appointment.workOrderId });
+  await notifyHouseholds(tx, context, appointment.workOrderId, "appointment.rescheduled", "Visit Moved", window);
 }
 
 const outcomeInput = z.object({ appointmentId: z.uuid(), outcome: z.enum(["completed", "missed", "cancelled"]), rowVersion: z.number().int().positive() });
@@ -418,7 +437,10 @@ export async function setAppointmentOutcome(tx: Transaction, context: AccessCont
   await tx.execute(sql`update maintenance.appointments set status = ${input.outcome}, updated_by = ${context.userId}::uuid where id = ${appointment.id}::uuid`);
   await appointmentEvent(tx, context, appointment.id, { eventType: input.outcome });
   await audit(tx, context, `appointment.${input.outcome}`, appointment.id, { workOrderId: workOrder.id });
-  if (input.outcome === "cancelled") await outbox(tx, context, "maintenance.appointment.cancelled", appointment.id, { workOrderId: workOrder.id });
+  if (input.outcome === "cancelled") {
+    await outbox(tx, context, "maintenance.appointment.cancelled", appointment.id, { workOrderId: workOrder.id });
+    await notifyHouseholds(tx, context, workOrder.id, "appointment.cancelled", "Visit Cancelled");
+  }
 
   if (input.outcome === "completed" && workOrder.status === "scheduled") {
     await applyWorkOrderStatus(tx, context, workOrder, "in_progress");
@@ -451,8 +473,8 @@ export async function respondToAppointment(tx: Transaction, context: AccessConte
     throw forbidden();
   }
   // The visit must belong to work linked to this request.
-  const linked = await tx.execute<{ id: string; work_order_id: string; future: boolean; status: AppointmentStatus }>(sql`
-    select a.id, a.work_order_id, a.starts_at > now() as future, a.status
+  const linked = await tx.execute<{ id: string; work_order_id: string; future: boolean; status: AppointmentStatus; starts_at: string | Date; ends_at: string | Date }>(sql`
+    select a.id, a.work_order_id, a.starts_at > now() as future, a.status, a.starts_at, a.ends_at
     from maintenance.appointments a
     join maintenance.work_order_requests l on l.work_order_id = a.work_order_id and l.request_id = ${input.requestId}::uuid
     join maintenance.work_orders w on w.id = a.work_order_id
@@ -470,4 +492,14 @@ export async function respondToAppointment(tx: Transaction, context: AccessConte
   await audit(tx, context, `appointment.${input.response}`, appointment.id, { workOrderId: appointment.work_order_id, requestId: input.requestId });
   const eventType = input.response === "confirmed" ? "maintenance.appointment.confirmed" : "maintenance.appointment.reschedule_requested";
   await outbox(tx, context, eventType, appointment.id, { workOrderId: appointment.work_order_id });
+  await notifyAboutRequest(tx, context, {
+    eventType: input.response === "confirmed" ? "appointment.confirmed" : "appointment.reschedule_requested",
+    requestId: input.requestId,
+    staff: {
+      permission: "work_order.manage",
+      title: input.response === "confirmed" ? "Visit Confirmed" : "New Time Requested",
+      workOrderId: appointment.work_order_id,
+    },
+    extra: formatWindow(new Date(appointment.starts_at), new Date(appointment.ends_at), context.organization.timezone),
+  });
 }
