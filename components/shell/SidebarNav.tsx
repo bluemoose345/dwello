@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Bell, Building2, CalendarDays, ClipboardCheck, ClipboardList, Files, HardHat, House, LayoutDashboard, PiggyBank, Receipt, Users, Wrench, type LucideIcon } from "lucide-react";
+import { Bell, Building2, CalendarDays, ClipboardCheck, ClipboardList, Files, HardHat, House, LayoutDashboard, MessageSquare, PiggyBank, Receipt, Users, Wrench, type LucideIcon } from "lucide-react";
 
-export type NavIcon = "dashboard" | "properties" | "home" | "people" | "requests" | "work-orders" | "schedule" | "approvals" | "invoices" | "budgets" | "documents" | "contractors" | "notifications";
-type CountKey = "requests" | "schedule" | "approvals" | "invoices" | "notifications";
+export type NavIcon = "dashboard" | "properties" | "home" | "people" | "requests" | "work-orders" | "schedule" | "approvals" | "invoices" | "budgets" | "documents" | "messages" | "contractors" | "notifications";
+type CountKey = "requests" | "schedule" | "approvals" | "invoices" | "messages" | "notifications";
 
 const ICONS: Record<NavIcon, LucideIcon> = {
   dashboard: LayoutDashboard,
@@ -20,6 +20,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   invoices: Receipt,
   budgets: PiggyBank,
   documents: Files,
+  messages: MessageSquare,
   contractors: HardHat,
   notifications: Bell,
 };

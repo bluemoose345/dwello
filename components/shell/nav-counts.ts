@@ -7,8 +7,9 @@ import { rescheduleRequestCount } from "@/modules/maintenance/appointments";
 import { unreadNotificationCount } from "@/modules/notifications/service";
 import { pendingApprovalCount } from "@/modules/finance/approvals";
 import { invoicesToVerifyCount } from "@/modules/finance/invoices";
+import { unreadConversationCount } from "@/modules/messaging/service";
 
-export type NavCountKey = "requests" | "schedule" | "approvals" | "invoices" | "notifications";
+export type NavCountKey = "requests" | "schedule" | "approvals" | "invoices" | "messages" | "notifications";
 export type NavCounts = Record<NavCountKey, number>;
 
 /** The badges in a portal's navigation: work waiting on this person, in one transaction. */
@@ -24,6 +25,8 @@ export function navCounts(context: AccessContext, portal: Portal): Promise<NavCo
     approvals: portal !== "tenant" && holdsAnywhere(context, "approval.decide") ? await pendingApprovalCount(tx, context) : 0,
     // Staff who verify invoices see how many wait on verification.
     invoices: portal === "manager" && holdsAsStaff(context, "invoice.verify") ? await invoicesToVerifyCount(tx, context) : 0,
+    // Conversations in this portal with messages the caller hasn't read.
+    messages: await unreadConversationCount(tx, context, portal),
     notifications: await unreadNotificationCount(tx, context),
   }));
 }

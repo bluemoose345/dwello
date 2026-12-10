@@ -5,6 +5,7 @@ import { navCounts } from "@/components/shell/nav-counts";
 import { requirePortal } from "@/server/auth/workspace";
 import { PORTALS, type Portal } from "@/server/authz/catalog";
 import { can, holdsAnywhere, holdsAsStaff, type AccessContext } from "@/server/authz/policy";
+import { canUseMessages } from "@/modules/messaging/service";
 
 export function portalBase(slug: string, portal: Portal): string {
   return `/o/${slug}/${PORTALS[portal].path}`;
@@ -38,6 +39,9 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
   const documents: NavItem[] = (portal === "manager" ? holdsAsStaff(context, "document.view") : holdsAnywhere(context, "document.view"))
     ? [{ href: `${base}/documents`, label: "Documents", icon: "documents", matchPrefix: true }]
     : [];
+  const messages: NavItem[] = canUseMessages(context, portal)
+    ? [{ href: `${base}/messages`, label: "Messages", icon: "messages", matchPrefix: true, count: counts.messages, countKey: "messages", countUnit: "Unread" }]
+    : [];
   switch (portal) {
     case "manager":
       return [
@@ -49,6 +53,7 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
               { href: `${base}/schedule`, label: "Schedule", icon: "schedule" as const, count: counts.schedule, countKey: "schedule" as const, countUnit: "New Time Requested" },
             ]
           : []),
+        ...messages,
         ...approvals,
         ...invoices,
         ...budgets,
@@ -65,6 +70,7 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
         { href: base, label: "Dashboard", icon: "dashboard" },
         ...requests,
         ...(holdsAnywhere(context, "work_order.view") ? [{ href: `${base}/work-orders`, label: "Work Orders", icon: "work-orders" as const, matchPrefix: true }] : []),
+        ...messages,
         ...approvals,
         ...invoices,
         ...budgets,
@@ -73,7 +79,7 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
         notifications,
       ];
     case "tenant":
-      return [{ href: base, label: "My Home", icon: "home" }, ...requests, ...documents, notifications];
+      return [{ href: base, label: "My Home", icon: "home" }, ...requests, ...messages, ...documents, notifications];
   }
 }
 

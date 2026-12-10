@@ -18,11 +18,13 @@ import { ChangeOrdersCard } from "@/components/finance/ChangeOrdersCard";
 import { workOrderChanges } from "@/modules/finance/change-orders";
 import { InvoicesCard } from "@/components/finance/InvoicesCard";
 import { DocumentsCard } from "@/components/documents/DocumentsCard";
+import { MessagesCard } from "@/components/messaging/MessagesCard";
 import { listDocuments, staffOn } from "@/modules/documents/service";
+import { canUseMessages, listConversations } from "@/modules/messaging/service";
 import { workOrderInvoices } from "@/modules/finance/invoices";
 import { workOrderAuthorization } from "@/modules/finance/approvals";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
-import { holdsAsStaff } from "@/server/authz/policy";
+import { accessBasis, holdsAsStaff } from "@/server/authz/policy";
 import { CATEGORY_LABELS, label } from "@/modules/maintenance/labels";
 import type { RequestStatus } from "@/modules/maintenance/requests";
 import { SCHEDULABLE_STATUSES, appointmentsForWorkOrder } from "@/modules/maintenance/appointments";
@@ -47,12 +49,13 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
     const changes = await workOrderChanges(tx, context, workOrder);
     const invoices = await workOrderInvoices(tx, context, workOrder);
     const documents = await listDocuments(tx, context, { viewer: "staff", target: { kind: "work_order", id: workOrder.id } });
+    const conversations = canUseMessages(context, "manager") ? await listConversations(tx, context, { portal: "manager", view: "all", workOrderId: workOrder.id }) : [];
     const quoted = new Set(quotes.map((quote) => quote.contractorId));
     const quoteContractors = canQuote ? (options ?? (await workOrderOptions(tx, context))).contractors.filter((contractor) => !quoted.has(contractor.id)) : null;
-    return { workOrder, options, linkable, visits, photos, quotes, quoteContractors, authorization, changes, invoices, documents };
+    return { workOrder, options, linkable, visits, photos, quotes, quoteContractors, authorization, changes, invoices, documents, conversations };
   });
   if (!data) notFound();
-  const { workOrder, options, linkable, visits, photos, quotes, quoteContractors, authorization, changes, invoices, documents } = data;
+  const { workOrder, options, linkable, visits, photos, quotes, quoteContractors, authorization, changes, invoices, documents, conversations } = data;
   const timezone = context.organization.timezone;
   const canSchedule = workOrder.canManage && Boolean(workOrder.contractorId) && SCHEDULABLE_STATUSES.includes(workOrder.status);
 
@@ -148,6 +151,14 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
             items={documents}
             target={{ kind: "work_order", id: workOrder.id }}
             canUpload={staffOn(context, "document.manage", workOrder.propertyId)}
+            timezone={timezone}
+          />
+
+          <MessagesCard
+            orgSlug={slug}
+            workOrderId={workOrder.id}
+            items={conversations}
+            canStart={accessBasis(context, "message.send", { kind: "property", propertyId: workOrder.propertyId }) === "staff"}
             timezone={timezone}
           />
 
