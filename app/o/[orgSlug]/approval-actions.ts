@@ -6,6 +6,7 @@ import type { AccessContext } from "@/server/authz/policy";
 import type { Transaction } from "@/server/db/scope";
 import { AppError } from "@/server/http/errors";
 import { authorizeWork, decideApproval, requestApproval, respondToApproval, saveLimits, withdrawApproval } from "@/modules/finance/approvals";
+import { addChangeOrder } from "@/modules/finance/change-orders";
 
 export interface ApprovalActionState {
   error?: string;
@@ -76,5 +77,13 @@ export async function saveLimitsAction(_previous: ApprovalActionState, formData:
   const rowVersion = text(formData, "rowVersion", 12);
   return run(formData, { landlord: true, values }, (tx, context) =>
     saveLimits(tx, context, { propertyId: text(formData, "propertyId", 64), ...values, rowVersion: rowVersion ? Number(rowVersion) : null }),
+  );
+}
+
+export async function addChangeOrderAction(_previous: ApprovalActionState, formData: FormData): Promise<ApprovalActionState> {
+  const values = { scope: text(formData, "scope", 4000), amount: text(formData, "amount", 20), note: text(formData, "note") };
+  const intent = formData.get("intent") === "request" ? "request" : "authorize";
+  return run(formData, { landlord: false, values }, (tx, context) =>
+    addChangeOrder(tx, context, { workOrderId: text(formData, "workOrderId", 64), rowVersion: version(formData), intent, ...values }),
   );
 }

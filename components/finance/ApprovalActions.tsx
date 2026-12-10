@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import {
+  addChangeOrderAction,
   authorizeWorkAction,
   decideApprovalAction,
   respondApprovalAction,
@@ -53,6 +54,51 @@ export function AuthorizeForm({
       <div className="dw-inline">
         {canAuthorize ? <Busy pending={pending} label="Authorize" busy="Saving…" name="intent" value="authorize" /> : null}
         {canRequest ? <Busy pending={pending} label="Request Approval" busy="Sending…" name="intent" value="request" secondary={canAuthorize} /> : null}
+      </div>
+    </form>
+  );
+}
+
+/** Adds a change to authorized work: authorize it within the limit or ask for approval. */
+export function ChangeOrderForm({
+  orgSlug,
+  workOrderId,
+  rowVersion,
+  canAuthorize,
+  canRequest,
+}: {
+  orgSlug: string;
+  workOrderId: string;
+  rowVersion: number;
+  canAuthorize: boolean;
+  canRequest: boolean;
+}) {
+  const [state, action, pending] = useActionState<ApprovalActionState, FormData>(addChangeOrderAction, {});
+  const [open, setOpen] = useState(false);
+  if (!open && !state.error) {
+    return (
+      <div className="dw-inline">
+        <button type="button" className="dw-button dw-button--secondary dw-button--small" onClick={() => setOpen(true)}>
+          Add Change
+        </button>
+      </div>
+    );
+  }
+  return (
+    <form action={action} className="dw-stack">
+      <input type="hidden" name="orgSlug" value={orgSlug} />
+      <input type="hidden" name="workOrderId" value={workOrderId} />
+      <input type="hidden" name="rowVersion" value={rowVersion} />
+      {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
+      <TextAreaField id="change-scope" name="scope" label="Scope" maxLength={4000} rows={3} defaultValue={state.values?.scope} required />
+      <Field id="change-amount" name="amount" label="Amount" inputMode="decimal" autoComplete="off" maxLength={20} defaultValue={state.values?.amount} required />
+      <TextAreaField id="change-note" name="note" label="Note" maxLength={2000} rows={2} defaultValue={state.values?.note} />
+      <div className="dw-inline">
+        {canAuthorize ? <Busy pending={pending} label="Authorize" busy="Saving…" name="intent" value="authorize" /> : null}
+        {canRequest ? <Busy pending={pending} label="Request Approval" busy="Sending…" name="intent" value="request" secondary={canAuthorize} /> : null}
+        <button type="button" className="dw-button dw-button--quiet" onClick={() => setOpen(false)} disabled={pending}>
+          Cancel
+        </button>
       </div>
     </form>
   );

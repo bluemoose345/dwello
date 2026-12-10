@@ -108,6 +108,45 @@ export async function openApproval(tx: Transaction, workOrderId: string): Promis
 }
 
 /** What the decision relied on, kept with it: basis, roles and the limit in force. */
+/** Authorized so far: approved base plus approved changes (cents; null when nothing priced). */
+export async function authorizedTotal(tx: Transaction, workOrderId: string): Promise<number | null> {
+  const result = await tx.execute<{ total: string | null }>(sql`
+    select sum(a.amount)::text as total from finance.work_authorizations a where a.work_order_id = ${workOrderId}::uuid`);
+  const total = result.rows[0]?.total;
+  return total == null ? null : decimalToCents(total);
+}
+
+/**
+ * Closes the work order's open approval request when the work is cancelled,
+ * with any change order it carries. The history keeps why.
+ */
+export async function withdrawOpenApproval(tx: Transaction, context: AccessContext, workOrderId: string, note: string): Promise<void> {
+  const open = await tx.execute<{ id: string; change_order_id: string | null }>(sql`
+    select a.id, a.change_order_id from finance.approval_requests a
+    where a.work_order_id = ${workOrderId}::uuid and a.status in ('pending', 'info_requested') for update`);
+  for (const row of open.rows) {
+    await tx.execute(sql`
+      insert into finance.approval_decisions (organization_id, approval_request_id, action, note, actor_user_id, created_at)
+      values (${context.organization.id}::uuid, ${row.id}::uuid, 'withdrawn', ${note}, ${context.userId}::uuid, clock_timestamp())`);
+    await tx.execute(sql`
+      update finance.approval_requests set status = 'withdrawn', decided_at = now(), updated_by = ${context.userId}::uuid where id = ${row.id}::uuid`);
+    if (row.change_order_id) {
+      await tx.execute(sql`
+        update finance.change_orders set status = 'withdrawn', decided_at = now(), updated_by = ${context.userId}::uuid
+        where id = ${row.change_order_id}::uuid and status = 'pending'`);
+    }
+    await recordAudit(tx, {
+      organizationId: context.organization.id,
+      actorUserId: context.userId,
+      action: "approval.withdrawn",
+      resourceType: "approval_request",
+      resourceId: row.id,
+      outcome: "success",
+      details: { reason: note },
+    });
+  }
+}
+
 export function authoritySnapshot(context: AccessContext, permission: PermissionCode, propertyId: string, extra: Record<string, unknown> = {}) {
   const basis: AccessBasis | null = accessBasis(context, permission, { kind: "property", propertyId });
   const roles = [...new Set(context.grants.filter((grant) => grant.permissions.has(permission)).map((grant) => grant.roleKey))].sort();
@@ -127,6 +166,7 @@ export async function recordWorkAuthorization(
     amount: number | null;
     quote: SelectedQuote | null;
     approvalRequestId?: string | null;
+    changeOrderId?: string | null;
     conditions?: string | null;
     note?: string | null;
     authority: Record<string, unknown>;
@@ -135,11 +175,12 @@ export async function recordWorkAuthorization(
   const currency = values.quote?.currency ?? context.organization.currency;
   await tx.execute(sql`
     insert into finance.work_authorizations (organization_id, work_order_id, kind, amount, currency, quote_id, quote_version_id,
-      approval_request_id, conditions, note, authorized_by, authority)
+      approval_request_id, change_order_id, conditions, note, authorized_by, authority)
     values (${context.organization.id}::uuid, ${values.workOrderId}::uuid, ${values.kind},
       ${values.amount === null ? null : centsToDecimal(values.amount)}::numeric, ${currency},
       ${values.quote?.quoteId ?? null}::uuid, ${values.quote?.versionId ?? null}::uuid, ${values.approvalRequestId ?? null}::uuid,
-      ${values.conditions ?? null}, ${values.note ?? null}, ${context.userId}::uuid, ${JSON.stringify(values.authority)}::jsonb)`);
+      ${values.changeOrderId ?? null}::uuid, ${values.conditions ?? null}, ${values.note ?? null}, ${context.userId}::uuid,
+      ${JSON.stringify(values.authority)}::jsonb)`);
   await tx.execute(sql`
     update maintenance.work_orders set authorized_at = now(), authorized_by = ${context.userId}::uuid, updated_by = ${context.userId}::uuid
     where id = ${values.workOrderId}::uuid and authorized_at is null`);
@@ -180,6 +221,7 @@ export async function recordWorkAuthorization(
       currency,
       quoteVersionId: values.quote?.versionId ?? null,
       approvalRequestId: values.approvalRequestId ?? null,
+      changeOrderId: values.changeOrderId ?? null,
     },
   });
 }

@@ -168,6 +168,13 @@ administrator copies the link and sends it themselves.
   question (status Info Requested until staff answer). Requests and decisions are insert-only apart from the
   request's status.
 - Assigning someone other than the selected quote's contractor, or using an expired quote, is refused.
+- Change orders (`finance.change_orders`, numbered per work order) add scope to authorized work. Staff with
+  `work_order.authorize` approve one themselves when the new authorized total stays within the limit (emergency work
+  over it with a documented reason); otherwise it becomes an approval request carrying `change_order_id`. Approving
+  adds a ledger row, so authorized = approved base + approved changes. Scope and amount can't be updated by the app;
+  only the status moves. Cancelling the work order withdraws an open request and its change.
+- Amounts (the Authorization and Changes cards, and timeline entries with amounts) need `approval.view`; staff who can
+  open work orders without it (Administrative Assistants) don't see them.
 - The Approvals page lists requests for decision makers in the manager and landlord portals; the nav badge counts
   open requests.
 
