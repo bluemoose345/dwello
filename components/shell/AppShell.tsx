@@ -46,16 +46,18 @@ export function AppShell({ userName, roleLabel, workspaceName, portalLabel, nav,
           </div>
           <SidebarNav items={nav} label={`${portalLabel} Navigation`} countsUrl={countsUrl} />
         </aside>
-        <main className="dw-main" id="main-content" tabIndex={-1}>
-          <div className="dw-topbar">
+        <div className="dw-main">
+          <header className="dw-topbar">
             <div className="dw-workspace-label">
               <span className="dw-workspace-label__name">{workspaceName}</span>
               <span className="dw-workspace-label__portal">{portalLabel} Portal</span>
             </div>
             <AccountMenu {...account} className="dw-account dw-account--topbar" />
-          </div>
-          <div className="dw-page">{children}</div>
-        </main>
+          </header>
+          <main className="dw-page" id="main-content" tabIndex={-1}>
+            {children}
+          </main>
+        </div>
       </div>
     </div>
   );
