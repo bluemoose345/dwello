@@ -6,7 +6,7 @@ import { Alert } from "@/components/ui/Alert";
 import { shrinkImage } from "@/components/ui/shrink-image";
 
 const MAX_EDGE = 1600;
-const QUALITY = 0.8;
+const QUALITY = 0.9;
 
 const shrink = (file: File) => shrinkImage(file, MAX_EDGE, QUALITY);
 

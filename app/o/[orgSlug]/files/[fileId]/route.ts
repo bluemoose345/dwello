@@ -6,6 +6,12 @@ import { documentFileAccess } from "@/modules/documents/service";
 import { inspectionPhotoKey } from "@/modules/inspections/service";
 import { assetPhotoKey } from "@/modules/assets/service";
 
+/** Photos stored before the switch to WebP are JPEGs; tell them apart by their first bytes. */
+function imageType(bytes: Buffer, stored: string): string {
+  if (!stored.startsWith("image/")) return stored;
+  return bytes.subarray(0, 4).toString("latin1") === "RIFF" && bytes.subarray(8, 12).toString("latin1") === "WEBP" ? "image/webp" : "image/jpeg";
+}
+
 /** RFC 6266 filename, with an ASCII fallback. */
 function disposition(kind: "inline" | "attachment", fileName: string | null): string {
   if (!fileName) return kind;
@@ -36,9 +42,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ orgS
   const bytes = await objectStore().get(file.storageKey);
   if (!bytes) notFound();
   const pdf = file.contentType === "application/pdf";
+  const contentType = imageType(bytes, file.contentType);
   return new Response(new Uint8Array(bytes), {
     headers: {
-      "Content-Type": file.contentType,
+      "Content-Type": contentType,
       "Content-Length": String(bytes.byteLength),
       "Content-Disposition": disposition(download ? "attachment" : "inline", file.fileName),
       "Cache-Control": "private, max-age=3600",

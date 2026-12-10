@@ -90,9 +90,9 @@ describeDb("inspection and asset photos", () => {
     const detail = await as(ids.admin, (tx, ctx) => getAsset(tx, ctx, "manager", asset.id));
     expect(detail!.photos).toHaveLength(1);
     const fileId = detail!.photos[0]!.id;
-    expect(await key(ids.admin, fileId, "asset")).toMatch(/thumb\.jpg$/);
-    expect(await key(ids.tech, fileId, "asset")).toMatch(/thumb\.jpg$/);
-    expect(await key(ids.landlord, fileId, "asset")).toMatch(/thumb\.jpg$/);
+    expect(await key(ids.admin, fileId, "asset")).toMatch(/thumb\.webp$/);
+    expect(await key(ids.tech, fileId, "asset")).toMatch(/thumb\.webp$/);
+    expect(await key(ids.landlord, fileId, "asset")).toMatch(/thumb\.webp$/);
     expect(await key(ids.tenant, fileId, "asset")).toBeNull();
     expect(await key(ids.pmB, fileId, "asset")).toBeNull();
     expect(store.objects.size).toBe(2);
@@ -110,7 +110,7 @@ describeDb("inspection and asset photos", () => {
     expect(detail.results[0]!.photos).toHaveLength(1);
     expect(detail.results[1]!.photos).toHaveLength(0);
     const fileId = detail.results[0]!.photos[0]!.id;
-    expect(await key(ids.landlord, fileId, "inspection")).toMatch(/thumb\.jpg$/);
+    expect(await key(ids.landlord, fileId, "inspection")).toMatch(/thumb\.webp$/);
     expect(await key(ids.tenant, fileId, "inspection")).toBeNull();
     expect(await key(ids.pmB, fileId, "inspection")).toBeNull();
 
@@ -125,7 +125,7 @@ describeDb("inspection and asset photos", () => {
     );
     detail = (await as(ids.admin, (tx, ctx) => getInspection(tx, ctx, "manager", moveIn.id)))!;
     await as(ids.admin, (tx, ctx) => completeInspection(tx, ctx, moveIn.id, { overallCondition: "good" }, detail.rowVersion));
-    expect(await key(ids.tenant, fileId, "inspection")).toMatch(/thumb\.jpg$/);
+    expect(await key(ids.tenant, fileId, "inspection")).toMatch(/thumb\.webp$/);
     expect(await failure(as(ids.admin, (tx, ctx) => addResultPhotos(tx, ctx, sink.id, [photo])))).toBe("conflict");
 
     // A move-out shows the move-in photos of the same item.

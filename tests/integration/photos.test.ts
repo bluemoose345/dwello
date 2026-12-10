@@ -95,8 +95,8 @@ describeDb("request photos", () => {
     const [first] = seen;
 
     const [row] = await db.select().from(files).where(eq(files.id, first!.id));
-    expect(row).toMatchObject({ kind: "photo", contentType: "image/jpeg", sha256: photo.sha256, originalName: "leak.jpg", uploadedBy: ids.tenant });
-    expect(row!.storageKey).toBe(`${ids.org}/${first!.id}/full.jpg`);
+    expect(row).toMatchObject({ kind: "photo", contentType: "image/webp", sha256: photo.sha256, originalName: "leak.jpg", uploadedBy: ids.tenant });
+    expect(row!.storageKey).toBe(`${ids.org}/${first!.id}/full.webp`);
     expect(store.objects.get(row!.storageKey)?.equals(photo.full)).toBe(true);
     expect(store.objects.get(row!.thumbnailKey!)?.equals(photo.thumb)).toBe(true);
 

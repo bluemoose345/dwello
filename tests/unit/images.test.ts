@@ -10,28 +10,30 @@ async function jpegWithMetadata(width: number, height: number, orientation?: num
 }
 
 describe("photo intake", () => {
-  it("re-encodes as JPEG with no metadata", async () => {
+  it("re-encodes as WebP with no metadata", async () => {
     const result = await processPhoto(await jpegWithMetadata(800, 600), "kitchen.jpeg");
     const meta = await sharp(result.full).metadata();
-    expect(meta.format).toBe("jpeg");
+    expect(meta.format).toBe("webp");
     expect(meta.exif).toBeUndefined();
     expect(meta.icc).toBeUndefined();
     expect(result.full.toString("latin1")).not.toContain("SecretCam");
     expect(result.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(result.originalName).toBe("kitchen.jpeg");
-    expect((await sharp(result.thumb).metadata()).width).toBeLessThanOrEqual(480);
+    const thumb = await sharp(result.thumb).metadata();
+    expect(thumb.format).toBe("webp");
+    expect(thumb.width).toBeLessThanOrEqual(480);
   });
 
   it("turns photos upright and caps their size", async () => {
     const rotated = await processPhoto(await jpegWithMetadata(600, 400, 6));
     expect([rotated.width, rotated.height]).toEqual([400, 600]);
     const big = await processPhoto(await sharp({ create: { width: 4000, height: 3000, channels: 3, background: "#888" } }).png().toBuffer());
-    expect(Math.max(big.width, big.height)).toBe(2048);
+    expect(Math.max(big.width, big.height)).toBe(1600);
   });
 
   it("accepts PNG and WebP, refuses anything else", async () => {
     const png = await sharp({ create: { width: 10, height: 10, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
-    expect((await processPhoto(png)).full.subarray(0, 2).toString("hex")).toBe("ffd8");
+    expect((await processPhoto(png)).full.subarray(8, 12).toString("latin1")).toBe("WEBP");
     const webp = await sharp({ create: { width: 10, height: 10, channels: 3, background: "#123456" } }).webp().toBuffer();
     await expect(processPhoto(webp)).resolves.toBeTruthy();
     const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><script>alert(1)</script></svg>');

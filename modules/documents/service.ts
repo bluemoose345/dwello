@@ -468,15 +468,15 @@ async function storeFile(tx: Transaction, context: AccessContext, file: Processe
   const fileId = randomUUID();
   const organizationId = context.organization.id;
   const pdf = file.contentType === "application/pdf";
-  const storageKey = `${organizationId}/${fileId}/${pdf ? "file.pdf" : "full.jpg"}`;
-  const thumbnailKey = file.thumb ? `${organizationId}/${fileId}/thumb.jpg` : null;
+  const storageKey = `${organizationId}/${fileId}/${pdf ? "file.pdf" : "full.webp"}`;
+  const thumbnailKey = file.thumb ? `${organizationId}/${fileId}/thumb.webp` : null;
   await tx.execute(sql`
     insert into documents.files (id, organization_id, kind, storage_key, thumbnail_key, content_type, byte_size, sha256, width, height, original_name, uploaded_by)
     values (${fileId}::uuid, ${organizationId}::uuid, 'document', ${storageKey}, ${thumbnailKey}, ${file.contentType}, ${file.bytes.byteLength},
       ${file.sha256}, ${file.width}, ${file.height}, ${file.originalName}, ${context.userId}::uuid)`);
   const store = objectStore();
   await store.put(storageKey, file.bytes, file.contentType);
-  if (thumbnailKey && file.thumb) await store.put(thumbnailKey, file.thumb, "image/jpeg");
+  if (thumbnailKey && file.thumb) await store.put(thumbnailKey, file.thumb, "image/webp");
   return fileId;
 }
 
