@@ -62,5 +62,7 @@ export const HANDLERS: Record<string, EventHandler> = {
   "maintenance.appointment.cancelled": acknowledge,
   "maintenance.appointment.confirmed": acknowledge,
   "maintenance.appointment.reschedule_requested": acknowledge,
+  "maintenance.appointment.contractor_confirmed": acknowledge,
+  "maintenance.appointment.contractor_reschedule_requested": acknowledge,
   "messaging.message_sent": acknowledge,
 };

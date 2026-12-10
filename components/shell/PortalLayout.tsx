@@ -100,7 +100,7 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
     case "tenant":
       return [{ href: base, label: "My Home", icon: "home" }, ...requests, ...inspections, ...messages, ...documents, notifications];
     case "contractor":
-      return [{ href: base, label: "Jobs", icon: "work-orders", matchPrefix: true }];
+      return [{ href: base, label: "Jobs", icon: "work-orders", alsoMatch: `${base}/jobs` }, notifications];
   }
 }
 

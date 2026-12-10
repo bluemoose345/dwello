@@ -421,6 +421,13 @@
       "when": 1796907051165,
       "tag": "0059_contractor_portal_security",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796908321689,
+      "tag": "0060_contractor_visit_replies",
+      "breakpoints": true
     }
   ]
 }

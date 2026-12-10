@@ -11,7 +11,7 @@ import { organizations, users } from "@/modules/identity/schema";
  */
 export const messaging = pgSchema("messaging");
 
-export const NOTIFICATION_PORTALS = ["manager", "landlord", "tenant"] as const;
+export const NOTIFICATION_PORTALS = ["manager", "landlord", "tenant", "contractor"] as const;
 export const NOTIFICATION_RESOURCES = ["maintenance_request", "work_order", "approval_request", "invoice", "conversation", "communication_log", "service_schedule", "asset", "inspection"] as const;
 
 const inList = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(", "));
@@ -41,7 +41,7 @@ export const notifications = messaging.table(
     unique("notifications_org_id_key").on(t.organizationId, t.id),
     index("notifications_recipient_idx").on(t.organizationId, t.recipientUserId, t.createdAt),
     index("notifications_unread_idx").on(t.organizationId, t.recipientUserId).where(sql`${t.readAt} is null`),
-    check("notifications_portal_check", sql`${t.portal} in ('manager', 'landlord', 'tenant')`),
+    check("notifications_portal_check", sql`${t.portal} in (${inList(NOTIFICATION_PORTALS)})`),
     check("notifications_resource_check", sql`${t.resourceType} in (${inList(NOTIFICATION_RESOURCES)})`),
     check("notifications_title_length", sql`char_length(${t.title}) between 1 and 80`),
     check("notifications_detail_length", sql`${t.detail} is null or char_length(${t.detail}) <= 300`),

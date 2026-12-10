@@ -7,7 +7,7 @@ import { AppError, forbidden, notFoundError, validationFailed } from "@/server/h
 import { enqueueEvent } from "@/server/outbox/enqueue";
 import { APPOINTMENT_RESPONSES, APPOINTMENT_STATUSES, appointmentEvents } from "@/modules/maintenance/schema";
 import { requestBasis } from "@/modules/maintenance/requests";
-import { linkedRequestIds, notifyAboutRequest } from "@/modules/notifications/service";
+import { linkedRequestIds, notifyAboutRequest, notifyJobContractor } from "@/modules/notifications/service";
 import { formatWindow } from "@/components/maintenance/format";
 import { ACTIVE_ASSIGNMENT_STATUSES, applyWorkOrderStatus, lockForManage, type LockedWorkOrder, type WorkOrderStatus } from "@/modules/maintenance/work-orders";
 
@@ -48,6 +48,9 @@ export interface AppointmentView {
   status: AppointmentStatus;
   tenantResponse: AppointmentResponse;
   tenantNote: string | null;
+  /** The contractor's own reply (contractor portal). */
+  contractorResponse: AppointmentResponse;
+  contractorNote: string | null;
   contractorName: string;
   /** The window in the organization's time zone, for editing. */
   localDate: string;
@@ -63,6 +66,8 @@ type AppointmentRow = {
   status: AppointmentStatus;
   tenant_response: AppointmentResponse;
   tenant_note: string | null;
+  contractor_response: AppointmentResponse;
+  contractor_note: string | null;
   contractor_name: string;
   local_date: string;
   local_start: string;
@@ -73,6 +78,9 @@ const appointmentColumns = (timezone: string) => sql`
   a.id, a.row_version, a.starts_at, a.ends_at, a.status, a.tenant_response, c.name as contractor_name,
   (select e.body from maintenance.appointment_events e where e.appointment_id = a.id and e.event_type = 'reschedule_requested'
     and a.tenant_response = 'reschedule_requested' order by e.created_at desc limit 1) as tenant_note,
+  a.contractor_response,
+  (select e.body from maintenance.appointment_events e where e.appointment_id = a.id and e.event_type = 'contractor_reschedule_requested'
+    and a.contractor_response = 'reschedule_requested' order by e.created_at desc limit 1) as contractor_note,
   to_char(a.starts_at at time zone ${timezone}, 'YYYY-MM-DD') as local_date,
   to_char(a.starts_at at time zone ${timezone}, 'HH24:MI') as local_start,
   to_char(a.ends_at at time zone ${timezone}, 'HH24:MI') as local_end`;
@@ -85,6 +93,8 @@ const toView = (row: AppointmentRow): AppointmentView => ({
   status: row.status,
   tenantResponse: row.tenant_response,
   tenantNote: row.tenant_note,
+  contractorResponse: row.contractor_response,
+  contractorNote: row.contractor_note,
   contractorName: row.contractor_name,
   localDate: row.local_date,
   localStart: row.local_start,
@@ -150,6 +160,7 @@ export interface ScheduleItem {
   startsAt: Date;
   endsAt: Date;
   tenantResponse: AppointmentResponse;
+  contractorResponse: AppointmentResponse;
   contractorName: string;
   workOrderId: string;
   workOrderReference: string;
@@ -169,13 +180,14 @@ function staffWorkOrderScope(context: AccessContext) {
   return sql`w.property_id = any(${uuidArray(filter.propertyIds)}::uuid[])`;
 }
 
-/** Upcoming visits whose tenant asked for another time (staff nav count). */
+/** Upcoming visits whose tenant or contractor asked for another time (staff nav count). */
 export async function rescheduleRequestCount(tx: Transaction, context: AccessContext): Promise<number> {
   const scope = staffWorkOrderScope(context);
   if (!scope) return 0;
   const result = await tx.execute<{ count: number }>(sql`
     select count(*)::int as count from maintenance.appointments a join maintenance.work_orders w on w.id = a.work_order_id
-    where ${scope} and a.status = 'scheduled' and a.tenant_response = 'reschedule_requested' and a.ends_at > now()`);
+    where ${scope} and a.status = 'scheduled' and a.ends_at > now()
+      and (a.tenant_response = 'reschedule_requested' or a.contractor_response = 'reschedule_requested')`);
   return result.rows[0]?.count ?? 0;
 }
 
@@ -191,6 +203,7 @@ export async function upcomingAppointments(tx: Transaction, context: AccessConte
     starts_at: Date | string;
     ends_at: Date | string;
     tenant_response: AppointmentResponse;
+    contractor_response: AppointmentResponse;
     contractor_name: string;
     work_order_id: string;
     reference: string;
@@ -200,7 +213,7 @@ export async function upcomingAppointments(tx: Transaction, context: AccessConte
     unit_number: string | null;
     local_date: string;
   }>(sql`
-    select a.id, a.starts_at, a.ends_at, a.tenant_response, c.name as contractor_name, w.id as work_order_id, w.reference, w.title,
+    select a.id, a.starts_at, a.ends_at, a.tenant_response, a.contractor_response, c.name as contractor_name, w.id as work_order_id, w.reference, w.title,
       w.property_id, p.name as property_name, u.unit_number, to_char(a.starts_at at time zone ${timezone}, 'YYYY-MM-DD') as local_date
     from maintenance.appointments a
     join maintenance.work_orders w on w.id = a.work_order_id
@@ -217,6 +230,7 @@ export async function upcomingAppointments(tx: Transaction, context: AccessConte
     startsAt: new Date(row.starts_at),
     endsAt: new Date(row.ends_at),
     tenantResponse: row.tenant_response,
+    contractorResponse: row.contractor_response,
     contractorName: row.contractor_name,
     workOrderId: row.work_order_id,
     workOrderReference: row.reference,
@@ -361,8 +375,8 @@ async function outbox(tx: Transaction, context: AccessContext, eventType: string
   });
 }
 
-/** Tells the households on a job's requests about a change to one of its visits. */
-async function notifyHouseholds(
+/** Tells the households on a job's requests, and the job's contractor logins, about a change to one of its visits. */
+async function notifyVisitChange(
   tx: Transaction,
   context: AccessContext,
   workOrderId: string,
@@ -374,6 +388,7 @@ async function notifyHouseholds(
   for (const requestId of await linkedRequestIds(tx, workOrderId)) {
     await notifyAboutRequest(tx, context, { eventType, requestId, occupant: { title }, extra });
   }
+  await notifyJobContractor(tx, context, { eventType, workOrderId, title, extra });
 }
 
 /** Books a visit with the work order's contractor. */
@@ -394,7 +409,7 @@ export async function scheduleAppointment(tx: Transaction, context: AccessContex
   await appointmentEvent(tx, context, id, { eventType: "scheduled", ...window });
   await audit(tx, context, "appointment.scheduled", id, { workOrderId: workOrder.id, overlapAllowed: Boolean(input.allowOverlap) });
   await outbox(tx, context, "maintenance.appointment.scheduled", id, { workOrderId: workOrder.id });
-  await notifyHouseholds(tx, context, workOrder.id, "appointment.scheduled", "Visit Booked", window);
+  await notifyVisitChange(tx, context, workOrder.id, "appointment.scheduled", "Visit Booked", window);
   if (workOrder.status === "assigned" || workOrder.status === "reopened") await applyWorkOrderStatus(tx, context, workOrder, "scheduled");
   return { id };
 }
@@ -424,12 +439,13 @@ export async function rescheduleAppointment(tx: Transaction, context: AccessCont
   if (!input.allowOverlap) await checkOverlap(tx, appointment.contractorId, window, appointment.id);
   await tx.execute(sql`
     update maintenance.appointments set starts_at = ${window.startsAt}::timestamptz, ends_at = ${window.endsAt}::timestamptz,
-      tenant_response = 'pending', responded_at = null, responded_by = null, updated_by = ${context.userId}::uuid
+      tenant_response = 'pending', responded_at = null, responded_by = null,
+      contractor_response = 'pending', contractor_responded_at = null, contractor_responded_by = null, updated_by = ${context.userId}::uuid
     where id = ${appointment.id}::uuid`);
   await appointmentEvent(tx, context, appointment.id, { eventType: "rescheduled", ...window });
   await audit(tx, context, "appointment.rescheduled", appointment.id, { workOrderId: appointment.workOrderId });
   await outbox(tx, context, "maintenance.appointment.rescheduled", appointment.id, { workOrderId: appointment.workOrderId });
-  await notifyHouseholds(tx, context, appointment.workOrderId, "appointment.rescheduled", "Visit Moved", window);
+  await notifyVisitChange(tx, context, appointment.workOrderId, "appointment.rescheduled", "Visit Moved", window);
 }
 
 const outcomeInput = z.object({ appointmentId: z.uuid(), outcome: z.enum(["completed", "missed", "cancelled"]), rowVersion: z.number().int().positive() });
@@ -447,7 +463,7 @@ export async function setAppointmentOutcome(tx: Transaction, context: AccessCont
   await audit(tx, context, `appointment.${input.outcome}`, appointment.id, { workOrderId: workOrder.id });
   if (input.outcome === "cancelled") {
     await outbox(tx, context, "maintenance.appointment.cancelled", appointment.id, { workOrderId: workOrder.id });
-    await notifyHouseholds(tx, context, workOrder.id, "appointment.cancelled", "Visit Cancelled");
+    await notifyVisitChange(tx, context, workOrder.id, "appointment.cancelled", "Visit Cancelled");
   }
 
   if (input.outcome === "completed" && workOrder.status === "scheduled") {
