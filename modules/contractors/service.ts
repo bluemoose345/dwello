@@ -4,6 +4,7 @@ import { recordAudit } from "@/server/audit/record";
 import { holdsAsStaff, type AccessContext } from "@/server/authz/policy";
 import type { Transaction } from "@/server/db/scope";
 import { AppError, forbidden, notFoundError, validationFailed } from "@/server/http/errors";
+import { phoneDigits, validPhone } from "@/server/format/phone";
 import {
   COMPLIANCE_TYPES,
   CONTACT_ROLES,
@@ -262,6 +263,14 @@ const optionalText = (max: number) =>
     .optional()
     .transform((value) => (value ? value : null));
 
+const optionalPhone = z
+  .string()
+  .trim()
+  .max(40)
+  .optional()
+  .refine((value) => validPhone(value), { message: "phone" })
+  .transform((value) => phoneDigits(value) || null);
+
 const optionalEmail = z
   .string()
   .trim()
@@ -275,7 +284,7 @@ export const contractorInput = z.object({
   name: z.string().trim().min(1).max(200),
   trades: z.array(z.enum(CONTRACTOR_TRADES)).max(CONTRACTOR_TRADES.length).default([]),
   status: z.enum(CONTRACTOR_STATUSES).default("active"),
-  phone: optionalText(40),
+  phone: optionalPhone,
   email: optionalEmail,
   website: optionalText(300),
   addressLine1: optionalText(200),
@@ -290,6 +299,7 @@ export type ContractorInput = z.input<typeof contractorInput>;
 const CONTRACTOR_MESSAGES: Record<string, string> = {
   name: "Enter a company name.",
   email: "Enter a valid email address.",
+  phone: "Enter a 10-digit phone number.",
   trades: "Select valid trades.",
   status: "Select a status.",
 };
@@ -409,7 +419,7 @@ const contactInput = z.object({
   contractorId: z.uuid(),
   name: z.string().trim().min(1).max(200),
   role: z.enum(CONTACT_ROLES),
-  phone: optionalText(40),
+  phone: optionalPhone,
   email: optionalEmail,
   isPrimary: z.boolean().default(false),
 });
@@ -424,7 +434,10 @@ export async function addContact(tx: Transaction, context: AccessContext, raw: u
   const parsed = contactInput.safeParse(raw);
   if (!parsed.success) {
     const field = String(parsed.error.issues[0]?.path[0] ?? "");
-    throw validationFailed(field === "email" ? "Enter a valid email address." : field === "role" ? "Select a role." : "Enter a name.", { field });
+    throw validationFailed(
+      field === "email" ? "Enter a valid email address." : field === "phone" ? "Enter a 10-digit phone number." : field === "role" ? "Select a role." : "Enter a name.",
+      { field },
+    );
   }
   const input = parsed.data;
   await requireContractor(tx, input.contractorId);

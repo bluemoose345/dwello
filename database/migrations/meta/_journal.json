@@ -477,6 +477,13 @@
       "when": 1796922088855,
       "tag": "0067_rent_entries_security",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796922730622,
+      "tag": "0068_contractor_masonry",
+      "breakpoints": true
     }
   ]
 }

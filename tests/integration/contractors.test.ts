@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Pool } from "pg";
 import type { Database } from "@/server/db/client";
 import { withScope } from "@/server/db/scope";
@@ -96,6 +96,13 @@ describeDb("contractor directory", () => {
     expect(row).toMatchObject({ email: "dispatch@acme.test", status: "active", emergencyService: true, trades: ["plumbing"] });
     const audit = await db.select().from(auditLogs).where(and(eq(auditLogs.resourceId, created.id), eq(auditLogs.action, "contractor.created")));
     expect(audit).toHaveLength(1);
+  });
+
+  it("keeps phone numbers as 10 digits", async () => {
+    await expect(as(ids.admin, (tx, context) => createContractor(tx, context, { name: "Short Phone Co", phone: "555-0101" }))).rejects.toMatchObject({ code: "validation_failed" });
+    const created = await as(ids.admin, (tx, context) => createContractor(tx, context, { name: "Digits Co", phone: "+1 (330) 555-0199" }));
+    const stored = await db.execute<{ phone: string }>(sql`select phone from contractors.contractors where id = ${created.id}::uuid`);
+    expect(stored.rows[0]!.phone).toBe("3305550199");
   });
 
   it("flags likely duplicates by name, phone or email unless confirmed", async () => {

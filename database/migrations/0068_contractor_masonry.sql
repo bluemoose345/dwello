@@ -1,0 +1,2 @@
+ALTER TABLE "contractors"."contractors" DROP CONSTRAINT "contractors_trades_check";--> statement-breakpoint
+ALTER TABLE "contractors"."contractors" ADD CONSTRAINT "contractors_trades_check" CHECK ("contractors"."contractors"."trades" <@ array['plumbing', 'electrical', 'hvac', 'handyman', 'roofing', 'masonry', 'landscaping', 'pest_control', 'cleaning', 'painting', 'flooring', 'appliances', 'locksmith', 'windows_doors', 'restoration', 'fire_safety', 'snow_removal']::text[]);

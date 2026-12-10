@@ -21,6 +21,7 @@ import {
   CONTRACTOR_STATUS_TONES,
 } from "@/modules/contractors/labels";
 import { getContractor, type ComplianceView, type ContactView } from "@/modules/contractors/service";
+import { formatPhone, phoneDigits } from "@/server/format/phone";
 
 export async function ContractorDetailScreen({ slug, contractorId }: { slug: string; contractorId: string }) {
   const { context } = await requirePortal(slug, "manager");
@@ -71,7 +72,7 @@ export async function ContractorDetailScreen({ slug, contractorId }: { slug: str
             </div>
             <div>
               <dt>Phone</dt>
-              <dd>{contractor.phone ?? "–"}</dd>
+              <dd>{contractor.phone ? <a href={`tel:${phoneDigits(contractor.phone)}`}>{formatPhone(contractor.phone)}</a> : "–"}</dd>
             </div>
             <div>
               <dt>Email Address</dt>
@@ -118,7 +119,7 @@ export async function ContractorDetailScreen({ slug, contractorId }: { slug: str
                     render: (contact) => (
                       <div>
                         <span className="dw-table__primary">{contact.name}</span>
-                        <span className="dw-table__secondary">{[contact.phone, contact.email].filter(Boolean).join(" · ")}</span>
+                        <span className="dw-table__secondary">{[formatPhone(contact.phone), contact.email].filter(Boolean).join(" · ")}</span>
                       </div>
                     ),
                   },

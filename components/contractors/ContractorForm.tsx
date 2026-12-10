@@ -6,6 +6,7 @@ import { saveContractorAction, type ContractorActionState } from "@/app/o/[orgSl
 import { Alert } from "@/components/ui/Alert";
 import { CheckField } from "@/components/ui/CheckField";
 import { Field } from "@/components/ui/Field";
+import { PhoneField } from "@/components/ui/PhoneField";
 import { SelectField } from "@/components/ui/SelectField";
 import { TextAreaField } from "@/components/ui/TextAreaField";
 import { CONTRACTOR_STATUS_LABELS, TRADE_LABELS } from "@/modules/contractors/labels";
@@ -128,7 +129,7 @@ export function ContractorForm({
       </fieldset>
 
       <div className="dw-form-grid dw-form-grid--3">
-        <Field id="contractor-phone" name="phone" label="Phone" type="tel" defaultValue={values.phone} maxLength={40} autoComplete="tel" />
+        <PhoneField id="contractor-phone" name="phone" defaultValue={values.phone} />
         <Field id="contractor-email" name="email" label="Email Address" type="email" defaultValue={values.email} maxLength={320} autoComplete="email" />
         <Field id="contractor-website" name="website" label="Website" defaultValue={values.website} maxLength={300} autoComplete="url" />
       </div>

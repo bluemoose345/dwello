@@ -37,6 +37,7 @@ import { QUOTABLE_STATUSES, canManageQuotes, quotesForWorkOrder } from "@/module
 import { ASSIGNABLE_STATUSES, OPEN_WORK_ORDER_STATUSES, getWorkOrder, linkableRequests, workOrderOptions } from "@/modules/maintenance/work-orders";
 import { canSendEmail } from "@/modules/email/outgoing";
 import { ButtonLink } from "@/components/ui/Button";
+import { formatPhone, phoneDigits } from "@/server/format/phone";
 
 
 export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: string; workOrderId: string }) {
@@ -282,7 +283,7 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
                     <div>
                       <dt>Phone</dt>
                       <dd>
-                        <a href={`tel:${workOrder.contractorPhone}`}>{workOrder.contractorPhone}</a>
+                        <a href={`tel:${phoneDigits(workOrder.contractorPhone)}`}>{formatPhone(workOrder.contractorPhone)}</a>
                       </dd>
                     </div>
                   ) : null}

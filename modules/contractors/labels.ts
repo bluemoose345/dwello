@@ -9,6 +9,7 @@ export const TRADE_LABELS: Record<(typeof CONTRACTOR_TRADES)[number], string> = 
   hvac: "HVAC",
   handyman: "Handyman",
   roofing: "Roofing",
+  masonry: "Masonry",
   landscaping: "Landscaping",
   pest_control: "Pest Control",
   cleaning: "Cleaning",

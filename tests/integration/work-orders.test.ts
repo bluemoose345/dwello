@@ -104,7 +104,7 @@ describeDb("work orders", () => {
 
     await as(ids.admin, (tx, context) => assignContractor(tx, context, { workOrderId: id, contractorId: ids.acme, contractorContactId: ids.acmeContact, rowVersion: detail.rowVersion }));
     detail = (await as(ids.admin, (tx, context) => getWorkOrder(tx, context, id)))!;
-    expect(detail).toMatchObject({ status: "assigned", contractorName: "Delta Plumbing", contactName: "Pat Plumber", contractorPhone: "216-555-0111", authorizedByName: "WO Admin" });
+    expect(detail).toMatchObject({ status: "assigned", contractorName: "Delta Plumbing", contactName: "Pat Plumber", contractorPhone: "2165550111", authorizedByName: "WO Admin" });
     const authorized = await db.select().from(auditLogs).where(and(eq(auditLogs.resourceId, id), eq(auditLogs.action, "work_order.authorized")));
     expect(authorized).toHaveLength(1);
   });
@@ -167,7 +167,7 @@ describeDb("work orders", () => {
     // The tenant sees who is coming and how to reach them, nothing else.
     const tenantRequest = (await as(ids.tenant, (tx, context) => getRequest(tx, context, request.id)))!;
     const tenantView = await as(ids.tenant, (tx, context) => workOrdersForRequest(tx, context, { id: request.id, propertyId: ids.propA, basis: tenantRequest.basis }));
-    expect(tenantView).toEqual([{ id: null, reference: null, status: "assigned", contractorName: "Delta Plumbing", contractorPhone: "216-555-0111" }]);
+    expect(tenantView).toEqual([{ id: null, reference: null, status: "assigned", contractorName: "Delta Plumbing", contractorPhone: "2165550111" }]);
     expect(tenantRequest.events.map((event) => event.toValue)).toContain("in_progress");
 
     detail = (await as(ids.admin, (tx, context) => getWorkOrder(tx, context, id)))!;

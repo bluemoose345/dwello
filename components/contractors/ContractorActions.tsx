@@ -12,6 +12,7 @@ import {
 import { Alert } from "@/components/ui/Alert";
 import { CheckField } from "@/components/ui/CheckField";
 import { Field } from "@/components/ui/Field";
+import { PhoneField } from "@/components/ui/PhoneField";
 import { SelectField } from "@/components/ui/SelectField";
 import { COMPLIANCE_TYPE_LABELS, CONTACT_ROLE_LABELS } from "@/modules/contractors/labels";
 
@@ -36,7 +37,7 @@ export function AddContactForm({ orgSlug, contractorId }: { orgSlug: string; con
             </option>
           ))}
         </SelectField>
-        <Field id="contact-phone" name="phone" label="Phone" type="tel" defaultValue={value(state, "phone")} maxLength={40} autoComplete="off" />
+        <PhoneField id="contact-phone" name="phone" defaultValue={value(state, "phone")} autoComplete="off" />
         <Field id="contact-email" name="email" label="Email Address" type="email" defaultValue={value(state, "email")} maxLength={320} autoComplete="off" />
       </div>
       <div className="dw-between">
