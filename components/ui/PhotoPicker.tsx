@@ -3,28 +3,12 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Camera, X } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
+import { shrinkImage } from "@/components/ui/shrink-image";
 
 const MAX_EDGE = 1600;
 const QUALITY = 0.8;
 
-/** Shrinks a photo in the browser so uploads stay small; the server re-checks and re-encodes it. */
-async function shrink(file: File): Promise<File> {
-  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-  const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("no canvas");
-  context.fillStyle = "#ffffff";
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", QUALITY));
-  if (!blob) throw new Error("no blob");
-  const base = file.name.replace(/\.[^.]+$/, "") || "photo";
-  return new File([blob], `${base}.jpg`, { type: "image/jpeg" });
-}
+const shrink = (file: File) => shrinkImage(file, MAX_EDGE, QUALITY);
 
 /**
  * Photo chooser for a form: opens the camera or photo library on phones,

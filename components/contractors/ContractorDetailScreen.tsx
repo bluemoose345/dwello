@@ -9,6 +9,8 @@ import { ButtonLink } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { DataTable } from "@/components/ui/DataTable";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
+import { DocumentsCard } from "@/components/documents/DocumentsCard";
+import { listDocuments, staffOn } from "@/modules/documents/service";
 import { holdsAsStaff } from "@/server/authz/policy";
 import {
   COMPLIANCE_STATE_LABELS,
@@ -23,8 +25,13 @@ import { getContractor, type ComplianceView, type ContactView } from "@/modules/
 export async function ContractorDetailScreen({ slug, contractorId }: { slug: string; contractorId: string }) {
   const { context } = await requirePortal(slug, "manager");
   if (!holdsAsStaff(context, "contractor.view")) notFound();
-  const contractor = await inWorkspace(context, (tx) => getContractor(tx, context, contractorId));
-  if (!contractor) notFound();
+  const data = await inWorkspace(context, async (tx) => {
+    const contractor = await getContractor(tx, context, contractorId);
+    if (!contractor) return null;
+    return { contractor, documents: await listDocuments(tx, context, { viewer: "staff", target: { kind: "contractor", id: contractor.id } }) };
+  });
+  if (!data) notFound();
+  const { contractor, documents } = data;
 
   const base = `${portalBase(slug, "manager")}/contractors`;
   const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
@@ -174,6 +181,15 @@ export async function ContractorDetailScreen({ slug, contractorId }: { slug: str
           </div>
         </Card>
       </div>
+      <DocumentsCard
+        orgSlug={slug}
+        items={documents}
+        target={{ kind: "contractor", id: contractor.id }}
+        canUpload={staffOn(context, "document.manage", null)}
+        defaultCategory="insurance"
+        shareWithOwners={false}
+        timezone={context.organization.timezone}
+      />
     </>
   );
 }

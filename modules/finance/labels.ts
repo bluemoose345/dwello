@@ -99,6 +99,7 @@ export const INVOICE_CHECK_LABELS = {
   duplicate: "No Duplicate",
   completion: "Work Complete",
   authorization: "Within Authorized",
+  attachment: "Copy Attached",
 } as const;
 
 export const PAYMENT_METHOD_LABELS: Record<(typeof PAYMENT_METHODS)[number], string> = {

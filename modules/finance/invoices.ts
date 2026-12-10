@@ -23,7 +23,7 @@ import { notifyInvoiceVerifiers } from "@/modules/notifications/service";
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 export type InvoiceLineKind = (typeof INVOICE_LINE_KINDS)[number];
 export type InvoiceReviewOutcome = (typeof INVOICE_REVIEW_OUTCOMES)[number];
-export type InvoiceCheckKey = "contractor" | "duplicate" | "completion" | "authorization";
+export type InvoiceCheckKey = "contractor" | "duplicate" | "completion" | "authorization" | "attachment";
 
 export const LINE_KINDS: readonly InvoiceLineKind[] = ["labour", "materials", "equipment", "travel", "other"];
 export const OPEN_INVOICE_STATUSES: readonly InvoiceStatus[] = ["received", "disputed"];
@@ -245,11 +245,11 @@ async function allocationsFor(tx: Transaction, invoiceId: string): Promise<Invoi
 /**
  * The verification checks (spec 6), as they stand now: the work orders are
  * the contractor's, no other live invoice from the contractor has the same
- * number or the same date and total, the work is complete, and what was
- * invoiced is within what was authorized.
+ * number or the same date and total, the work is complete, what was invoiced
+ * is within what was authorized, and a copy of the invoice is filed with it.
  */
 async function invoiceChecks(tx: Transaction, invoiceId: string): Promise<InvoiceCheck[]> {
-  const result = await tx.execute<{ contractor: boolean; duplicate: boolean; completion: boolean; authorized: boolean }>(sql`
+  const result = await tx.execute<{ contractor: boolean; duplicate: boolean; completion: boolean; authorized: boolean; attachment: boolean }>(sql`
     select
       not exists (
         select 1 from finance.invoice_allocations a join maintenance.work_orders w on w.id = a.work_order_id
@@ -270,7 +270,10 @@ async function invoiceChecks(tx: Transaction, invoiceId: string): Promise<Invoic
           w.authorized_at is null
           or (select sum(z.amount) from finance.work_authorizations z where z.work_order_id = w.id) <
              (select sum(x.amount) from finance.invoice_allocations x join finance.invoices xi on xi.id = x.invoice_id
-              where x.work_order_id = w.id and xi.status <> 'voided'))) as authorized
+              where x.work_order_id = w.id and xi.status <> 'voided'))) as authorized,
+      exists (
+        select 1 from documents.document_links l join documents.documents d on d.id = l.document_id
+        where l.invoice_id = i.id and d.archived_at is null) as attachment
     from finance.invoices i where i.id = ${invoiceId}::uuid`);
   const row = result.rows[0];
   if (!row) return [];
@@ -279,6 +282,7 @@ async function invoiceChecks(tx: Transaction, invoiceId: string): Promise<Invoic
     { key: "duplicate", passed: row.duplicate },
     { key: "completion", passed: row.completion },
     { key: "authorization", passed: row.authorized },
+    { key: "attachment", passed: row.attachment },
   ];
 }
 

@@ -11,6 +11,9 @@ import { assignContractor, changeWorkOrderStatus, createWorkOrder, getWorkOrder 
 import { authorizeWork, saveLimits } from "@/modules/finance/approvals";
 import { getInvoice, invoiceTotals, listInvoices, recordInvoice, reviewInvoice, voidInvoice, workOrderInvoices } from "@/modules/finance/invoices";
 import { invoicePayments, recordCredit, recordPayment, reversePayment, voidCredit } from "@/modules/finance/payments";
+import { createDocument } from "@/modules/documents/service";
+import { setObjectStoreForTests } from "@/server/storage";
+import { MemoryStore, testPdf } from "@/tests/support/storage";
 import { TEST_DATABASE_URL, addMember, assignRole, createOrganization, createProperty, createTestDatabase, createUser, linkParty, pgErrorCode } from "@/tests/support/db";
 
 const describeDb = TEST_DATABASE_URL ? describe : describe.skip;
@@ -34,6 +37,7 @@ describeDb("payments and credits", () => {
 
   beforeAll(async () => {
     ({ db, pool } = createTestDatabase());
+    setObjectStoreForTests(new MemoryStore());
     ids.org = (await createOrganization(db, "Payment Org")).id;
     ids.prop = await createProperty(db, ids.org, "Tango Terrace");
     ids.otherProp = await createProperty(db, ids.org, "Uniform Union");
@@ -50,6 +54,7 @@ describeDb("payments and credits", () => {
   });
 
   afterAll(async () => {
+    setObjectStoreForTests(null);
     await pool?.end();
   });
 
@@ -79,6 +84,10 @@ describeDb("payments and credits", () => {
         dueOn,
         lines: [{ kind: "labour", description: "Replace the tile.", quantity: "2", unitPrice: "100" }],
       }),
+    );
+    const copy = await testPdf();
+    await as(ids.admin, (tx, context) =>
+      createDocument(tx, context, { title: "Invoice Copy", category: "invoice", target: { kind: "invoice", id: invoiceId }, shareWithOwners: false, shareWithTenants: false }, copy),
     );
     if (verify) {
       const detail = (await as(ids.admin, (tx, context) => getInvoice(tx, context, invoiceId)))!;
