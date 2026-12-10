@@ -629,6 +629,17 @@ svg {
   padding-left: 40px;
 }
 
+/* Short numbers inside a table row (e.g. reminder days) */
+.dw-input--number {
+  width: 6.5rem;
+}
+
+.dw-table .dw-check {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--dwello-blue-700);
+}
+
 .dw-search {
   position: relative;
 }
