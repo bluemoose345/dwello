@@ -323,7 +323,12 @@ svg {
   transition: background 140ms ease, color 140ms ease;
 }
 
-.dw-nav__link:hover,
+.dw-nav__link:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  text-decoration: none;
+}
+
 .dw-nav__link[aria-current="page"] {
   background: linear-gradient(90deg, #117da2, #12668d);
   color: #fff;
@@ -481,6 +486,10 @@ svg {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--dwello-space-2);
+}
+
+.dw-inline--end {
+  justify-content: flex-end;
 }
 
 .dw-between {
@@ -724,6 +733,14 @@ svg {
 /* Short numbers inside a table row (e.g. reminder days) */
 .dw-input--number {
   width: 6.5rem;
+}
+
+/* A compact input inside a table row (e.g. a move-out date) */
+.dw-input--small {
+  width: auto;
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 12px;
 }
 
 .dw-table .dw-check {

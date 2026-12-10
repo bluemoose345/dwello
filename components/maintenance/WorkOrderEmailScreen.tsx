@@ -25,7 +25,7 @@ export async function WorkOrderEmailScreen({ slug, workOrderId }: { slug: string
         breadcrumbs={[
           { label: "Dashboard", href: base },
           { label: "Work Orders", href: `${base}/work-orders` },
-          { label: draft.reference, href: workOrderPath },
+          { label: draft.title, href: workOrderPath },
           { label: "Email" },
         ]}
       />

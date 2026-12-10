@@ -74,7 +74,7 @@ export async function ApprovalDetailScreen({ slug, portal, approvalId }: { slug:
                 ) : null}
                 <div>
                   <dt>Work Order</dt>
-                  <dd>{staff ? <Link href={workOrderPath}>{approval.workOrderReference}</Link> : approval.workOrderReference}</dd>
+                  <dd>{staff ? <Link href={workOrderPath}>{approval.workOrderTitle}</Link> : approval.workOrderTitle}</dd>
                 </div>
                 <div>
                   <dt>Location</dt>
@@ -161,10 +161,28 @@ export async function ApprovalDetailScreen({ slug, portal, approvalId }: { slug:
             <Card title="Decision" icon={<Scale size={16} aria-hidden="true" />}>
               <div className="dw-stack">
                 {approval.canDecide ? (
-                  <DecisionForm key={approval.rowVersion} orgSlug={slug} portal={portal} approvalId={approval.id} rowVersion={approval.rowVersion} amount={centsToDecimal(approval.amount)} />
+                  <DecisionForm
+                    key={approval.rowVersion}
+                    orgSlug={slug}
+                    portal={portal}
+                    approvalId={approval.id}
+                    rowVersion={approval.rowVersion}
+                    amount={centsToDecimal(approval.amount)}
+                    withdrawRowVersion={approval.canWithdraw ? approval.rowVersion : undefined}
+                  />
                 ) : null}
-                {approval.canRespond ? <RespondForm key={`respond-${approval.rowVersion}`} orgSlug={slug} approvalId={approval.id} rowVersion={approval.rowVersion} /> : null}
-                {approval.canWithdraw ? <WithdrawForm key={`withdraw-${approval.rowVersion}`} orgSlug={slug} approvalId={approval.id} rowVersion={approval.rowVersion} /> : null}
+                {approval.canRespond ? (
+                  <RespondForm
+                    key={`respond-${approval.rowVersion}`}
+                    orgSlug={slug}
+                    approvalId={approval.id}
+                    rowVersion={approval.rowVersion}
+                    withdrawRowVersion={approval.canWithdraw && !approval.canDecide ? approval.rowVersion : undefined}
+                  />
+                ) : null}
+                {approval.canWithdraw && !approval.canDecide && !approval.canRespond ? (
+                  <WithdrawForm key={`withdraw-${approval.rowVersion}`} orgSlug={slug} approvalId={approval.id} rowVersion={approval.rowVersion} />
+                ) : null}
               </div>
             </Card>
           ) : null}

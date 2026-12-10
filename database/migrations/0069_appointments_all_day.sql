@@ -1,0 +1,2 @@
+ALTER TABLE "maintenance"."appointments" DROP CONSTRAINT "appointments_window_check";--> statement-breakpoint
+ALTER TABLE "maintenance"."appointments" ADD CONSTRAINT "appointments_window_check" CHECK ("maintenance"."appointments"."ends_at" > "maintenance"."appointments"."starts_at" and "maintenance"."appointments"."ends_at" - "maintenance"."appointments"."starts_at" <= interval '25 hours');

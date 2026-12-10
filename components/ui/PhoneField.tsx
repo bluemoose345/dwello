@@ -2,9 +2,12 @@
 
 import type { FormEvent } from "react";
 import { Field } from "@/components/ui/Field";
-import { PHONE_DIGITS, phoneInput } from "@/server/format/phone";
+import { phoneInput } from "@/server/format/phone";
 
-/** A phone number field that takes digits only. */
+/**
+ * A phone number field that takes digits only. No maxLength: a pasted
+ * "(216) 555-0101" must arrive whole before the punctuation is stripped.
+ */
 export function PhoneField({ id, name, label = "Phone", defaultValue, autoComplete = "tel" }: { id: string; name: string; label?: string; defaultValue?: string; autoComplete?: string }) {
   function onInput(event: FormEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -19,7 +22,6 @@ export function PhoneField({ id, name, label = "Phone", defaultValue, autoComple
       type="tel"
       inputMode="numeric"
       autoComplete={autoComplete}
-      maxLength={PHONE_DIGITS}
       defaultValue={phoneInput(defaultValue ?? "")}
       onInput={onInput}
     />

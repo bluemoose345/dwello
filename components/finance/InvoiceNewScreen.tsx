@@ -23,7 +23,7 @@ export async function InvoiceNewScreen({ slug, workOrderId }: { slug: string; wo
         breadcrumbs={[
           { label: "Dashboard", href: base },
           { label: "Work Orders", href: `${base}/work-orders` },
-          { label: target.reference, href: `${base}/work-orders/${target.id}` },
+          { label: target.title, href: `${base}/work-orders/${target.id}` },
           { label: "Record Invoice" },
         ]}
       />
@@ -35,7 +35,7 @@ export async function InvoiceNewScreen({ slug, workOrderId }: { slug: string; wo
           <dl className="dw-details">
             <div>
               <dt>Work Order</dt>
-              <dd>{`${target.reference} · ${target.title}`}</dd>
+              <dd>{target.title}</dd>
             </div>
             <div>
               <dt>Property</dt>

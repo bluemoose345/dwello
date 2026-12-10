@@ -12,6 +12,7 @@ import {
   createContractor,
   retireComplianceItem,
   retireContact,
+  updateContact,
   updateContractor,
   verifyComplianceItem,
 } from "@/modules/contractors/service";
@@ -109,6 +110,26 @@ export async function addContactAction(_previous: ContractorActionState, formDat
   }
   refresh();
   return {};
+}
+
+export async function updateContactAction(_previous: ContractorActionState, formData: FormData): Promise<ContractorActionState> {
+  const values = {
+    contactId: text(formData, "contactId", 64),
+    name: text(formData, "name", 200),
+    role: text(formData, "role", 20),
+    phone: text(formData, "phone", 40),
+    email: text(formData, "email", 320),
+  };
+  let slug: string;
+  let contractorId: string;
+  try {
+    const manager = await managerContext(formData);
+    slug = manager.slug;
+    contractorId = await inWorkspace(manager.context, (tx) => updateContact(tx, manager.context, { ...values, isPrimary: checked(formData, "isPrimary") }));
+  } catch (error) {
+    return failure(error, values);
+  }
+  redirect(`${portalBase(slug, "manager")}/contractors/${contractorId}`);
 }
 
 export async function removeContactAction(_previous: ContractorActionState, formData: FormData): Promise<ContractorActionState> {

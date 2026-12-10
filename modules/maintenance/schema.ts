@@ -382,7 +382,8 @@ export const appointments = maintenance.table(
     check("appointments_status_check", sql`${t.status} in (${inList(APPOINTMENT_STATUSES)})`),
     check("appointments_response_check", sql`${t.tenantResponse} in (${inList(APPOINTMENT_RESPONSES)})`),
     check("appointments_contractor_response_check", sql`${t.contractorResponse} in (${inList(APPOINTMENT_RESPONSES)})`),
-    check("appointments_window_check", sql`${t.endsAt} > ${t.startsAt} and ${t.endsAt} - ${t.startsAt} <= interval '24 hours'`),
+    // 25 hours: an all-day visit on the day clocks fall back runs midnight to midnight.
+    check("appointments_window_check", sql`${t.endsAt} > ${t.startsAt} and ${t.endsAt} - ${t.startsAt} <= interval '25 hours'`),
     index("appointments_org_start_idx").on(t.organizationId, t.startsAt),
     index("appointments_work_order_idx").on(t.organizationId, t.workOrderId),
     index("appointments_contractor_idx").on(t.organizationId, t.contractorId, t.startsAt),

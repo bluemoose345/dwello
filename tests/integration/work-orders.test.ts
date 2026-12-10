@@ -167,7 +167,7 @@ describeDb("work orders", () => {
     // The tenant sees who is coming and how to reach them, nothing else.
     const tenantRequest = (await as(ids.tenant, (tx, context) => getRequest(tx, context, request.id)))!;
     const tenantView = await as(ids.tenant, (tx, context) => workOrdersForRequest(tx, context, { id: request.id, propertyId: ids.propA, basis: tenantRequest.basis }));
-    expect(tenantView).toEqual([{ id: null, reference: null, status: "assigned", contractorName: "Delta Plumbing", contractorPhone: "2165550111" }]);
+    expect(tenantView).toEqual([{ id: null, reference: null, title: null, status: "assigned", contractorName: "Delta Plumbing", contractorPhone: "2165550111" }]);
     expect(tenantRequest.events.map((event) => event.toValue)).toContain("in_progress");
 
     detail = (await as(ids.admin, (tx, context) => getWorkOrder(tx, context, id)))!;

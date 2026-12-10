@@ -80,7 +80,7 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
     <>
       <PageHeader
         title={workOrder.title}
-        breadcrumbs={[{ label: "Dashboard", href: base }, { label: "Work Orders", href: `${base}/work-orders` }, { label: workOrder.reference }]}
+        breadcrumbs={[{ label: "Dashboard", href: base }, { label: "Work Orders", href: `${base}/work-orders` }, { label: workOrder.title }]}
         actions={
           <span className="dw-inline">
             <PriorityBadge priority={workOrder.priority} />
@@ -93,10 +93,6 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
           <Card title="Details" icon={<ClipboardList size={16} aria-hidden="true" />}>
             <div className="dw-stack">
               <dl className="dw-details">
-                <div>
-                  <dt>Reference</dt>
-                  <dd>{workOrder.reference}</dd>
-                </div>
                 <div>
                   <dt>Location</dt>
                   <dd>{place}</dd>

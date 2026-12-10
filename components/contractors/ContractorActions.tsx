@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import {
   addComplianceAction,
   addContactAction,
   removeComplianceAction,
   removeContactAction,
+  updateContactAction,
   verifyComplianceAction,
   type ContractorActionState,
 } from "@/app/o/[orgSlug]/manager/contractors/actions";
@@ -15,6 +17,7 @@ import { Field } from "@/components/ui/Field";
 import { PhoneField } from "@/components/ui/PhoneField";
 import { SelectField } from "@/components/ui/SelectField";
 import { COMPLIANCE_TYPE_LABELS, CONTACT_ROLE_LABELS } from "@/modules/contractors/labels";
+import type { ContactView } from "@/modules/contractors/service";
 
 const value = (state: ContractorActionState, name: string) => {
   const raw = state.values?.[name];
@@ -45,6 +48,41 @@ export function AddContactForm({ orgSlug, contractorId }: { orgSlug: string; con
         <button type="submit" className="dw-button dw-button--secondary" disabled={pending} aria-disabled={pending}>
           {pending ? "Adding…" : "Add Contact"}
         </button>
+      </div>
+    </form>
+  );
+}
+
+/** Edits one contact in place of the add form; Cancel returns to the plain page. */
+export function EditContactForm({ orgSlug, contact, cancelHref }: { orgSlug: string; contact: ContactView; cancelHref: string }) {
+  const [state, action, pending] = useActionState<ContractorActionState, FormData>(updateContactAction, {});
+  return (
+    <form action={action} className="dw-stack" key={state.values ? JSON.stringify(state.values) : contact.id}>
+      <input type="hidden" name="orgSlug" value={orgSlug} />
+      <input type="hidden" name="contactId" value={contact.id} />
+      {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
+      <div className="dw-form-grid">
+        <Field id="edit-contact-name" name="name" label="Name" defaultValue={value(state, "name") ?? contact.name} maxLength={200} required autoComplete="off" />
+        <SelectField id="edit-contact-role" name="role" label="Role" defaultValue={value(state, "role") ?? contact.role}>
+          {Object.entries(CONTACT_ROLE_LABELS).map(([key, text]) => (
+            <option key={key} value={key}>
+              {text}
+            </option>
+          ))}
+        </SelectField>
+        <PhoneField id="edit-contact-phone" name="phone" defaultValue={value(state, "phone") ?? contact.phone ?? ""} autoComplete="off" />
+        <Field id="edit-contact-email" name="email" label="Email Address" type="email" defaultValue={value(state, "email") ?? contact.email ?? ""} maxLength={320} autoComplete="off" />
+      </div>
+      <div className="dw-between">
+        <CheckField id="edit-contact-primary" name="isPrimary" label="Primary Contact" defaultChecked={contact.isPrimary} />
+        <span className="dw-inline">
+          <Link href={cancelHref} className="dw-button dw-button--quiet" scroll={false}>
+            Cancel
+          </Link>
+          <button type="submit" className="dw-button" disabled={pending} aria-disabled={pending}>
+            {pending ? "Saving…" : "Save Contact"}
+          </button>
+        </span>
       </div>
     </form>
   );

@@ -139,7 +139,6 @@ export async function InvoiceDetailScreen({ slug, portal, invoiceId }: { slug: s
                       ) : (
                         <span className="dw-table__primary">{allocation.workOrderTitle}</span>
                       )}
-                      <span className="dw-table__secondary">{allocation.workOrderReference}</span>
                     </>
                   ),
                 },

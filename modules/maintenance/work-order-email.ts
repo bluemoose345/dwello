@@ -56,7 +56,7 @@ export async function workOrderEmailDraft(tx: Transaction, context: AccessContex
     title: workOrder.title,
     to: workOrder.contractorEmail,
     toName,
-    subject: `${workOrder.reference}: ${workOrder.title}`.slice(0, MAX_SUBJECT),
+    subject: workOrder.title.slice(0, MAX_SUBJECT),
     text,
   };
 }

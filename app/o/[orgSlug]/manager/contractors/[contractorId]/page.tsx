@@ -3,7 +3,14 @@ import { ContractorDetailScreen } from "@/components/contractors/ContractorDetai
 
 export const metadata: Metadata = { title: "Contractor" };
 
-export default async function Page({ params }: { params: Promise<{ orgSlug: string; contractorId: string }> }) {
+export default async function Page({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ orgSlug: string; contractorId: string }>;
+  searchParams: Promise<{ contact?: string | string[] }>;
+}) {
   const { orgSlug, contractorId } = await params;
-  return <ContractorDetailScreen slug={orgSlug} contractorId={contractorId} />;
+  const { contact } = await searchParams;
+  return <ContractorDetailScreen slug={orgSlug} contractorId={contractorId} editContactId={typeof contact === "string" ? contact : null} />;
 }

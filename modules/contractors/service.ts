@@ -461,6 +461,50 @@ export async function addContact(tx: Transaction, context: AccessContext, raw: u
   return { id: created!.id };
 }
 
+const contactUpdate = contactInput.omit({ contractorId: true }).extend({ contactId: z.uuid() });
+
+/** Changes a contact's name, role, phone, email or primary flag. */
+/** Returns the contractor's id. */
+export async function updateContact(tx: Transaction, context: AccessContext, raw: unknown): Promise<string> {
+  requireManage(context);
+  const parsed = contactUpdate.safeParse(raw);
+  if (!parsed.success) {
+    const field = String(parsed.error.issues[0]?.path[0] ?? "");
+    if (field === "contactId") throw notFoundError();
+    throw validationFailed(
+      field === "email" ? "Enter a valid email address." : field === "phone" ? "Enter a 10-digit phone number." : field === "role" ? "Select a role." : "Enter a name.",
+      { field },
+    );
+  }
+  const { contactId, ...input } = parsed.data;
+  const found = await tx.execute<{ contractor_id: string; name: string; role: string; phone: string | null; email: string | null; is_primary: boolean }>(sql`
+    select contractor_id, name, role, phone, email, is_primary from contractors.contacts where id = ${contactId}::uuid and active for update`);
+  const current = found.rows[0];
+  if (!current) throw notFoundError();
+  const next = { name: input.name, role: input.role, phone: input.phone ?? null, email: input.email ?? null, is_primary: input.isPrimary };
+  const changed = (Object.keys(next) as (keyof typeof next)[]).filter((field) => (current[field] ?? null) !== (next[field] ?? null));
+  if (changed.length === 0) return current.contractor_id;
+  if (input.isPrimary && !current.is_primary) {
+    await tx.execute(sql`update contractors.contacts set is_primary = false, updated_by = ${context.userId}::uuid
+      where contractor_id = ${current.contractor_id}::uuid and is_primary`);
+  }
+  await tx
+    .update(contractorContacts)
+    .set({ name: input.name, role: input.role, phone: input.phone, email: input.email, isPrimary: input.isPrimary, updatedBy: context.userId })
+    .where(sql`${contractorContacts.id} = ${contactId}::uuid`);
+  await recordAudit(tx, {
+    organizationId: context.organization.id,
+    actorUserId: context.userId,
+    action: "contractor.contact_updated",
+    resourceType: "contractor",
+    resourceId: current.contractor_id,
+    outcome: "success",
+    // Field names only; contact details stay out of the audit log.
+    details: { contactId, changed: changed.map((field) => (field === "is_primary" ? "isPrimary" : field)) },
+  });
+  return current.contractor_id;
+}
+
 /** Contacts are retired, not deleted, so earlier records keep their names. */
 export async function retireContact(tx: Transaction, context: AccessContext, contactId: string): Promise<void> {
   requireManage(context);

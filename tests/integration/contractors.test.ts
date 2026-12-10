@@ -17,6 +17,7 @@ import {
   normalizeCompanyName,
   retireComplianceItem,
   retireContact,
+  updateContact,
   updateContractor,
   verifyComplianceItem,
 } from "@/modules/contractors/service";
@@ -182,6 +183,36 @@ describeDb("contractor directory", () => {
     expect(detail.contacts.map((contact) => contact.name)).toEqual(["Billy Billing"]);
     await expect(as(ids.admin, (tx, context) => addContact(tx, context, { contractorId: item!.id, name: "X", role: "boss" }))).rejects.toMatchObject({
       code: "validation_failed",
+    });
+  });
+
+  it("edits a contact's name, role, phone, email and primary flag", async () => {
+    const [item] = await as(ids.admin, (tx, context) => listContractors(tx, context, { q: "Acme Plumbing LLC" }));
+    const added = await as(ids.admin, (tx, context) => addContact(tx, context, { contractorId: item!.id, name: "Erin Edit", role: "dispatch" }));
+    const contractorId = await as(ids.admin, (tx, context) =>
+      updateContact(tx, context, { contactId: added.id, name: "Erin Edited", role: "technician", phone: "(216) 555-0177", email: "Erin@Acme.test", isPrimary: true }),
+    );
+    expect(contractorId).toBe(item!.id);
+    const detail = (await as(ids.admin, (tx, context) => getContractor(tx, context, item!.id)))!;
+    expect(detail.contacts.find((contact) => contact.id === added.id)).toMatchObject({
+      name: "Erin Edited",
+      role: "technician",
+      phone: "2165550177",
+      email: "erin@acme.test",
+      isPrimary: true,
+    });
+    expect(detail.contacts.filter((contact) => contact.isPrimary)).toHaveLength(1);
+    const audit = await db.select().from(auditLogs).where(and(eq(auditLogs.resourceId, item!.id), eq(auditLogs.action, "contractor.contact_updated")));
+    expect(audit.at(-1)?.details).toMatchObject({ contactId: added.id, changed: ["name", "role", "phone", "email", "isPrimary"] });
+    await expect(as(ids.admin, (tx, context) => updateContact(tx, context, { contactId: added.id, name: "Erin", role: "technician", phone: "555" }))).rejects.toMatchObject({
+      code: "validation_failed",
+    });
+    await expect(as(ids.assistant, (tx, context) => updateContact(tx, context, { contactId: added.id, name: "Nope", role: "technician" }))).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    await as(ids.admin, (tx, context) => retireContact(tx, context, added.id));
+    await expect(as(ids.admin, (tx, context) => updateContact(tx, context, { contactId: added.id, name: "Gone", role: "technician" }))).rejects.toMatchObject({
+      code: "not_found",
     });
   });
 

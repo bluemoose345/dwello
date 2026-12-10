@@ -159,7 +159,7 @@ export async function PreventiveScreen({ slug, portal, tab, propertyId, view }: 
                   render: (item) =>
                     item.workOrder && item.state === "in_progress" ? (
                       <span className="dw-inline">
-                        {portal === "manager" ? <Link href={`${portalBase(slug, "manager")}/work-orders/${item.workOrder.id}`}>{item.workOrder.reference}</Link> : item.workOrder.reference}
+                        {portal === "manager" ? <Link href={`${portalBase(slug, "manager")}/work-orders/${item.workOrder.id}`}>{item.workOrder.title}</Link> : item.workOrder.title}
                         <WorkOrderStatusBadge status={item.workOrder.status as WorkOrderStatus} />
                       </span>
                     ) : item.canManage ? (

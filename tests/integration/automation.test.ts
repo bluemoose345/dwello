@@ -232,7 +232,7 @@ describeDb("automation reminders", () => {
   it("shows the history to those who may view it", async () => {
     const history = await as(ids.auditor, (tx, context) => reminderHistory(tx, context));
     expect(history.length).toBe(16 + 2 + 2);
-    expect(history.map((item) => item.label)).toContain(`WO-${tag}1`);
+    expect(history.map((item) => item.label)).toContain("Fix the tap");
     expect(history.find((item) => item.rule === "follow_ups")).toMatchObject({ label: "Oscar Owens", recipientName: "Automation Manager" });
     expect(await as(ids.tenant, (tx, context) => reminderHistory(tx, context))).toEqual([]);
     expect(await as(ids.otherAdmin, (tx, context) => reminderHistory(tx, context), ids.otherOrg)).toEqual([]);

@@ -379,6 +379,7 @@ export async function getOwnerWorkOrder(tx: Transaction, context: AccessContext,
 export interface RequestWorkOrderView {
   id: string | null;
   reference: string | null;
+  title: string | null;
   status: WorkOrderStatus;
   contractorName: string | null;
   contractorPhone: string | null;
@@ -390,8 +391,8 @@ export async function workOrdersForRequest(
   request: { id: string; propertyId: string; basis: "staff" | "owner" | "occupant" },
 ): Promise<RequestWorkOrderView[]> {
   const staff = request.basis === "staff" && staffBasis(context, "work_order.view", request.propertyId);
-  const result = await tx.execute<{ id: string; reference: string; status: WorkOrderStatus; contractor_name: string | null; contractor_phone: string | null }>(sql`
-    select w.id, w.reference, w.status, c.name as contractor_name, coalesce(k.phone, c.phone) as contractor_phone
+  const result = await tx.execute<{ id: string; reference: string; title: string; status: WorkOrderStatus; contractor_name: string | null; contractor_phone: string | null }>(sql`
+    select w.id, w.reference, w.title, w.status, c.name as contractor_name, coalesce(k.phone, c.phone) as contractor_phone
     from maintenance.work_order_requests l
     join maintenance.work_orders w on w.id = l.work_order_id
     left join contractors.contractors c on c.id = w.contractor_id
@@ -399,12 +400,12 @@ export async function workOrdersForRequest(
     where l.request_id = ${request.id}::uuid
     order by w.created_at`);
   if (staff) {
-    return result.rows.map((row) => ({ id: row.id, reference: row.reference, status: row.status, contractorName: row.contractor_name, contractorPhone: row.contractor_phone }));
+    return result.rows.map((row) => ({ id: row.id, reference: row.reference, title: row.title, status: row.status, contractorName: row.contractor_name, contractorPhone: row.contractor_phone }));
   }
   // Tenants and owners: only the authorized contractor and how to reach them, while the job is active.
   return result.rows
     .filter((row) => ACTIVE_ASSIGNMENT_STATUSES.includes(row.status) && row.contractor_name)
-    .map((row) => ({ id: null, reference: null, status: row.status, contractorName: row.contractor_name, contractorPhone: row.contractor_phone }));
+    .map((row) => ({ id: null, reference: null, title: null, status: row.status, contractorName: row.contractor_name, contractorPhone: row.contractor_phone }));
 }
 
 // ---------------------------------------------------------------------------

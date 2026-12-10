@@ -273,7 +273,7 @@ export async function getDocument(tx: Transaction, context: AccessContext, docum
   }>(sql`
     select l.work_order_id, l.quote_id, l.invoice_id, l.contractor_id, l.asset_id, l.inspection_id, l.model_id, qw.id as quote_work_order_id,
       coalesce(w.property_id, qw.property_id, i.property_id, a.property_id, ins.property_id) as property_id,
-      coalesce(w.reference || ' ' || w.title, qc.name || ' · ' || qw.reference, i.reference || ' · ' || ic.name, c.name, a.reference || ' ' || a.name, ins.reference, am.manufacturer || ' ' || am.model) as label
+      coalesce(w.title, qc.name || ' · ' || qw.title, i.reference || ' · ' || ic.name, c.name, a.reference || ' ' || a.name, ins.reference, am.manufacturer || ' ' || am.model) as label
     from documents.document_links l
     left join maintenance.work_orders w on w.id = l.work_order_id
     left join finance.quotes q on q.id = l.quote_id

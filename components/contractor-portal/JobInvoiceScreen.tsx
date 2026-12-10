@@ -22,7 +22,7 @@ export async function JobInvoiceScreen({ slug, workOrderId }: { slug: string; wo
         title="Send Invoice"
         breadcrumbs={[
           { label: "Jobs", href: base },
-          { label: job.reference, href: `${base}/jobs/${job.id}` },
+          { label: job.title, href: `${base}/jobs/${job.id}` },
           { label: "Send Invoice" },
         ]}
       />

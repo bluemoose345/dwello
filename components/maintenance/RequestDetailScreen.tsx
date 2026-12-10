@@ -198,7 +198,7 @@ export async function RequestDetailScreen({ slug, portal, requestId }: { slug: s
                   {workOrders.map((order) => (
                     <li key={order.id ?? order.reference} className="dw-between">
                       <span>
-                        <Link href={`${base}/work-orders/${order.id}`}>{order.reference}</Link> · {order.contractorName ?? "Unassigned"}
+                        <Link href={`${base}/work-orders/${order.id}`}>{order.title}</Link> · {order.contractorName ?? "Unassigned"}
                       </span>
                       <WorkOrderStatusBadge status={order.status} />
                     </li>

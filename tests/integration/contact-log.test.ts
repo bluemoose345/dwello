@@ -143,7 +143,7 @@ describeDb("contact log", () => {
     );
     await log(ids.pm, { target: { kind: "work_order", id: workOrder.id }, location: `p:${ids.propB}`, summary: "Plumber confirmed Friday." });
     const linked = await as(ids.pm, (tx, context) => listContactLog(tx, context, { target: { kind: "work_order", id: workOrder.id } }));
-    expect(linked).toEqual([expect.objectContaining({ summary: "Plumber confirmed Friday.", propertyName: "Juliet Junction", unitNumber: "2", workOrder: { id: workOrder.id, reference: expect.any(String) } })]);
+    expect(linked).toEqual([expect.objectContaining({ summary: "Plumber confirmed Friday.", propertyName: "Juliet Junction", unitNumber: "2", workOrder: { id: workOrder.id, reference: expect.any(String), title: "Fix Pipe" } })]);
     await expect(log(ids.otherPm, { target: { kind: "work_order", id: workOrder.id } })).rejects.toMatchObject({ code: "not_found" });
   });
 
