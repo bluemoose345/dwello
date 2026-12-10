@@ -295,6 +295,20 @@
       "when": 1796876612742,
       "tag": "0041_preventive_security",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796877390773,
+      "tag": "0042_inspections",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796877391734,
+      "tag": "0043_inspections_security",
+      "breakpoints": true
     }
   ]
 }

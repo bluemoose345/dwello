@@ -16,7 +16,7 @@ import { notifications } from "@/modules/notifications/schema";
  * than that person may see (no internal notes, costs or other tenants).
  */
 
-export type NotificationResource = "maintenance_request" | "work_order" | "approval_request" | "invoice" | "conversation" | "communication_log" | "service_schedule" | "asset";
+export type NotificationResource = "maintenance_request" | "work_order" | "approval_request" | "invoice" | "conversation" | "communication_log" | "service_schedule" | "asset" | "inspection";
 
 interface RequestFacts {
   id: string;
@@ -317,5 +317,6 @@ export function notificationPath(slug: string, target: { portal: Portal; resourc
   if (target.resourceType === "communication_log") return `/o/${slug}/manager/messages/contacts?view=follow-ups`;
   if (target.resourceType === "service_schedule") return `/o/${slug}/${target.portal}/preventive/${target.resourceId}`;
   if (target.resourceType === "asset") return `/o/${slug}/${target.portal}/assets/${target.resourceId}`;
+  if (target.resourceType === "inspection") return `/o/${slug}/${target.portal}/inspections/${target.resourceId}`;
   return `/o/${slug}/${target.portal}/requests/${target.resourceId}`;
 }

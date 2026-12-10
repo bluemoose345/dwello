@@ -13,3 +13,4 @@ export * from "@/modules/messaging/schema";
 export * from "@/modules/automation/schema";
 export * from "@/modules/assets/schema";
 export * from "@/modules/preventive/schema";
+export * from "@/modules/inspections/schema";

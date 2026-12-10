@@ -939,11 +939,22 @@ svg {
   font-size: 12px;
 }
 
+/* Checklist tables: the item (a row header) reads like the row's first cell. */
+.dw-table--checklist tbody th[scope="row"] {
+  background: transparent;
+  color: var(--dwello-navy-950);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0;
+  white-space: normal;
+}
+
 .dw-table tbody tr:hover {
   background: #f7fafc;
 }
 
-.dw-table tbody tr:last-child td {
+.dw-table tbody tr:last-child td,
+.dw-table--checklist tbody tr:last-child th {
   border-bottom: 0;
 }
 
