@@ -139,6 +139,18 @@ administrator copies the link and sends it themselves.
 - Nav badges live in the shared layout, which client navigation keeps, so the sidebar re-reads them from
   `/o/<org>/nav-counts` after navigating, on focus and every two minutes.
 
+## Quotes (spec 6)
+
+- `finance.quotes` is one bid per contractor per work order (QT reference); `finance.quote_versions` holds each set of
+  figures received. Versions are insert-only (no UPDATE grant), so a selection always points at the exact figures
+  chosen. Money is `numeric(12,2)`, handled as integer cents in TypeScript and read back as text; a check constraint
+  keeps `total = labour + materials + equipment + travel - discount + tax`.
+- Staff with `quote.manage` for the property request, record, select (reason required) and decline. Selecting declines
+  the other open quotes, keeps them, and moves the work order to Awaiting Authorization. Expired versions (past Valid
+  Until in the organization's time zone) can't be selected until a new version is recorded.
+- Quotes can change only while the work order is Draft, Awaiting Quote, Awaiting Authorization or Reopened.
+- `quote.view`: managers, accounts, auditors and owners of the property. Tenants and technicians never see quotes.
+
 ## Styles
 
 `styles/styles.css` is the single stylesheet. New shared components (focus ring, skip link, visually-hidden text,

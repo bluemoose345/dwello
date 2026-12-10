@@ -79,7 +79,22 @@ export function WorkOrderControls({ target, rowVersion, status, nextStatuses, pr
 }
 
 /** Pick or change the contractor. */
-export function AssignForm({ target, rowVersion, contractors, contractorId, contactId }: { target: Target; rowVersion: number; contractors: WorkOrderOptions["contractors"]; contractorId: string | null; contactId: string | null }) {
+export function AssignForm({
+  target,
+  rowVersion,
+  contractors,
+  contractorId,
+  contactId,
+  suggestedId,
+}: {
+  target: Target;
+  rowVersion: number;
+  contractors: WorkOrderOptions["contractors"];
+  contractorId: string | null;
+  contactId: string | null;
+  /** Preselected when nobody is assigned yet (the selected quote's contractor). */
+  suggestedId?: string | null;
+}) {
   const [state, action, pending] = useActionState<WorkOrderActionState, FormData>(assignContractorAction, {});
   const [open, setOpen] = useState(!contractorId);
   if (!open && !state.error) {
@@ -95,7 +110,7 @@ export function AssignForm({ target, rowVersion, contractors, contractorId, cont
     <form key={`assign-${rowVersion}`} action={action} className="dw-stack">
       <Hidden {...target} rowVersion={rowVersion} />
       {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
-      <ContractorPicker options={contractors} contractorId={contractorId ?? undefined} contactId={contactId ?? undefined} idPrefix="assign" stacked />
+      <ContractorPicker options={contractors} contractorId={contractorId ?? suggestedId ?? undefined} contactId={contactId ?? undefined} idPrefix="assign" stacked />
       <div className="dw-inline">
         <Submit pending={pending} pendingLabel="Saving…">
           {contractorId ? "Save" : "Assign"}

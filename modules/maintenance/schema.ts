@@ -172,7 +172,19 @@ export const WORK_ORDER_STATUSES = [
   "cancelled",
   "reopened",
 ] as const;
-export const WORK_ORDER_EVENT_TYPES = ["created", "status_changed", "priority_changed", "assigned", "request_linked", "note", "updated"] as const;
+export const WORK_ORDER_EVENT_TYPES = [
+  "created",
+  "status_changed",
+  "priority_changed",
+  "assigned",
+  "request_linked",
+  "note",
+  "updated",
+  "quote_requested",
+  "quote_received",
+  "quote_selected",
+  "quote_declined",
+] as const;
 
 export const workOrders = maintenance.table(
   "work_orders",

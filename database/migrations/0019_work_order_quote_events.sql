@@ -1,0 +1,2 @@
+ALTER TABLE "maintenance"."work_order_events" DROP CONSTRAINT "work_order_events_type_check";--> statement-breakpoint
+ALTER TABLE "maintenance"."work_order_events" ADD CONSTRAINT "work_order_events_type_check" CHECK ("maintenance"."work_order_events"."event_type" in ('created', 'status_changed', 'priority_changed', 'assigned', 'request_linked', 'note', 'updated', 'quote_requested', 'quote_received', 'quote_selected', 'quote_declined'));

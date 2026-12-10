@@ -50,6 +50,10 @@ export const PERMISSIONS = {
   // Contractor directory (organization-wide)
   "contractor.view": { category: "contractors", description: "View the contractor directory" },
   "contractor.manage": { category: "contractors", description: "Add and edit contractors, contacts and compliance" },
+
+  // Finance (spec 6). Never held by tenants or technicians.
+  "quote.view": { category: "finance", description: "View contractor quotes" },
+  "quote.manage": { category: "finance", description: "Request, record, select and decline quotes" },
 } as const satisfies Record<string, { category: string; description: string; security?: boolean }>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -88,6 +92,7 @@ const PORTFOLIO_READ: PermissionCode[] = ["property.view", "unit.view", "occupan
 // hold it so they can grant the tenant role without exceeding their own authority.
 const MAINTENANCE_ALL: PermissionCode[] = ["request.view", "request.create", "request.comment", "request.triage", "work_order.view", "work_order.manage", "appointment.respond"];
 const CONTRACTORS_ALL: PermissionCode[] = ["contractor.view", "contractor.manage"];
+const QUOTES_ALL: PermissionCode[] = ["quote.view", "quote.manage"];
 
 const PORTFOLIO_WRITE: PermissionCode[] = [
   "property.create",
@@ -122,6 +127,7 @@ export const SYSTEM_ROLES = [
       ...PORTFOLIO_WRITE,
       ...MAINTENANCE_ALL,
       ...CONTRACTORS_ALL,
+      ...QUOTES_ALL,
     ],
   },
   {
@@ -139,6 +145,7 @@ export const SYSTEM_ROLES = [
       ...PORTFOLIO_WRITE,
       ...MAINTENANCE_ALL,
       ...CONTRACTORS_ALL,
+      ...QUOTES_ALL,
     ],
   },
   {
@@ -148,7 +155,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", ...PORTFOLIO_READ, ...MAINTENANCE_ALL, ...CONTRACTORS_ALL],
+    permissions: ["portal.manager.access", "organization.view", ...PORTFOLIO_READ, ...MAINTENANCE_ALL, ...CONTRACTORS_ALL, ...QUOTES_ALL],
   },
   {
     key: "technician",
@@ -180,11 +187,11 @@ export const SYSTEM_ROLES = [
   {
     key: "accounts_officer",
     name: "Accounts Officer",
-    description: "Authorized quotes, invoices, verification and payments (financial permissions arrive in Phase 3).",
+    description: "Authorized quotes, invoices, verification and payments.",
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", "property.view", "unit.view", "work_order.view", "contractor.view"],
+    permissions: ["portal.manager.access", "organization.view", "property.view", "unit.view", "work_order.view", "contractor.view", "quote.view"],
   },
   {
     key: "auditor",
@@ -193,7 +200,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", "audit.view", ...PORTFOLIO_READ, "request.view", "work_order.view", "contractor.view"],
+    permissions: ["portal.manager.access", "organization.view", "audit.view", ...PORTFOLIO_READ, "request.view", "work_order.view", "contractor.view", "quote.view"],
   },
   {
     key: "landlord",
@@ -202,7 +209,7 @@ export const SYSTEM_ROLES = [
     portal: "landlord",
     assignableScopes: ["organization"],
     relationship: "ownership",
-    permissions: ["portal.landlord.access", "property.view", "unit.view", "occupancy.view", "request.view"],
+    permissions: ["portal.landlord.access", "property.view", "unit.view", "occupancy.view", "request.view", "quote.view"],
   },
   {
     key: "tenant",
