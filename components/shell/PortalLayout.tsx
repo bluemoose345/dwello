@@ -11,6 +11,7 @@ import { canViewReports } from "@/modules/reports/service";
 import { canViewAssets } from "@/modules/assets/service";
 import { canViewPreventive } from "@/modules/preventive/service";
 import { canViewInspections } from "@/modules/inspections/service";
+import { canExportWorkspace } from "@/server/backup/export";
 
 export function portalBase(slug: string, portal: Portal): string {
   return `/o/${slug}/${PORTALS[portal].path}`;
@@ -78,6 +79,7 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
         ...(can(context, "membership.view") ? [{ href: `${base}/people`, label: "People", icon: "people" as const }] : []),
         ...reports,
         ...(canViewAutomation(context) ? [{ href: `${base}/automation`, label: "Automation", icon: "automation" as const }] : []),
+        ...(canExportWorkspace(context) ? [{ href: `${base}/backup`, label: "Backup", icon: "backup" as const }] : []),
         notifications,
       ];
     case "landlord":
