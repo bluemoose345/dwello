@@ -35,6 +35,8 @@ import { SCHEDULABLE_STATUSES, appointmentsForWorkOrder } from "@/modules/mainte
 import { listWorkOrderPhotos } from "@/modules/maintenance/photos";
 import { QUOTABLE_STATUSES, canManageQuotes, quotesForWorkOrder } from "@/modules/finance/quotes";
 import { ASSIGNABLE_STATUSES, OPEN_WORK_ORDER_STATUSES, getWorkOrder, linkableRequests, workOrderOptions } from "@/modules/maintenance/work-orders";
+import { canSendGmail } from "@/modules/google/mail";
+import { ButtonLink } from "@/components/ui/Button";
 
 
 export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: string; workOrderId: string }) {
@@ -70,6 +72,8 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
   const target = { orgSlug: slug, workOrderId: workOrder.id };
   const place = workOrder.unitNumber ? `${workOrder.propertyName}, Unit ${workOrder.unitNumber}` : workOrder.propertyName;
   const canViewRequests = holdsAsStaff(context, "request.view");
+  const canMessage = accessBasis(context, "message.send", { kind: "property", propertyId: workOrder.propertyId }) === "staff";
+  const canEmailContractor = Boolean(workOrder.contractorEmail) && canMessage && (await canSendGmail(context.userId));
 
   return (
     <>
@@ -164,7 +168,7 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
             orgSlug={slug}
             workOrderId={workOrder.id}
             items={conversations}
-            canStart={accessBasis(context, "message.send", { kind: "property", propertyId: workOrder.propertyId }) === "staff"}
+            canStart={canMessage}
             timezone={timezone}
           />
 
@@ -172,7 +176,7 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
             orgSlug={slug}
             target={{ kind: "work_order", id: workOrder.id }}
             entries={contacts}
-            canLog={accessBasis(context, "message.send", { kind: "property", propertyId: workOrder.propertyId }) === "staff"}
+            canLog={canMessage}
             timezone={timezone}
           />
 
@@ -274,10 +278,25 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
                       </dd>
                     </div>
                   ) : null}
+                  {workOrder.contractorEmail ? (
+                    <div>
+                      <dt>Email</dt>
+                      <dd>
+                        <a href={`mailto:${workOrder.contractorEmail}`}>{workOrder.contractorEmail}</a>
+                      </dd>
+                    </div>
+                  ) : null}
                 </dl>
               ) : (
                 <Badge tone="warning">Unassigned</Badge>
               )}
+              {canEmailContractor ? (
+                <span>
+                  <ButtonLink href={`${base}/work-orders/${workOrder.id}/email`} variant="secondary" size="small">
+                    Email Contractor
+                  </ButtonLink>
+                </span>
+              ) : null}
               {workOrder.canManage && options && ASSIGNABLE_STATUSES.includes(workOrder.status) ? (
                 <AssignForm
                   key={workOrder.rowVersion}

@@ -7,7 +7,7 @@ import type { Transaction } from "@/server/db/scope";
 import { AppError, forbidden, notFoundError, validationFailed } from "@/server/http/errors";
 import { invitations, organizationMemberships, parties, partyUsers, roles, users } from "@/modules/identity/schema";
 import { properties } from "@/modules/portfolio/schema";
-import { INVITATION_LIFETIME_DAYS, newInvitationToken } from "@/modules/identity/invitation-tokens";
+import { INVITATION_LIFETIME_DAYS, hashInvitationToken, invitationPath, newInvitationToken } from "@/modules/identity/invitation-tokens";
 
 /**
  * Invitations, administrator side (spec 3). Everything runs inside withScope()
@@ -539,6 +539,92 @@ export async function revokeInvitation(
     details: {},
   });
   return { ok: true };
+}
+
+export interface InvitationEmail {
+  invitationId: string;
+  to: string;
+  toName: string | null;
+  subject: string;
+  text: string;
+}
+
+/**
+ * The email for a waiting invitation, sent from the inviter's own Gmail when
+ * they press Email Invitation. The link's token must match the invitation, so
+ * only someone who just created or renewed the link can send it, and only to
+ * the invited address.
+ */
+export async function invitationEmail(
+  tx: Transaction,
+  context: AccessContext,
+  input: { invitationId: string; token: string; origin: string },
+): Promise<{ ok: true; email: InvitationEmail } | { ok: false; error: AppError }> {
+  if (!can(context, "membership.invite")) return denied("You can't invite people to this workspace.");
+  const tokenHash = hashInvitationToken(input.token);
+  if (!tokenHash || !z.uuid().safeParse(input.invitationId).success) throw notFoundError("Invitation not found.");
+  const result = await tx.execute<{
+    email: string;
+    display_name: string | null;
+    token_hash: string;
+    expires_at: Date | string;
+    redeemed: boolean;
+    revoked: boolean;
+    expired: boolean;
+    role_key: string;
+    inviter_name: string | null;
+  }>(sql`
+    select i.email, i.display_name, i.token_hash, i.expires_at, i.redeemed_at is not null as redeemed, i.revoked_at is not null as revoked,
+      i.expires_at <= now() as expired, r.key as role_key, up.display_name as inviter_name
+    from identity.invitations i
+    join identity.roles r on r.id = i.role_id
+    left join identity.user_profiles up on up.user_id = ${context.userId}::uuid
+    where i.id = ${input.invitationId}::uuid`);
+  const row = result.rows[0];
+  if (!row || row.token_hash !== tokenHash) throw notFoundError("Invitation not found.");
+  if (row.redeemed) return conflict("This invitation has already been accepted.");
+  if (row.revoked) return conflict("This invitation was cancelled.");
+  if (row.expired) return conflict("This link has expired. Create a new link.");
+
+  const organization = context.organization.name;
+  const role = getSystemRole(row.role_key)?.name ?? "Member";
+  const expires = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: context.organization.timezone }).format(new Date(row.expires_at));
+  const greeting = row.display_name ? `Hi ${row.display_name},` : "Hi,";
+  const inviter = row.inviter_name ?? organization;
+  return {
+    ok: true,
+    email: {
+      invitationId: input.invitationId,
+      to: row.email,
+      toName: row.display_name,
+      subject: `Join ${organization} on Dwello`,
+      text: [
+        greeting,
+        "",
+        `${inviter} invited you to ${organization} on Dwello as ${role}.`,
+        "",
+        "Accept the invitation:",
+        `${input.origin}${invitationPath(input.token)}`,
+        "",
+        `This link expires on ${expires}.`,
+        "",
+        inviter,
+      ].join("\n"),
+    },
+  };
+}
+
+/** Records that the inviter emailed the link (no address or token in the details). */
+export async function recordInvitationEmailed(tx: Transaction, context: AccessContext, invitationId: string): Promise<void> {
+  await recordAudit(tx, {
+    organizationId: context.organization.id,
+    actorUserId: context.userId,
+    action: "invitation.emailed",
+    resourceType: "invitation",
+    resourceId: invitationId,
+    outcome: "success",
+    details: { via: "gmail" },
+  });
 }
 
 // ---------------------------------------------------------------------------

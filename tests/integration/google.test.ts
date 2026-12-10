@@ -53,6 +53,7 @@ function fakeGoogle() {
     deleteEvent: async (_token, calendarId, eventId) => {
       state.calendars.get(calendarId)?.delete(eventId);
     },
+    sendMail: async () => "sent",
   };
   return { state, deps };
 }

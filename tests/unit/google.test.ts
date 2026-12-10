@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { decryptToken, encryptToken, parseTokenKey } from "@/server/google/token-crypto";
 import { contentHash, eventIdFor } from "@/modules/google/calendar";
 import { openFlow, safeReturnPath, sameState, sealFlow } from "@/server/google/oauth-flow";
+import { encodeHeader, mimeMessage } from "@/server/google/mime";
 
 const USER = "4f1c2b9e-1d2a-4c3b-9e8f-0a1b2c3d4e5f";
 const OTHER = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
@@ -70,5 +71,30 @@ describe("connect google flow", () => {
     expect(sameState("s1", "s1")).toBe(true);
     expect(sameState("s1", "s2")).toBe(false);
     expect(sameState("s1", null)).toBe(false);
+  });
+});
+
+describe("gmail messages", () => {
+  it("keeps plain headers and encodes the rest in short words", () => {
+    expect(encodeHeader("WO-000012: Fix Leak")).toBe("WO-000012: Fix Leak");
+    expect(encodeHeader("Line\r\nBcc: x@example.com")).toBe("Line Bcc: x@example.com");
+    expect(encodeHeader("=?UTF-8?B?x?=")).toMatch(/^=\?UTF-8\?B\?/u);
+    const long = encodeHeader("Façade repair at 5819 Bridge Ave — upstairs bathroom ceiling, water stain spreading");
+    for (const line of long.split("\r\n")) expect(line.length).toBeLessThanOrEqual(76);
+    const decoded = long
+      .split("\r\n ")
+      .map((word) => Buffer.from(word.slice(10, -2), "base64").toString("utf8"))
+      .join("");
+    expect(decoded).toBe("Façade repair at 5819 Bridge Ave — upstairs bathroom ceiling, water stain spreading");
+  });
+
+  it("builds a plain text UTF-8 message with no injected headers", () => {
+    const raw = mimeMessage({ email: "me@gmail.example", name: "Me\nBcc: x@example.com" }, { to: "you@example.com", subject: "Hello", text: "Hi ✓" });
+    const message = Buffer.from(raw, "base64url").toString("utf8");
+    const [head = "", body = ""] = message.split("\r\n\r\n");
+    expect(head.split("\r\n").map((line) => line.split(":")[0])).toEqual(["From", "To", "Subject", "Date", "Message-ID", "MIME-Version", "Content-Type", "Content-Transfer-Encoding"]);
+    expect(head).toContain("To: <you@example.com>");
+    expect(head).toContain('From: "Me Bcc: x@example.com" <me@gmail.example>');
+    expect(Buffer.from(body, "base64").toString("utf8")).toBe("Hi ✓");
   });
 });

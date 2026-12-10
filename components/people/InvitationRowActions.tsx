@@ -32,7 +32,7 @@ function SmallSubmit({
 }
 
 /** "New link" and "Cancel" for one waiting invitation. A new link is shown once, right here. */
-export function InvitationRowActions({ orgSlug, invitationId, email }: { orgSlug: string; invitationId: string; email: string }) {
+export function InvitationRowActions({ orgSlug, invitationId, email, canEmail }: { orgSlug: string; invitationId: string; email: string; canEmail: boolean }) {
   const [renewed, renewAction] = useActionState<InvitationLinkState, FormData>(renewInvitationAction, {});
   const [revoked, revokeAction] = useActionState<InvitationLinkState, FormData>(revokeInvitationAction, {});
   const error = renewed.error ?? revoked.error;
@@ -55,7 +55,7 @@ export function InvitationRowActions({ orgSlug, invitationId, email }: { orgSlug
         </form>
       </div>
       {error ? <Alert tone="danger">{error}</Alert> : null}
-      <InvitationLinkNotice state={renewed} />
+      <InvitationLinkNotice state={renewed} orgSlug={orgSlug} canEmail={canEmail} />
     </div>
   );
 }
