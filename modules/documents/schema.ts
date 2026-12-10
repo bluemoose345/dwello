@@ -119,7 +119,7 @@ export const documentVersions = documents.table(
 
 /**
  * Typed links from a document to the records it supports. Exactly one target
- * per row. Links to work orders, quotes, invoices, assets and inspections are
+ * per row. Links to work orders, quotes, invoices, assets, asset models and inspections are
  * declared in security migrations (those schemas already depend on this one).
  */
 export const documentLinks = documents.table(
@@ -134,6 +134,7 @@ export const documentLinks = documents.table(
     contractorId: uuid("contractor_id"),
     assetId: uuid("asset_id"),
     inspectionId: uuid("inspection_id"),
+    modelId: uuid("model_id"),
     createdBy: uuid("created_by"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -145,13 +146,15 @@ export const documentLinks = documents.table(
     unique("document_links_contractor_key").on(t.organizationId, t.documentId, t.contractorId),
     unique("document_links_asset_key").on(t.organizationId, t.documentId, t.assetId),
     unique("document_links_inspection_key").on(t.organizationId, t.documentId, t.inspectionId),
+    unique("document_links_model_key").on(t.organizationId, t.documentId, t.modelId),
     index("document_links_work_order_idx").on(t.organizationId, t.workOrderId),
     index("document_links_quote_idx").on(t.organizationId, t.quoteId),
     index("document_links_invoice_idx").on(t.organizationId, t.invoiceId),
     index("document_links_contractor_idx").on(t.organizationId, t.contractorId),
     index("document_links_asset_idx").on(t.organizationId, t.assetId),
     index("document_links_inspection_idx").on(t.organizationId, t.inspectionId),
-    check("document_links_one_target", sql`num_nonnulls(${t.workOrderId}, ${t.quoteId}, ${t.invoiceId}, ${t.contractorId}, ${t.assetId}, ${t.inspectionId}) = 1`),
+    index("document_links_model_idx").on(t.organizationId, t.modelId),
+    check("document_links_one_target", sql`num_nonnulls(${t.workOrderId}, ${t.quoteId}, ${t.invoiceId}, ${t.contractorId}, ${t.assetId}, ${t.inspectionId}, ${t.modelId}) = 1`),
     foreignKey({ name: "document_links_document_fk", columns: [t.organizationId, t.documentId], foreignColumns: [documentRecords.organizationId, documentRecords.id] }),
     foreignKey({ name: "document_links_contractor_fk", columns: [t.organizationId, t.contractorId], foreignColumns: [contractors.organizationId, contractors.id] }),
     foreignKey({ name: "document_links_created_by_fk", columns: [t.createdBy], foreignColumns: [users.id] }),

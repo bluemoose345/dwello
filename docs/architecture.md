@@ -216,7 +216,13 @@ administrator copies the link and sends it themselves.
   repair over the years it buys plus upkeep, against the new asset over its life plus upkeep less savings. Past
   spending is sunk and not an input; safety and warranty show beside the figures. Nothing is saved or decided.
 - Asset photos (`asset_files`) and documents (manuals, warranty paperwork) through `document_links`.
-- Deferred: QR labels, shared model specifications.
+- `assets.asset_models` (`modules/assets/models.ts`) is one manufacturer and model, organization-wide: category,
+  specifications, expected life, replacement cost, and manuals filed against it (`document_links.model_id`; these
+  documents have no property, so only organization-wide document staff see them). Assets belong to a model by the same
+  manufacturer and model text, case and spacing ignored, so there is no link to keep in step. A new asset with a blank
+  life or replacement cost takes the model's. Staff with `asset.view` see models; organization-wide `asset.manage`
+  changes them; a model's asset count and list cover only the viewer's properties. Owners and tenants never see models.
+- Deferred: QR labels.
 
 ## Preventive maintenance (spec 10)
 

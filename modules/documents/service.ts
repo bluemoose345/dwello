@@ -18,7 +18,7 @@ import { DOCUMENT_CATEGORIES, type DocumentAudience, type DocumentCategory } fro
  * current version. Every download re-checks this (documentFileAccess).
  */
 
-export type DocumentTargetKind = "work_order" | "quote" | "invoice" | "contractor" | "asset" | "inspection";
+export type DocumentTargetKind = "work_order" | "quote" | "invoice" | "contractor" | "asset" | "inspection" | "model";
 export interface DocumentTarget {
   kind: DocumentTargetKind;
   id: string;
@@ -87,6 +87,7 @@ const TARGET_COLUMN: Record<DocumentTargetKind, SQL> = {
   contractor: sql.raw("contractor_id"),
   asset: sql.raw("asset_id"),
   inspection: sql.raw("inspection_id"),
+  model: sql.raw("model_id"),
 };
 
 const uuidArray = (ids: Iterable<string>) => `{${[...ids].join(",")}}`;
@@ -265,13 +266,14 @@ export async function getDocument(tx: Transaction, context: AccessContext, docum
     contractor_id: string | null;
     asset_id: string | null;
     inspection_id: string | null;
+    model_id: string | null;
     label: string;
     quote_work_order_id: string | null;
     property_id: string | null;
   }>(sql`
-    select l.work_order_id, l.quote_id, l.invoice_id, l.contractor_id, l.asset_id, l.inspection_id, qw.id as quote_work_order_id,
+    select l.work_order_id, l.quote_id, l.invoice_id, l.contractor_id, l.asset_id, l.inspection_id, l.model_id, qw.id as quote_work_order_id,
       coalesce(w.property_id, qw.property_id, i.property_id, a.property_id, ins.property_id) as property_id,
-      coalesce(w.reference || ' ' || w.title, qc.name || ' · ' || qw.reference, i.reference || ' · ' || ic.name, c.name, a.reference || ' ' || a.name, ins.reference) as label
+      coalesce(w.reference || ' ' || w.title, qc.name || ' · ' || qw.reference, i.reference || ' · ' || ic.name, c.name, a.reference || ' ' || a.name, ins.reference, am.manufacturer || ' ' || am.model) as label
     from documents.document_links l
     left join maintenance.work_orders w on w.id = l.work_order_id
     left join finance.quotes q on q.id = l.quote_id
@@ -282,6 +284,7 @@ export async function getDocument(tx: Transaction, context: AccessContext, docum
     left join contractors.contractors c on c.id = l.contractor_id
     left join assets.assets a on a.id = l.asset_id
     left join inspections.inspections ins on ins.id = l.inspection_id
+    left join assets.asset_models am on am.id = l.model_id
     where l.document_id = ${row.id}::uuid
     order by l.created_at`);
 
@@ -294,6 +297,7 @@ export async function getDocument(tx: Transaction, context: AccessContext, docum
     if (link.contractor_id && holdsAsStaff(context, "contractor.view")) linkViews.push({ kind: "contractor", id: link.contractor_id, workOrderId: null, label: link.label });
     if (link.asset_id && staffFor("asset.view")) linkViews.push({ kind: "asset", id: link.asset_id, workOrderId: null, label: link.label });
     if (link.inspection_id && staffFor("inspection.view")) linkViews.push({ kind: "inspection", id: link.inspection_id, workOrderId: null, label: link.label });
+    if (link.model_id && holdsAsStaff(context, "asset.view")) linkViews.push({ kind: "model", id: link.model_id, workOrderId: null, label: link.label });
   }
 
   return {
@@ -430,6 +434,12 @@ async function resolveTarget(tx: Transaction, context: AccessContext, target: Do
     if (!row || !staffFor("inspection.view", row.property_id)) throw notFoundError();
     return { propertyId: row.property_id, unitId: row.unit_id };
   }
+  if (target.kind === "model") {
+    // Models are organization-wide, so their documents are too.
+    const result = await tx.execute<{ id: string }>(sql`select m.id from assets.asset_models m where m.id = ${target.id}::uuid`);
+    if (!result.rows[0] || !holdsAsStaff(context, "asset.view")) throw notFoundError();
+    return { propertyId: null, unitId: null };
+  }
   const result = await tx.execute<{ id: string }>(sql`select c.id from contractors.contractors c where c.id = ${target.id}::uuid`);
   if (!result.rows[0] || !holdsAsStaff(context, "contractor.view")) throw notFoundError();
   return { propertyId: null, unitId: null };
@@ -487,7 +497,7 @@ const createInput = z.object({
   title: z.string().trim().max(160),
   category: z.enum(DOCUMENT_CATEGORIES),
   location: z.string().max(80).optional(),
-  target: z.object({ kind: z.enum(["work_order", "quote", "invoice", "contractor", "asset", "inspection"]), id: z.string().max(64) }).optional(),
+  target: z.object({ kind: z.enum(["work_order", "quote", "invoice", "contractor", "asset", "inspection", "model"]), id: z.string().max(64) }).optional(),
   shareWithOwners: z.boolean(),
   shareWithTenants: z.boolean(),
 });

@@ -39,6 +39,7 @@ import {
   eventValue,
 } from "@/modules/assets/labels";
 import { canViewAssets, getAsset, replacementOptions, type AssetPortal, type ClaimView, type WarrantyView } from "@/modules/assets/service";
+import { modelForAsset } from "@/modules/assets/models";
 import { frequencyLabel } from "@/modules/preventive/labels";
 import { canManagePreventiveAt, canViewPreventive, listSchedules } from "@/modules/preventive/service";
 import { DueBadge } from "@/components/preventive/PreventiveScreen";
@@ -53,15 +54,18 @@ export async function AssetDetailScreen({ slug, portal, assetId }: { slug: strin
   const data = await inWorkspace(context, async (tx) => {
     const asset = await getAsset(tx, context, portal, assetId);
     if (!asset) return null;
+    const model = portal === "manager" ? await modelForAsset(tx, context, asset) : null;
     return {
       asset,
+      model,
+      modelDocuments: model ? await listDocuments(tx, context, { viewer: "staff", target: { kind: "model", id: model.id } }) : [],
       replacements: asset.canManage && asset.status !== "retired" ? await replacementOptions(tx, context, asset.id) : [],
       schedules: canViewPreventive(context, portal) ? await listSchedules(tx, context, portal, { assetId: asset.id }) : [],
       documents: await listDocuments(tx, context, { viewer: portal === "manager" ? "staff" : "owners", target: { kind: "asset", id: asset.id } }),
     };
   });
   if (!data) notFound();
-  const { asset, replacements, schedules, documents } = data;
+  const { asset, model, modelDocuments, replacements, schedules, documents } = data;
   const canSchedule = portal === "manager" && asset.status !== "retired" && canManagePreventiveAt(context, asset.propertyId);
 
   const base = portalBase(slug, portal);
@@ -118,7 +122,7 @@ export async function AssetDetailScreen({ slug, portal, assetId }: { slug: strin
                 </div>
                 <div>
                   <dt>Model</dt>
-                  <dd>{asset.model ?? "–"}</dd>
+                  <dd>{model ? <Link href={`${assetsPath}/models/${model.id}`}>{asset.model}</Link> : (asset.model ?? "–")}</dd>
                 </div>
                 <div>
                   <dt>Serial Number</dt>
@@ -166,6 +170,12 @@ export async function AssetDetailScreen({ slug, portal, assetId }: { slug: strin
                   </div>
                 ) : null}
               </dl>
+              {model?.specifications ? (
+                <div className="dw-field">
+                  <span className="dw-field__label">Specifications</span>
+                  <div className="dw-text-block">{model.specifications}</div>
+                </div>
+              ) : null}
               {asset.notes ? (
                 <div className="dw-field">
                   <span className="dw-field__label">Notes</span>
@@ -256,6 +266,12 @@ export async function AssetDetailScreen({ slug, portal, assetId }: { slug: strin
           ) : documents.length > 0 ? (
             <Card title={`Documents (${documents.length})`} icon={<Files size={16} aria-hidden="true" />}>
               <DocumentTable orgSlug={slug} items={documents} showProperty={false} timezone={timezone} />
+            </Card>
+          ) : null}
+
+          {modelDocuments.length > 0 ? (
+            <Card title={`Model Documents (${modelDocuments.length})`} icon={<Files size={16} aria-hidden="true" />}>
+              <DocumentTable orgSlug={slug} items={modelDocuments} detailPath={`${base}/documents`} showProperty={false} timezone={timezone} />
             </Card>
           ) : null}
 

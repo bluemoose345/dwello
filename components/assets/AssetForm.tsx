@@ -50,13 +50,16 @@ export function AssetForm({
   orgSlug,
   locations,
   asset,
+  initial,
 }: {
   orgSlug: string;
   locations: { value: string; label: string }[];
   asset?: { id: string; rowVersion: number; values: AssetFormValues };
+  /** Starting values for a new asset, such as those of a shared model. */
+  initial?: AssetFormValues;
 }) {
   const [state, action, pending] = useActionState<AssetActionState, FormData>(saveAssetAction, {});
-  const values: AssetFormValues = state.values ? { ...EMPTY_ASSET, ...state.values } : (asset?.values ?? EMPTY_ASSET);
+  const values: AssetFormValues = state.values ? { ...EMPTY_ASSET, ...state.values } : (asset?.values ?? initial ?? EMPTY_ASSET);
 
   return (
     <form action={action} className="dw-stack" key={state.values ? JSON.stringify(state.values) : "initial"}>

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Boxes, CalendarClock } from "lucide-react";
+import { Boxes, CalendarClock, Layers } from "lucide-react";
 import { formatDay } from "@/components/maintenance/WorkOrderTable";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { portalBase } from "@/components/shell/PortalLayout";
@@ -35,20 +35,25 @@ import {
   type AssetPortal,
   type ForecastRow,
 } from "@/modules/assets/service";
+import { canManageModels, canViewModels, listModels, type ModelListItem } from "@/modules/assets/models";
 
 export function assetPlace(item: { propertyName: string; unitNumber: string | null; location: string | null }): string {
   return [item.propertyName, item.unitNumber ? `Unit ${item.unitNumber}` : null, item.location].filter(Boolean).join(" · ");
 }
 
-/** The asset register (manager and landlord portals), with a replacement forecast tab. */
+/** The asset register (manager and landlord portals), with replacement forecast and (staff) shared model tabs. */
 export async function AssetsScreen({ slug, portal, tab, filter }: { slug: string; portal: AssetPortal; tab?: string; filter: AssetFilter }) {
   const { context } = await requirePortal(slug, portal);
   if (!canViewAssets(context, portal)) notFound();
-  const forecastTab = tab === "forecast";
+  const showModels = portal === "manager" && canViewModels(context);
+  const modelsTab = showModels && tab === "models";
+  const forecastTab = !modelsTab && tab === "forecast";
+  const registerTab = !modelsTab && !forecastTab;
   const data = await inWorkspace(context, async (tx) => ({
-    properties: await assetProperties(tx, context, portal),
-    items: forecastTab ? [] : await listAssets(tx, context, portal, filter),
+    properties: modelsTab ? [] : await assetProperties(tx, context, portal),
+    items: registerTab ? await listAssets(tx, context, portal, filter) : [],
     forecast: forecastTab ? await replacementForecast(tx, context, portal, { propertyId: filter.propertyId }) : [],
+    models: modelsTab ? await listModels(tx, context) : [],
   }));
   const base = `${portalBase(slug, portal)}/assets`;
   const currency = context.organization.currency;
@@ -61,20 +66,29 @@ export async function AssetsScreen({ slug, portal, tab, filter }: { slug: string
       <PageHeader
         title="Assets"
         breadcrumbs={[{ label: "Dashboard", href: portalBase(slug, portal) }, { label: "Assets" }]}
-        actions={portal === "manager" && canAddAssets(context) ? <ButtonLink href={`${base}/new`}>Add Asset</ButtonLink> : undefined}
+        actions={
+          modelsTab ? (
+            canManageModels(context) ? (
+              <ButtonLink href={`${base}/models/new`}>Add Model</ButtonLink>
+            ) : undefined
+          ) : portal === "manager" && canAddAssets(context) ? (
+            <ButtonLink href={`${base}/new`}>Add Asset</ButtonLink>
+          ) : undefined
+        }
       />
       <TabLinks
         label="Asset Views"
         tabs={[
-          { href: `${base}${propertyQuery}`, label: "Register", active: !forecastTab },
+          { href: `${base}${propertyQuery}`, label: "Register", active: registerTab },
           {
             href: `${base}?tab=forecast${filter.propertyId ? `&property=${encodeURIComponent(filter.propertyId)}` : ""}`,
             label: "Forecast",
             active: forecastTab,
           },
+          ...(showModels ? [{ href: `${base}?tab=models`, label: "Models", active: modelsTab }] : []),
         ]}
       />
-      {forecastTab && data.properties.length < 2 ? null : (
+      {modelsTab || (forecastTab && data.properties.length < 2) ? null : (
         <Card>
           <form method="get" action={base} className="dw-form-row" role="search">
             {forecastTab ? (
@@ -117,7 +131,41 @@ export async function AssetsScreen({ slug, portal, tab, filter }: { slug: string
           </form>
         </Card>
       )}
-      {forecastTab ? (
+      {modelsTab ? (
+        <Card title={`Models (${data.models.length})`} icon={<Layers size={16} aria-hidden="true" />} padded={data.models.length === 0}>
+          {data.models.length === 0 ? (
+            <EmptyState title="No Models" />
+          ) : (
+            <DataTable<ModelListItem>
+              caption="Models"
+              rows={data.models}
+              rowKey={(model) => model.id}
+              columns={[
+                {
+                  key: "model",
+                  header: "Model",
+                  render: (model) => (
+                    <div>
+                      <Link className="dw-table__primary" href={`${base}/models/${model.id}`}>
+                        {`${model.manufacturer} ${model.model}`}
+                      </Link>
+                      <span className="dw-table__secondary">{ASSET_CATEGORY_LABELS[model.category]}</span>
+                    </div>
+                  ),
+                },
+                { key: "life", header: "Life", align: "right", render: (model) => (model.expectedLifeYears === null ? "–" : `${model.expectedLifeYears} Years`) },
+                {
+                  key: "cost",
+                  header: "Replacement Cost",
+                  align: "right",
+                  render: (model) => (model.replacementCost === null ? "–" : <span className="dw-nowrap">{formatMoney(model.replacementCost, currency)}</span>),
+                },
+                { key: "assets", header: "Assets", align: "right", render: (model) => model.assetCount },
+              ]}
+            />
+          )}
+        </Card>
+      ) : forecastTab ? (
         <Card title="Replacement Forecast" icon={<CalendarClock size={16} aria-hidden="true" />} padded={data.forecast.length === 0}>
           {data.forecast.length === 0 ? (
             <EmptyState title="No Forecast" />

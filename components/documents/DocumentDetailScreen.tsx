@@ -18,6 +18,7 @@ const LINK_KIND_LABELS: Record<DocumentLinkView["kind"], string> = {
   contractor: "Contractor",
   asset: "Asset",
   inspection: "Inspection",
+  model: "Model",
 };
 
 function linkHref(base: string, link: DocumentLinkView): string {
@@ -26,6 +27,7 @@ function linkHref(base: string, link: DocumentLinkView): string {
   if (link.kind === "invoice") return `${base}/invoices/${link.id}`;
   if (link.kind === "asset") return `${base}/assets/${link.id}`;
   if (link.kind === "inspection") return `${base}/inspections/${link.id}`;
+  if (link.kind === "model") return `${base}/assets/models/${link.id}`;
   return `${base}/contractors/${link.id}`;
 }
 
