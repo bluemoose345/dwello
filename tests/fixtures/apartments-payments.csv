@@ -1,0 +1,12 @@
+Type,Memo,Status,Initiated On,Completed On,Credit Amt,Debit Amt,Initiated By,Property,Unit,TransactionID,ReferenceID
+Payment,Balance Owed,Completed,2026-12-02,2026-12-03,950.00,,Pat Tenant,"10 Alder Court, Springfield, OH, 45501, US",1A,APTS Tenant,ST-TEST000001
+Monthly Rent Due,,Posted,2026-12-01,,,950.00,Example Management,"10 Alder Court, Springfield, OH, 45501, US",1A,,
+Payment,Balance Owed,Completed,2026-11-02,2026-11-03,950.00,,Pat Tenant,"10 Alder Court, Springfield, OH, 45501, US",1A,APTS Tenant,ST-TEST000002
+Payment,A failed $950.00 payment for: Balance Owed,Failed,2026-11-01,,,,Pat Tenant,"10 Alder Court, Springfield, OH, 45501, US",1A,APTS Tenant,
+Monthly Rent Due,,Posted,2026-11-01,,,950.00,Example Management,"10 Alder Court, Springfield, OH, 45501, US",1A,,
+Move In Costs,Pet Deposit,Posted,2026-10-15,,,"1,200.00",Example Management,"10 Alder Court, Springfield, OH, 45501, US",1A,,
+Payment,Move In Cost,Pending,2026-10-15,,1200.00,,Pat Tenant,"10 Alder Court, Springfield, OH, 45501, US",1A,APTS Tenant,ST-TEST000003
+Monthly Rent Due,,Posted,2026-12-01,,,700.00,Example Management,"22 Birch Row, Springfield, OH, 45501, US",2,,
+Monthly Rent Due,,Posted,2026-12-01,,,700.00,Example Management,"22 Birch Row, Springfield, OH, 45501, US",9,,
+Monthly Rent Due,,Posted,2026-12-01,,,500.00,Example Management,"99 Nowhere Street, Springfield, OH, 45501, US",1,,
+Payment,Balance Owed,Completed,not a date,,500.00,,Someone,"10 Alder Court, Springfield, OH, 45501, US",1A,APTS X,ST-TEST000009

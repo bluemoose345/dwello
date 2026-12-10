@@ -6,7 +6,7 @@ import type { Database } from "@/server/db/client";
 import { withScope } from "@/server/db/scope";
 import { PROFILE_PHOTO_SIZE, PhotoRejected, processProfilePhoto } from "@/server/storage/images";
 import { MAX_PROFILE_PHOTO_BYTES } from "@/modules/identity/schema";
-import { profilePhoto, setProfilePhoto } from "@/modules/identity/profile-photo";
+import { profilePhoto, setDisplayName, setProfilePhoto } from "@/modules/identity/profile-photo";
 import { TEST_DATABASE_URL, addMember, assignRole, createOrganization, createTestDatabase, createUser, pgErrorCode } from "@/tests/support/db";
 
 const describeDb = TEST_DATABASE_URL ? describe : describe.skip;
@@ -78,6 +78,16 @@ describeDb("profile photos", () => {
     expect((await scoped({ userId: ids.ann, organizationId: ids.org }, (tx) => profilePhoto(tx, ids.ben)))?.equals(photo)).toBe(true);
     expect(await scoped({ userId: ids.outsider, organizationId: ids.other }, (tx) => profilePhoto(tx, ids.ben))).toBeNull();
     expect(await scoped({ userId: ids.outsider }, (tx) => profilePhoto(tx, ids.ben))).toBeNull();
+  });
+
+  it("changes only the person's own name", async () => {
+    const name = (userId: string) => db.execute<{ display_name: string }>(sql`select display_name from identity.user_profiles where user_id = ${userId}::uuid`).then((result) => result.rows[0]!.display_name);
+    expect(await scoped({ userId: ids.ann }, (tx) => setDisplayName(tx, ids.ann, "  Erie   Managing "))).toBe(true);
+    expect(await name(ids.ann)).toBe("Erie Managing");
+    expect(await scoped({ userId: ids.ann }, (tx) => setDisplayName(tx, ids.ann, "   "))).toBe(false);
+    expect(await scoped({ userId: ids.ann }, (tx) => setDisplayName(tx, ids.ann, "x".repeat(101)))).toBe(false);
+    expect(await scoped({ userId: ids.ann }, (tx) => setDisplayName(tx, ids.ben, "Not Ben"))).toBe(false);
+    expect(await name(ids.ben)).toBe("Photo ben");
   });
 
   it("refuses oversized photos and other profile changes", async () => {

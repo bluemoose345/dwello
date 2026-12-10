@@ -1,7 +1,8 @@
-import { CalendarDays, Mail } from "lucide-react";
+import { CalendarDays, Mail, UserRound } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { portalBase } from "@/components/shell/PortalLayout";
 import { DailyEmailButton, DisconnectGoogleButton, SyncNowButton } from "@/components/account/GoogleButtons";
+import { NameForm } from "@/components/account/NameForm";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
@@ -23,9 +24,9 @@ function OnOff({ on }: { on: boolean }) {
   return <Badge tone={on ? "success" : "neutral"}>{on ? "On" : "Off"}</Badge>;
 }
 
-/** The signed-in person's account: their own Google connection (Gmail sending and the Dwello calendar). */
+/** The signed-in person's account: their name and their own Google connection (Gmail sending and the calendar). */
 export async function AccountScreen({ slug, portal, outcome }: { slug: string; portal: Portal; outcome?: string }) {
-  const { context } = await requirePortal(slug, portal);
+  const { context, displayName } = await requirePortal(slug, portal);
   const [google, route, dailyEmail] = await Promise.all([googleConnection(context.userId), emailRoute(context.userId), dailyEmailEnabled(context.userId)]);
   const path = `${portalBase(slug, portal)}/account`;
   const connectHref = `/account/google/connect?return=${encodeURIComponent(path)}`;
@@ -39,6 +40,9 @@ export async function AccountScreen({ slug, portal, outcome }: { slug: string; p
       <PageHeader title="Account" breadcrumbs={[{ label: HOME_LABEL[portal], href: portalBase(slug, portal) }, { label: "Account" }]} />
       <div className="dw-stack">
         {message ? <Alert tone="danger">{message}</Alert> : null}
+        <Card title="Profile" icon={<UserRound size={16} aria-hidden="true" />}>
+          <NameForm name={displayName} />
+        </Card>
         <Card title="Google" icon={<CalendarDays size={16} aria-hidden="true" />}>
           {google ? (
             <div className="dw-stack">

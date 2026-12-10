@@ -67,6 +67,8 @@ export const PERMISSIONS = {
   "budget.view": { category: "finance", description: "View property budgets and spend" },
   "budget.manage": { category: "finance", description: "Set and revise property budgets" },
   "payment.manage": { category: "finance", description: "Record and reverse payments and credits" },
+  "rent.view": { category: "finance", description: "View rent charges and payments" },
+  "rent.import": { category: "finance", description: "Import rent charges and payments" },
 
   // Documents (spec 11). Owners and tenants also need a grant on each document.
   "document.view": { category: "documents", description: "View documents" },
@@ -141,6 +143,7 @@ const QUOTES_ALL: PermissionCode[] = ["quote.view", "quote.manage"];
 const APPROVALS_STAFF: PermissionCode[] = ["approval.view", "approval.request"];
 const INVOICES_ALL: PermissionCode[] = ["invoice.view", "invoice.manage", "invoice.verify", "payment.manage"];
 const BUDGETS_ALL: PermissionCode[] = ["budget.view", "budget.manage"];
+const RENT_ALL: PermissionCode[] = ["rent.view", "rent.import"];
 const DOCUMENTS_ALL: PermissionCode[] = ["document.view", "document.manage"];
 const MESSAGES_ALL: PermissionCode[] = ["message.view", "message.send"];
 // Held by staff who grant the contractor role (a grantor must hold every record permission they hand out).
@@ -187,6 +190,7 @@ export const SYSTEM_ROLES = [
       "approval.decide",
       "approval.policy.manage",
       ...INVOICES_ALL,
+      ...RENT_ALL,
       ...BUDGETS_ALL,
       ...DOCUMENTS_ALL,
       ...MESSAGES_ALL,
@@ -215,6 +219,7 @@ export const SYSTEM_ROLES = [
       ...APPROVALS_STAFF,
       "work_order.authorize",
       ...INVOICES_ALL,
+      ...RENT_ALL,
       ...BUDGETS_ALL,
       ...DOCUMENTS_ALL,
       ...MESSAGES_ALL,
@@ -270,7 +275,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", "property.view", "unit.view", "work_order.view", "contractor.view", "quote.view", "approval.view", ...INVOICES_ALL, ...BUDGETS_ALL, ...DOCUMENTS_ALL, "asset.view", "preventive.view"],
+    permissions: ["portal.manager.access", "organization.view", "property.view", "unit.view", "work_order.view", "contractor.view", "quote.view", "approval.view", ...INVOICES_ALL, ...RENT_ALL, ...BUDGETS_ALL, ...DOCUMENTS_ALL, "asset.view", "preventive.view"],
   },
   {
     key: "auditor",
@@ -279,7 +284,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", "audit.view", ...PORTFOLIO_READ, "request.view", "work_order.view", "contractor.view", "quote.view", "approval.view", "invoice.view", "budget.view", "document.view", "message.view", "automation.view", "asset.view", "preventive.view", "inspection.view"],
+    permissions: ["portal.manager.access", "organization.view", "audit.view", ...PORTFOLIO_READ, "request.view", "work_order.view", "contractor.view", "quote.view", "approval.view", "invoice.view", "rent.view", "budget.view", "document.view", "message.view", "automation.view", "asset.view", "preventive.view", "inspection.view"],
   },
   {
     key: "landlord",

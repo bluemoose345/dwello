@@ -463,6 +463,20 @@
       "when": 1796921850088,
       "tag": "0065_files_webp",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1796922079286,
+      "tag": "0066_rent_entries",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796922088855,
+      "tag": "0067_rent_entries_security",
+      "breakpoints": true
     }
   ]
 }
