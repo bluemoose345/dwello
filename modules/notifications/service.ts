@@ -16,7 +16,7 @@ import { notifications } from "@/modules/notifications/schema";
  * than that person may see (no internal notes, costs or other tenants).
  */
 
-export type NotificationResource = "maintenance_request" | "work_order";
+export type NotificationResource = "maintenance_request" | "work_order" | "approval_request";
 
 interface RequestFacts {
   id: string;
@@ -127,6 +127,68 @@ export async function notifyAboutRequest(tx: Transaction, context: AccessContext
   return rows.length;
 }
 
+export interface ApprovalNotice {
+  eventType: string;
+  approvalId: string;
+  propertyId: string;
+  detail: string;
+  /** Those who may decide (owners of the property and staff holding approval.decide). */
+  approvers?: { title: string };
+  /** Staff who may ask for approval at the property. */
+  staff?: { title: string };
+}
+
+/** Notifies approvers and/or requesting staff about an approval request. Returns how many were created. */
+export async function notifyAboutApproval(tx: Transaction, context: AccessContext, notice: ApprovalNotice): Promise<number> {
+  const kinds: ReturnType<typeof sql>[] = [];
+  if (notice.approvers) kinds.push(sql`((ro.relationship is null or ro.relationship = 'ownership') and rp.permission_code = 'approval.decide')`);
+  if (notice.staff) kinds.push(sql`(ro.relationship is null and rp.permission_code = 'approval.request')`);
+  if (kinds.length === 0) return 0;
+  const result = await tx.execute<{ user_id: string }>(sql`
+    select distinct m.user_id
+    from identity.organization_memberships m
+    join identity.users u on u.id = m.user_id
+    join identity.role_assignments ra on ra.membership_id = m.id
+    join identity.roles ro on ro.id = ra.role_id
+    join identity.role_permissions rp on rp.role_id = ro.id
+    where m.organization_id = ${context.organization.id}::uuid
+      and m.status = 'active' and m.effective_from <= now() and (m.effective_until is null or m.effective_until > now())
+      and u.status = 'active'
+      and ra.revoked_at is null and ra.effective_from <= now() and (ra.effective_until is null or ra.effective_until > now())
+      and m.user_id <> ${context.userId}::uuid
+      and (${sql.join(kinds, sql` or `)})`);
+  const property = { kind: "property" as const, propertyId: notice.propertyId };
+  const rows: (typeof notifications.$inferInsert)[] = [];
+  for (const { user_id: userId } of result.rows) {
+    const recipient = await loadAccessContext(tx, userId, context.organization.id);
+    if (!recipient) continue;
+    let portal: Portal | null = null;
+    let title = "";
+    const decides = accessBasis(recipient, "approval.decide", property);
+    if (notice.approvers && (decides === "staff" || decides === "owner")) {
+      portal = decides === "owner" ? "landlord" : "manager";
+      title = notice.approvers.title;
+    } else if (notice.staff && accessBasis(recipient, "approval.request", property) === "staff") {
+      portal = "manager";
+      title = notice.staff.title;
+    }
+    if (!portal) continue;
+    rows.push({
+      organizationId: context.organization.id,
+      recipientUserId: userId,
+      portal,
+      eventType: notice.eventType,
+      title,
+      detail: notice.detail.slice(0, MAX_DETAIL),
+      resourceType: "approval_request",
+      resourceId: notice.approvalId,
+      actorUserId: context.userId,
+    });
+  }
+  if (rows.length > 0) await tx.insert(notifications).values(rows);
+  return rows.length;
+}
+
 /** Requests linked to a work order, for notices about the job. */
 export async function linkedRequestIds(tx: Transaction, workOrderId: string): Promise<string[]> {
   const result = await tx.execute<{ request_id: string }>(sql`
@@ -209,5 +271,6 @@ export async function markAllNotificationsRead(tx: Transaction, context: AccessC
 /** The screen a notification opens. Built from stored ids only, never from request input. */
 export function notificationPath(slug: string, target: { portal: Portal; resourceType: NotificationResource; resourceId: string }): string {
   if (target.resourceType === "work_order") return `/o/${slug}/manager/work-orders/${target.resourceId}`;
+  if (target.resourceType === "approval_request") return `/o/${slug}/${target.portal}/approvals/${target.resourceId}`;
   return `/o/${slug}/${target.portal}/requests/${target.resourceId}`;
 }

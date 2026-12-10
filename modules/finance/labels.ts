@@ -1,5 +1,5 @@
 import type { BadgeTone } from "@/components/ui/Badge";
-import type { MONEY_FIELDS, QUOTE_STATUSES } from "@/modules/finance/schema";
+import type { APPROVAL_ACTIONS, APPROVAL_STATUSES, AUTHORIZATION_KINDS, MONEY_FIELDS, QUOTE_STATUSES } from "@/modules/finance/schema";
 
 /** Title Case names for finance values, shared by every portal. */
 export const QUOTE_STATUS_LABELS: Record<(typeof QUOTE_STATUSES)[number], string> = {
@@ -23,4 +23,35 @@ export const MONEY_FIELD_LABELS: Record<(typeof MONEY_FIELDS)[number], string> =
   travel: "Travel",
   discount: "Discount",
   tax: "Tax",
+};
+
+export const APPROVAL_STATUS_LABELS: Record<(typeof APPROVAL_STATUSES)[number], string> = {
+  pending: "Pending",
+  info_requested: "Question Asked",
+  approved: "Approved",
+  declined: "Declined",
+  withdrawn: "Withdrawn",
+};
+
+export const APPROVAL_STATUS_TONES: Record<(typeof APPROVAL_STATUSES)[number], BadgeTone> = {
+  pending: "warning",
+  info_requested: "info",
+  approved: "success",
+  declined: "danger",
+  withdrawn: "outline",
+};
+
+export const APPROVAL_ACTION_LABELS: Record<(typeof APPROVAL_ACTIONS)[number], string> = {
+  requested: "Approval Requested",
+  approved: "Approved",
+  declined: "Declined",
+  info_requested: "Question",
+  responded: "Answer",
+  withdrawn: "Withdrawn",
+};
+
+export const AUTHORIZATION_KIND_LABELS: Record<(typeof AUTHORIZATION_KINDS)[number], string> = {
+  delegated: "Delegated",
+  approved: "Approved",
+  emergency: "Emergency",
 };

@@ -12,6 +12,8 @@ import { formatDay } from "@/components/maintenance/WorkOrderTable";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { QuotesCard } from "@/components/finance/QuotesCard";
+import { AuthorizationCard } from "@/components/finance/AuthorizationCard";
+import { workOrderAuthorization } from "@/modules/finance/approvals";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { holdsAsStaff } from "@/server/authz/policy";
 import { CATEGORY_LABELS, PRIORITY_LABELS, WORK_ORDER_STATUS_LABELS, label } from "@/modules/maintenance/labels";
@@ -43,6 +45,18 @@ function eventTitle(event: WorkOrderEventView): string {
       return `Quote Selected · ${event.toValue ?? ""}`;
     case "quote_declined":
       return `Quote Declined · ${event.toValue ?? ""}`;
+    case "authorized":
+      return event.toValue ? `Authorized · ${event.toValue}` : "Authorized";
+    case "approval_requested":
+      return `Approval Requested · ${event.toValue ?? ""}`;
+    case "approval_approved":
+      return `Approved · ${event.toValue ?? ""}`;
+    case "approval_declined":
+      return `Approval Declined · ${event.toValue ?? ""}`;
+    case "approval_info_requested":
+      return `Question · ${event.toValue ?? ""}`;
+    case "approval_withdrawn":
+      return `Approval Withdrawn · ${event.toValue ?? ""}`;
     default:
       return "Updated";
   }
@@ -59,13 +73,14 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
     const visits = await appointmentsForWorkOrder(tx, context, workOrder);
     const photos = await listWorkOrderPhotos(tx, context, workOrder);
     const quotes = await quotesForWorkOrder(tx, context, workOrder);
-    const canQuote = canManageQuotes(context, workOrder.propertyId) && QUOTABLE_STATUSES.includes(workOrder.status);
+    const canQuote = canManageQuotes(context, workOrder.propertyId) && QUOTABLE_STATUSES.includes(workOrder.status) && !workOrder.authorizedAt;
+    const authorization = await workOrderAuthorization(tx, context, workOrder);
     const quoted = new Set(quotes.map((quote) => quote.contractorId));
     const quoteContractors = canQuote ? (options ?? (await workOrderOptions(tx, context))).contractors.filter((contractor) => !quoted.has(contractor.id)) : null;
-    return { workOrder, options, linkable, visits, photos, quotes, quoteContractors };
+    return { workOrder, options, linkable, visits, photos, quotes, quoteContractors, authorization };
   });
   if (!data) notFound();
-  const { workOrder, options, linkable, visits, photos, quotes, quoteContractors } = data;
+  const { workOrder, options, linkable, visits, photos, quotes, quoteContractors, authorization } = data;
   const timezone = context.organization.timezone;
   const canSchedule = workOrder.canManage && Boolean(workOrder.contractorId) && SCHEDULABLE_STATUSES.includes(workOrder.status);
 
@@ -114,12 +129,6 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
                   <dt>Created</dt>
                   <dd>{dateTime.format(workOrder.createdAt)}</dd>
                 </div>
-                {workOrder.authorizedAt ? (
-                  <div>
-                    <dt>Authorized</dt>
-                    <dd>{[workOrder.authorizedByName, dateTime.format(workOrder.authorizedAt)].filter(Boolean).join(" · ")}</dd>
-                  </div>
-                ) : null}
                 {workOrder.accessNotes ? (
                   <div>
                     <dt>Access Notes</dt>
@@ -215,6 +224,17 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
             <Card title="Status" icon={<SlidersHorizontal size={16} aria-hidden="true" />}>
               <WorkOrderControls target={target} rowVersion={workOrder.rowVersion} status={workOrder.status} nextStatuses={workOrder.nextStatuses} priority={workOrder.priority} />
             </Card>
+          ) : null}
+          {authorization ? (
+            <AuthorizationCard
+              orgSlug={slug}
+              basePath={base}
+              workOrderId={workOrder.id}
+              rowVersion={workOrder.rowVersion}
+              data={authorization}
+              currency={context.organization.currency}
+              timezone={timezone}
+            />
           ) : null}
           <Card title="Contractor" icon={<HardHat size={16} aria-hidden="true" />}>
             <div className="dw-stack">

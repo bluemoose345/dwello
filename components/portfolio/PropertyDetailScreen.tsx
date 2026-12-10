@@ -10,6 +10,8 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import type { Portal } from "@/server/authz/catalog";
 import { getProperty, listUnits, type UnitView } from "@/modules/portfolio/service";
+import { LimitsCard } from "@/components/finance/LimitsCard";
+import { propertyLimits } from "@/modules/finance/approvals";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -26,9 +28,10 @@ export async function PropertyDetailScreen({ slug, portal, propertyId }: { slug:
   const data = await inWorkspace(context, async (tx) => {
     const property = await getProperty(tx, context, propertyId);
     const units = property ? await listUnits(tx, context, propertyId) : null;
-    return { property, units };
+    const limits = property && property.basis !== "occupant" ? await propertyLimits(tx, context, propertyId) : null;
+    return { property, units, limits };
   });
-  const { property, units } = data;
+  const { property, units, limits } = data;
   if (!property || property.basis === "occupant" || !units) notFound();
 
   const base = portalBase(slug, portal);
@@ -110,6 +113,7 @@ export async function PropertyDetailScreen({ slug, portal, propertyId }: { slug:
           />
         )}
       </Card>
+      {limits ? <LimitsCard orgSlug={slug} portal={portal === "landlord" ? "landlord" : "manager"} propertyId={property.id} limits={limits} currency={context.organization.currency} /> : null}
     </>
   );
 }

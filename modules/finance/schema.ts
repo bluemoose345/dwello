@@ -1,9 +1,10 @@
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, check, date, foreignKey, index, integer, numeric, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, check, date, foreignKey, index, integer, jsonb, numeric, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { actorColumns, timestamps } from "@/server/db/columns";
 import { organizations, users } from "@/modules/identity/schema";
 import { contractors } from "@/modules/contractors/schema";
 import { workOrders } from "@/modules/maintenance/schema";
+import { properties } from "@/modules/portfolio/schema";
 
 /**
  * Finance (spec 6): quotes now; approvals, change orders, invoices and
@@ -13,6 +14,12 @@ import { workOrders } from "@/modules/maintenance/schema";
  * A quote is one contractor's bid for one work order. Each figure the
  * contractor sends is a new, immutable version, so an approval can point at
  * exactly what was agreed. Declined and expired bids are kept.
+ *
+ * Authorization (spec 6): work is authorized either by staff within the
+ * property's delegated limit, as a documented emergency exception, or by an
+ * approval decision from the owner (or an administrator). Every authorization
+ * is a row in the insert-only work_authorizations ledger; authorized =
+ * the sum of its amounts.
  */
 export const finance = pgSchema("finance");
 
@@ -107,5 +114,167 @@ export const quoteVersions = finance.table(
     check("quote_versions_total_check", sql`${t.total} = ${t.labour} + ${t.materials} + ${t.equipment} + ${t.travel} - ${t.discount} + ${t.tax} and ${t.total} >= 0`),
     check("quote_versions_validity", sql`${t.validUntil} is null or ${t.validUntil} >= ${t.receivedOn}`),
     check("quote_versions_scope_length", sql`char_length(${t.scope}) between 1 and 4000`),
+  ],
+);
+
+export const APPROVAL_STATUSES = ["pending", "info_requested", "approved", "declined", "withdrawn"] as const;
+export const OPEN_APPROVAL_STATUSES = ["pending", "info_requested"] as const;
+export const APPROVAL_ACTIONS = ["requested", "approved", "declined", "info_requested", "responded", "withdrawn"] as const;
+export const AUTHORIZATION_KINDS = ["delegated", "approved", "emergency"] as const;
+
+const optionalMoney = (name: string) => numeric(name, { precision: 12, scale: 2 });
+const noteLength = (column: unknown, max = 2000) => sql`${column} is null or char_length(${column}) <= ${sql.raw(String(max))}`;
+
+/**
+ * Approval limits for a property (delegated authority, spec 6). Staff may
+ * authorize work up to the delegated limit (the emergency limit for emergency
+ * work) without the owner's approval; null means no limit. Above the limit,
+ * quotes_required quotes are needed before asking for approval. A property
+ * without a row has no limits.
+ */
+export const approvalPolicies = finance.table(
+  "approval_policies",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid("property_id").notNull(),
+    delegatedLimit: optionalMoney("delegated_limit"),
+    emergencyLimit: optionalMoney("emergency_limit"),
+    quotesRequired: integer("quotes_required").notNull().default(1),
+    ...timestamps(),
+    ...actorColumns(),
+  },
+  (t) => [
+    unique("approval_policies_org_id_key").on(t.organizationId, t.id),
+    unique("approval_policies_property_key").on(t.organizationId, t.propertyId),
+    foreignKey({ name: "approval_policies_property_fk", columns: [t.organizationId, t.propertyId], foreignColumns: [properties.organizationId, properties.id] }),
+    check("approval_policies_limits_check", sql`(${t.delegatedLimit} is null or ${t.delegatedLimit} >= 0) and (${t.emergencyLimit} is null or ${t.emergencyLimit} >= 0)`),
+    check("approval_policies_quotes_check", sql`${t.quotesRequired} between 1 and 5`),
+  ],
+);
+
+/** A request for the owner's approval of an amount, tied to the exact quote version when there is one. */
+export const approvalRequests = finance.table(
+  "approval_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    reference: text("reference").notNull(),
+    workOrderId: uuid("work_order_id").notNull(),
+    quoteId: uuid("quote_id"),
+    quoteVersionId: uuid("quote_version_id"),
+    amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+    currency: text("currency").notNull(),
+    status: text("status").notNull().default("pending"),
+    note: text("note"),
+    dueOn: date("due_on"),
+    requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
+    requestedBy: uuid("requested_by").references(() => users.id),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    ...timestamps(),
+    ...actorColumns(),
+  },
+  (t) => [
+    unique("approval_requests_org_id_key").on(t.organizationId, t.id),
+    unique("approval_requests_org_reference_key").on(t.organizationId, t.reference),
+    uniqueIndex("approval_requests_one_open_idx").on(t.organizationId, t.workOrderId).where(sql`${t.status} in ('pending', 'info_requested')`),
+    index("approval_requests_status_idx").on(t.organizationId, t.status, t.requestedAt),
+    foreignKey({ name: "approval_requests_work_order_fk", columns: [t.organizationId, t.workOrderId], foreignColumns: [workOrders.organizationId, workOrders.id] }),
+    foreignKey({
+      name: "approval_requests_quote_version_fk",
+      columns: [t.organizationId, t.quoteId, t.quoteVersionId],
+      foreignColumns: [quoteVersions.organizationId, quoteVersions.quoteId, quoteVersions.id],
+    }),
+    check("approval_requests_quote_pair", sql`(${t.quoteId} is null) = (${t.quoteVersionId} is null)`),
+    check("approval_requests_amount_check", sql`${t.amount} > 0`),
+    check("approval_requests_currency_check", sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check("approval_requests_status_check", sql`${t.status} in (${inList(APPROVAL_STATUSES)})`),
+    check("approval_requests_note_length", noteLength(t.note)),
+  ],
+);
+
+/**
+ * Every step of an approval, in order: the request, each decision, question,
+ * response or withdrawal. Insert-only; a decision records who decided, the
+ * approved maximum, conditions and the authority they acted on.
+ */
+export const approvalDecisions = finance.table(
+  "approval_decisions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    approvalRequestId: uuid("approval_request_id").notNull(),
+    action: text("action").notNull(),
+    approvedAmount: optionalMoney("approved_amount"),
+    conditions: text("conditions"),
+    note: text("note"),
+    actorUserId: uuid("actor_user_id").references(() => users.id),
+    authority: jsonb("authority"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("approval_decisions_request_idx").on(t.organizationId, t.approvalRequestId, t.createdAt),
+    foreignKey({
+      name: "approval_decisions_request_fk",
+      columns: [t.organizationId, t.approvalRequestId],
+      foreignColumns: [approvalRequests.organizationId, approvalRequests.id],
+    }),
+    check("approval_decisions_action_check", sql`${t.action} in (${inList(APPROVAL_ACTIONS)})`),
+    check("approval_decisions_amount_check", sql`(${t.action} = 'approved') = (${t.approvedAmount} is not null) and (${t.approvedAmount} is null or ${t.approvedAmount} > 0)`),
+    check("approval_decisions_conditions_length", noteLength(t.conditions)),
+    check("approval_decisions_note_length", noteLength(t.note)),
+  ],
+);
+
+/** The authorization ledger: what was authorized for a work order, on what authority. Insert-only. */
+export const workAuthorizations = finance.table(
+  "work_authorizations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    workOrderId: uuid("work_order_id").notNull(),
+    kind: text("kind").notNull(),
+    /** Null only for unpriced work authorized where no limit applies. */
+    amount: optionalMoney("amount"),
+    currency: text("currency").notNull(),
+    quoteId: uuid("quote_id"),
+    quoteVersionId: uuid("quote_version_id"),
+    approvalRequestId: uuid("approval_request_id"),
+    conditions: text("conditions"),
+    /** The documented reason for an emergency exception. */
+    note: text("note"),
+    authorizedBy: uuid("authorized_by").references(() => users.id),
+    authority: jsonb("authority").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("work_authorizations_work_order_idx").on(t.organizationId, t.workOrderId, t.createdAt),
+    foreignKey({ name: "work_authorizations_work_order_fk", columns: [t.organizationId, t.workOrderId], foreignColumns: [workOrders.organizationId, workOrders.id] }),
+    foreignKey({
+      name: "work_authorizations_quote_version_fk",
+      columns: [t.organizationId, t.quoteId, t.quoteVersionId],
+      foreignColumns: [quoteVersions.organizationId, quoteVersions.quoteId, quoteVersions.id],
+    }),
+    foreignKey({
+      name: "work_authorizations_approval_fk",
+      columns: [t.organizationId, t.approvalRequestId],
+      foreignColumns: [approvalRequests.organizationId, approvalRequests.id],
+    }),
+    check("work_authorizations_kind_check", sql`${t.kind} in (${inList(AUTHORIZATION_KINDS)})`),
+    check("work_authorizations_amount_check", sql`${t.amount} is null or ${t.amount} > 0`),
+    check("work_authorizations_currency_check", sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check("work_authorizations_quote_pair", sql`(${t.quoteId} is null) = (${t.quoteVersionId} is null)`),
+    check("work_authorizations_approval_check", sql`(${t.kind} = 'approved') = (${t.approvalRequestId} is not null)`),
+    check("work_authorizations_emergency_note", sql`${t.kind} <> 'emergency' or ${t.note} is not null`),
+    check("work_authorizations_conditions_length", noteLength(t.conditions)),
+    check("work_authorizations_note_length", noteLength(t.note)),
   ],
 );
