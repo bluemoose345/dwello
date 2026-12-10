@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { startTransition, useActionState, useEffect, useRef, useState, type ChangeEvent } from "react";
-import { ArrowLeftRight, Camera, LogOut, Trash2 } from "lucide-react";
+import { ArrowLeftRight, Camera, LogOut, Trash2, UserCog } from "lucide-react";
 import { removeProfilePhotoAction, saveProfilePhotoAction, type ProfilePhotoState } from "@/app/account/actions";
 import { signOut } from "@/app/sign-in/actions";
 import { shrinkImage } from "@/components/ui/shrink-image";
@@ -17,12 +17,13 @@ export interface AccountMenuProps {
   initials: string;
   photoUrl: string | null;
   canSwitch: boolean;
+  accountHref?: string | null;
   /** "dw-account dw-account--topbar" (wide screens) or "dw-account dw-account--sidebar" (phones). */
   className: string;
 }
 
-/** The signed-in person's photo or initials, top right; opens photo changes, Switch Workspace (when there is another) and Sign Out. */
-export function AccountMenu({ name, role, initials, photoUrl, canSwitch, className }: AccountMenuProps) {
+/** The signed-in person's photo or initials, top right; opens photo changes, Account, Switch Workspace (when there is another) and Sign Out. */
+export function AccountMenu({ name, role, initials, photoUrl, canSwitch, accountHref = null, className }: AccountMenuProps) {
   const ref = useRef<HTMLDetailsElement>(null);
   const pathname = usePathname();
 
@@ -63,6 +64,12 @@ export function AccountMenu({ name, role, initials, photoUrl, canSwitch, classNa
           <span className="dw-account__role">{role}</span>
         </div>
         <ProfilePhotoItems hasPhoto={photoUrl !== null} />
+        {accountHref ? (
+          <Link href={accountHref} className="dw-account__item">
+            <UserCog size={16} aria-hidden="true" />
+            Account
+          </Link>
+        ) : null}
         {canSwitch ? (
           <Link href="/workspaces" className="dw-account__item">
             <ArrowLeftRight size={16} aria-hidden="true" />

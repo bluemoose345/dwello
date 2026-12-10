@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { portalBase } from "@/components/shell/PortalLayout";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
+import { requestCalendarSync } from "@/server/google/after-change";
 import { AppError } from "@/server/http/errors";
 import {
   addWorkOrderNote,
@@ -67,6 +68,8 @@ async function run(formData: FormData, change: (context: Awaited<ReturnType<type
   try {
     const { context } = await managerContext(formData);
     await change(context);
+    // Visits and their work order's status show on Dwello calendars.
+    requestCalendarSync(context.organization.id);
   } catch (error) {
     return failure(error, values);
   }

@@ -379,6 +379,20 @@
       "when": 1796899945514,
       "tag": "0053_profile_photos_security",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796902229891,
+      "tag": "0054_google_connections",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796902259031,
+      "tag": "0055_google_connections_security",
+      "breakpoints": true
     }
   ]
 }
