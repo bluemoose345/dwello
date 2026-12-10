@@ -3,6 +3,7 @@ import {
   boolean,
   char,
   check,
+  customType,
   foreignKey,
   index,
   integer,
@@ -23,6 +24,11 @@ import { properties, propertyGroups } from "@/modules/portfolio/schema";
  * column on users.
  */
 export const identity = pgSchema("identity");
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+
+/** Profile photos are tiny WebP squares kept on the profile row (spec 12.1 "avatar"); replacing one overwrites it. */
+export const MAX_PROFILE_PHOTO_BYTES = 20_000;
 
 export const ORGANIZATION_STATUSES = ["active", "suspended", "archived"] as const;
 export const USER_STATUSES = [
@@ -103,8 +109,13 @@ export const userProfiles = identity.table("user_profiles", {
   phone: text("phone"),
   timezone: text("timezone"),
   locale: text("locale"),
+  photo: bytea("photo"),
+  photoUpdatedAt: timestamp("photo_updated_at", { withTimezone: true }),
   ...timestamps(),
-});
+}, (t) => [
+  check("user_profiles_photo_size", sql`${t.photo} is null or octet_length(${t.photo}) <= ${sql.raw(String(MAX_PROFILE_PHOTO_BYTES))}`),
+  check("user_profiles_photo_stamp", sql`(${t.photo} is null) = (${t.photoUpdatedAt} is null)`),
+]);
 
 export const organizationMemberships = identity.table(
   "organization_memberships",

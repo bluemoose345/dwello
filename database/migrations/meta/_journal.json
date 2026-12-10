@@ -365,6 +365,20 @@
       "when": 1796898836411,
       "tag": "0051_asset_models_security",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796899924949,
+      "tag": "0052_profile_photos",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796899945514,
+      "tag": "0053_profile_photos_security",
+      "breakpoints": true
     }
   ]
 }

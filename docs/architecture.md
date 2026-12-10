@@ -125,6 +125,9 @@ administrator copies the link and sends it themselves.
   database transaction, so a failed write rolls back the rows (an orphan object can remain, never an orphan row).
 - Downloads go through `/o/<org>/files/<id>`, which re-checks the caller's access to the request on every call and
   answers 404 for both missing and forbidden. Responses are `private` cache, `nosniff` and sandboxed by CSP.
+- Profile photos are not files: the server turns each upload into a 96 px WebP square (a few KB, no metadata) and
+  keeps it on `identity.user_profiles.photo`, so a new photo overwrites the old one and nothing is left in storage.
+  RLS lets a person change only their own; `/account/photo?v=<stamp>` serves the signed-in person's own photo.
 
 ## Documents (spec 11, 13.1)
 

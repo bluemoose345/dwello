@@ -60,6 +60,8 @@ export async function listWorkspaces(userId: string): Promise<WorkspaceSummary[]
 export interface WorkspaceAccess {
   user: CurrentUser;
   displayName: string;
+  /** The profile photo's URL (versioned, so browsers may keep it), or null. */
+  photoUrl: string | null;
   context: AccessContext;
 }
 
@@ -76,10 +78,14 @@ export const getWorkspaceAccess = cache(async (slug: string): Promise<WorkspaceA
       .from(organizations)
       .where(eq(organizations.slug, slug));
     const [profile] = await tx
-      .select({ displayName: userProfiles.displayName })
+      .select({ displayName: userProfiles.displayName, photoUpdatedAt: userProfiles.photoUpdatedAt })
       .from(userProfiles)
       .where(eq(userProfiles.userId, user.id));
-    return { organizationId: organization?.id, displayName: profile?.displayName ?? "Dwello user" };
+    return {
+      organizationId: organization?.id,
+      displayName: profile?.displayName ?? "Dwello user",
+      photoUrl: profile?.photoUpdatedAt ? `/account/photo?v=${profile.photoUpdatedAt.getTime()}` : null,
+    };
   });
   if (!result.organizationId) notFound();
 
@@ -88,7 +94,7 @@ export const getWorkspaceAccess = cache(async (slug: string): Promise<WorkspaceA
     loadAccessContext(tx, user.id, organizationId),
   );
   if (!context) notFound();
-  return { user, displayName: result.displayName, context };
+  return { user, displayName: result.displayName, photoUrl: result.photoUrl, context };
 });
 
 export interface PortalAccess extends WorkspaceAccess {
