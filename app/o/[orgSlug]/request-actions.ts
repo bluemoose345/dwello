@@ -14,6 +14,8 @@ import {
   setRequestPriority,
 } from "@/modules/maintenance/requests";
 import { respondToAppointment } from "@/modules/maintenance/appointments";
+import { addRequestPhotos } from "@/modules/maintenance/photos";
+import { PhotoRejected, photosFromForm, type ProcessedPhoto } from "@/server/storage/images";
 
 /**
  * Maintenance request actions, shared by every portal. The portal named in
@@ -25,6 +27,8 @@ export interface RequestActionState {
   error?: string;
   /** Echoed back so a failed form keeps what was typed. */
   values?: Record<string, string>;
+  /** Set on success by actions whose form should start empty again. */
+  done?: number;
 }
 
 function text(formData: FormData, name: string, max = 4000): string {
@@ -42,6 +46,7 @@ async function portalAccess(formData: FormData) {
 }
 
 function failure(error: unknown, values?: Record<string, string>): RequestActionState {
+  if (error instanceof PhotoRejected) return { error: error.message, values };
   if (error instanceof AppError && error.status < 500) return { error: error.message, values };
   throw error;
 }
@@ -62,8 +67,10 @@ export async function createRequestAction(_previous: RequestActionState, formDat
   };
   let created: { id: string };
   try {
-    created = await inWorkspace(context, (tx) =>
-      createRequest(tx, context, {
+    // Photos are checked and re-encoded before the transaction opens.
+    const photos: ProcessedPhoto[] = await photosFromForm(formData);
+    created = await inWorkspace(context, async (tx) => {
+      const request = await createRequest(tx, context, {
         propertyId: values.propertyId || undefined,
         unitId: values.unitId || undefined,
         category: values.category,
@@ -74,8 +81,10 @@ export async function createRequestAction(_previous: RequestActionState, formDat
         preferredTimes: values.preferredTimes || undefined,
         entryPermitted: values.entryPermitted === "on",
         petsPresent: values.petsPresent === "on",
-      }),
-    );
+      });
+      await addRequestPhotos(tx, context, request.id, photos);
+      return request;
+    });
   } catch (error) {
     return failure(error, values);
   }
@@ -163,4 +172,17 @@ export async function respondToAppointmentAction(_previous: RequestActionState, 
   }
   refresh();
   return {};
+}
+
+export async function addRequestPhotosAction(_previous: RequestActionState, formData: FormData): Promise<RequestActionState> {
+  const { context } = await portalAccess(formData);
+  try {
+    const photos = await photosFromForm(formData);
+    if (photos.length === 0) return { error: "Choose a photo." };
+    await inWorkspace(context, (tx) => addRequestPhotos(tx, context, text(formData, "requestId", 64), photos));
+  } catch (error) {
+    return failure(error);
+  }
+  refresh();
+  return { done: Date.now() };
 }

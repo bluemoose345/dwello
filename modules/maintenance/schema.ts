@@ -4,6 +4,7 @@ import { actorColumns, timestamps } from "@/server/db/columns";
 import { organizations, parties, users } from "@/modules/identity/schema";
 import { occupancies, properties, units } from "@/modules/portfolio/schema";
 import { contractorContacts, contractors } from "@/modules/contractors/schema";
+import { files } from "@/modules/documents/schema";
 
 /**
  * Maintenance (spec 5, 7, 9): a request is the original issue as reported.
@@ -379,5 +380,37 @@ export const appointmentEvents = maintenance.table(
     check("appointment_events_type_check", sql`${t.eventType} in (${inList(APPOINTMENT_EVENT_TYPES)})`),
     check("appointment_events_body_length", sql`${t.body} is null or char_length(${t.body}) <= 1000`),
     index("appointment_events_appointment_idx").on(t.organizationId, t.appointmentId, t.createdAt),
+  ],
+);
+
+/** Photos attached to a request (typed link to documents.files). */
+export const requestFiles = maintenance.table(
+  "request_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    requestId: uuid("request_id").notNull(),
+    fileId: uuid("file_id").notNull(),
+    visibility: text("visibility").notNull().default("shared"),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("request_files_org_id_key").on(t.organizationId, t.id),
+    unique("request_files_file_key").on(t.organizationId, t.fileId),
+    foreignKey({
+      name: "request_files_request_fk",
+      columns: [t.organizationId, t.requestId],
+      foreignColumns: [requests.organizationId, requests.id],
+    }),
+    foreignKey({
+      name: "request_files_file_fk",
+      columns: [t.organizationId, t.fileId],
+      foreignColumns: [files.organizationId, files.id],
+    }),
+    check("request_files_visibility_check", sql`${t.visibility} in ('shared', 'internal')`),
+    index("request_files_request_idx").on(t.organizationId, t.requestId, t.createdAt),
   ],
 );

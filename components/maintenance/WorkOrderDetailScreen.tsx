@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarDays, ClipboardList, HardHat, Link2, MessageSquare, SlidersHorizontal } from "lucide-react";
+import { CalendarDays, Camera, ClipboardList, HardHat, Link2, MessageSquare, SlidersHorizontal } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { portalBase } from "@/components/shell/PortalLayout";
 import { AppointmentResponseBadge, AppointmentStatusBadge, PriorityBadge, RequestStatusBadge, WorkOrderStatusBadge } from "@/components/maintenance/RequestBadges";
 import { ScheduleVisitForm, VisitControls } from "@/components/maintenance/AppointmentActions";
 import { formatWindow } from "@/components/maintenance/format";
+import { PhotoGrid } from "@/components/maintenance/PhotoGrid";
 import { AssignForm, LinkRequestForm, WorkOrderControls, WorkOrderNoteForm } from "@/components/maintenance/WorkOrderActions";
 import { formatDay } from "@/components/maintenance/WorkOrderTable";
 import { Badge } from "@/components/ui/Badge";
@@ -15,6 +16,7 @@ import { holdsAsStaff } from "@/server/authz/policy";
 import { CATEGORY_LABELS, PRIORITY_LABELS, WORK_ORDER_STATUS_LABELS, label } from "@/modules/maintenance/labels";
 import type { RequestStatus } from "@/modules/maintenance/requests";
 import { SCHEDULABLE_STATUSES, appointmentsForWorkOrder } from "@/modules/maintenance/appointments";
+import { listWorkOrderPhotos } from "@/modules/maintenance/photos";
 import { ASSIGNABLE_STATUSES, OPEN_WORK_ORDER_STATUSES, getWorkOrder, linkableRequests, workOrderOptions, type WorkOrderEventView } from "@/modules/maintenance/work-orders";
 
 function eventTitle(event: WorkOrderEventView): string {
@@ -45,10 +47,11 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
     const options = workOrder.canManage ? await workOrderOptions(tx, context) : null;
     const linkable = workOrder.canManage && OPEN_WORK_ORDER_STATUSES.includes(workOrder.status) ? await linkableRequests(tx, context, workOrder.id, workOrder.propertyId) : [];
     const visits = await appointmentsForWorkOrder(tx, context, workOrder);
-    return { workOrder, options, linkable, visits };
+    const photos = await listWorkOrderPhotos(tx, context, workOrder);
+    return { workOrder, options, linkable, visits, photos };
   });
   if (!data) notFound();
-  const { workOrder, options, linkable, visits } = data;
+  const { workOrder, options, linkable, visits, photos } = data;
   const timezone = context.organization.timezone;
   const canSchedule = workOrder.canManage && Boolean(workOrder.contractorId) && SCHEDULABLE_STATUSES.includes(workOrder.status);
 
@@ -132,6 +135,12 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
               {workOrder.canManage && linkable.length > 0 ? <LinkRequestForm target={target} requests={linkable} /> : null}
             </div>
           </Card>
+
+          {photos.length > 0 ? (
+            <Card title={`Photos (${photos.length})`} icon={<Camera size={16} aria-hidden="true" />}>
+              <PhotoGrid photos={photos} orgSlug={slug} />
+            </Card>
+          ) : null}
 
           {visits.length > 0 || canSchedule ? (
             <Card title={`Visits (${visits.length})`} icon={<CalendarDays size={16} aria-hidden="true" />}>
