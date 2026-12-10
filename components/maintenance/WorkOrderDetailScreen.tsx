@@ -9,6 +9,7 @@ import { formatWindow } from "@/components/maintenance/format";
 import { PhotoGrid } from "@/components/maintenance/PhotoGrid";
 import { AssignForm, LinkRequestForm, WorkOrderControls, WorkOrderNoteForm } from "@/components/maintenance/WorkOrderActions";
 import { formatDay } from "@/components/maintenance/WorkOrderTable";
+import { eventTitle } from "@/components/maintenance/work-order-events";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { QuotesCard } from "@/components/finance/QuotesCard";
@@ -20,55 +21,13 @@ import { workOrderInvoices } from "@/modules/finance/invoices";
 import { workOrderAuthorization } from "@/modules/finance/approvals";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { holdsAsStaff } from "@/server/authz/policy";
-import { CATEGORY_LABELS, PRIORITY_LABELS, WORK_ORDER_STATUS_LABELS, label } from "@/modules/maintenance/labels";
+import { CATEGORY_LABELS, label } from "@/modules/maintenance/labels";
 import type { RequestStatus } from "@/modules/maintenance/requests";
 import { SCHEDULABLE_STATUSES, appointmentsForWorkOrder } from "@/modules/maintenance/appointments";
 import { listWorkOrderPhotos } from "@/modules/maintenance/photos";
 import { QUOTABLE_STATUSES, canManageQuotes, quotesForWorkOrder } from "@/modules/finance/quotes";
-import { ASSIGNABLE_STATUSES, OPEN_WORK_ORDER_STATUSES, getWorkOrder, linkableRequests, workOrderOptions, type WorkOrderEventView } from "@/modules/maintenance/work-orders";
+import { ASSIGNABLE_STATUSES, OPEN_WORK_ORDER_STATUSES, getWorkOrder, linkableRequests, workOrderOptions } from "@/modules/maintenance/work-orders";
 
-function eventTitle(event: WorkOrderEventView): string {
-  switch (event.eventType) {
-    case "created":
-      return "Created";
-    case "status_changed":
-      return label(WORK_ORDER_STATUS_LABELS, event.toValue ?? "");
-    case "priority_changed":
-      return `Priority ${label(PRIORITY_LABELS, event.toValue ?? "")}`;
-    case "assigned":
-      return event.toValue ? `Assigned to ${event.toValue}` : "Assigned";
-    case "request_linked":
-      return "Request Linked";
-    case "note":
-      return "Note";
-    case "quote_requested":
-      return `Quote Requested · ${event.toValue ?? ""}`;
-    case "quote_received":
-      return `Quote Received · ${event.toValue ?? ""}`;
-    case "quote_selected":
-      return `Quote Selected · ${event.toValue ?? ""}`;
-    case "quote_declined":
-      return `Quote Declined · ${event.toValue ?? ""}`;
-    case "authorized":
-      return event.toValue ? `Authorized · ${event.toValue}` : "Authorized";
-    case "approval_requested":
-      return `Approval Requested · ${event.toValue ?? ""}`;
-    case "approval_approved":
-      return `Approved · ${event.toValue ?? ""}`;
-    case "approval_declined":
-      return `Approval Declined · ${event.toValue ?? ""}`;
-    case "approval_info_requested":
-      return `Question · ${event.toValue ?? ""}`;
-    case "approval_withdrawn":
-      return `Approval Withdrawn · ${event.toValue ?? ""}`;
-    case "change_order_added":
-      return `Change Added · ${event.toValue ?? ""}`;
-    case "invoice_recorded":
-      return `Invoice Recorded · ${event.toValue ?? ""}`;
-    default:
-      return "Updated";
-  }
-}
 
 export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: string; workOrderId: string }) {
   const { context } = await requirePortal(slug, "manager");

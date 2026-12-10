@@ -60,6 +60,7 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
       return [
         { href: base, label: "Dashboard", icon: "dashboard" },
         ...requests,
+        ...(holdsAnywhere(context, "work_order.view") ? [{ href: `${base}/work-orders`, label: "Work Orders", icon: "work-orders" as const, matchPrefix: true }] : []),
         ...approvals,
         ...invoices,
         ...budgets,

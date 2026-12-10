@@ -15,6 +15,7 @@ import {
   assignContractor,
   changeWorkOrderStatus,
   createWorkOrder,
+  getOwnerWorkOrder,
   getWorkOrder,
   linkRequest,
   listWorkOrders,
@@ -236,5 +237,46 @@ describeDb("work orders", () => {
     expect(summary.unassigned).toBeGreaterThanOrEqual(1);
     const overdue = (await as(ids.admin, (tx, context) => listWorkOrders(tx, context))).filter((item) => item.overdue);
     expect(overdue.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("shows owners their own work orders without notes or access details", async () => {
+    const job = await as(ids.admin, (tx, context) =>
+      createWorkOrder(tx, context, { ...base, propertyId: ids.propA, contractorId: ids.acme, accessNotes: "Key under the mat.", targetDate: "2099-01-01" }),
+    );
+    await as(ids.admin, (tx, context) => addWorkOrderNote(tx, context, { workOrderId: job.id, body: "Internal only." }));
+    const onB = await as(ids.admin, (tx, context) => createWorkOrder(tx, context, { ...base, propertyId: ids.propB }));
+    const draft = await as(ids.admin, (tx, context) => createWorkOrder(tx, context, { ...base, propertyId: ids.propA }));
+    expect((await as(ids.admin, (tx, context) => getWorkOrder(tx, context, draft.id)))!.status).toBe("draft");
+
+    const owned = await as(ids.landlord, (tx, context) => listWorkOrders(tx, context, { view: "all", owners: true }));
+    expect(owned.map((item) => item.id)).toContain(job.id);
+    // Drafts stay with staff.
+    expect(owned.map((item) => item.id)).not.toContain(draft.id);
+    expect(owned.some((item) => item.status === "draft")).toBe(false);
+    expect(await as(ids.landlord, (tx, context) => getOwnerWorkOrder(tx, context, draft.id))).toBeNull();
+    expect(owned.every((item) => item.propertyId === ids.propA)).toBe(true);
+    const detail = (await as(ids.landlord, (tx, context) => getOwnerWorkOrder(tx, context, job.id)))!;
+    expect(detail).toMatchObject({ id: job.id, description: "Replace trap.", contractorName: "Delta Plumbing", completedAt: null });
+    expect(detail).not.toHaveProperty("accessNotes");
+    expect(detail).not.toHaveProperty("contractorPhone");
+    expect(detail.events.map((event) => event.eventType)).not.toContain("note");
+    expect(detail.events.every((event) => event.body === null)).toBe(true);
+    expect(await as(ids.landlord, (tx, context) => getOwnerWorkOrder(tx, context, onB.id))).toBeNull();
+    // Tenants never see work orders; staff use the full view.
+    expect(await as(ids.tenant, (tx, context) => listWorkOrders(tx, context, { view: "all", owners: true }))).toEqual([]);
+    expect(await as(ids.tenant, (tx, context) => getOwnerWorkOrder(tx, context, job.id))).toBeNull();
+    expect(await as(ids.admin, (tx, context) => getOwnerWorkOrder(tx, context, job.id))).toBeNull();
+
+    const before = await as(ids.landlord, (tx, context) => workOrderSummary(tx, context, { owners: true }));
+    expect(before.open).toBe(owned.filter((item) => !["completed", "verified", "closed", "cancelled"].includes(item.status)).length);
+    for (const status of ["in_progress", "completed"]) {
+      const current = (await as(ids.admin, (tx, context) => getWorkOrder(tx, context, job.id)))!;
+      await as(ids.admin, (tx, context) => changeWorkOrderStatus(tx, context, { workOrderId: job.id, status, rowVersion: current.rowVersion }));
+    }
+    const after = await as(ids.landlord, (tx, context) => workOrderSummary(tx, context, { owners: true }));
+    expect(after).toMatchObject({ open: before.open - 1, completedWithTarget: before.completedWithTarget + 1, completedOnTime: before.completedOnTime + 1 });
+    expect((await as(ids.landlord, (tx, context) => getOwnerWorkOrder(tx, context, job.id)))!.completedAt).not.toBeNull();
+    // Without owners: true the landlord sees nothing (staff-only views stay staff-only).
+    expect(await as(ids.landlord, (tx, context) => workOrderSummary(tx, context))).toMatchObject({ open: 0, completedWithTarget: 0 });
   });
 });

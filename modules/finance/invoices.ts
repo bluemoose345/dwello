@@ -193,6 +193,18 @@ export async function listInvoices(tx: Transaction, context: AccessContext, opti
   return result.rows.map((row) => toListItem(row, today));
 }
 
+/** Invoiced (by invoice date) in a period, and outstanding now, over the invoices the caller may see. */
+export async function invoiceTotals(tx: Transaction, context: AccessContext, period: { from: string; to: string }): Promise<{ invoiced: number; outstanding: number }> {
+  const result = await tx.execute<{ invoiced: string; outstanding: string }>(sql`
+    select
+      coalesce(sum(i.total) filter (where i.status <> 'voided' and i.invoice_date between ${period.from}::date and ${period.to}::date), 0)::text as invoiced,
+      coalesce(sum(i.total - b.paid - b.credited) filter (where i.status <> 'voided'), 0)::text as outstanding
+    ${listJoins}
+    where ${propertyClause(context, "invoice.view")}`);
+  const row = result.rows[0];
+  return { invoiced: decimalToCents(row?.invoiced ?? "0"), outstanding: decimalToCents(row?.outstanding ?? "0") };
+}
+
 /** Invoices waiting for verification by this person (nav badge). */
 export async function invoicesToVerifyCount(tx: Transaction, context: AccessContext): Promise<number> {
   const result = await tx.execute<{ count: number }>(sql`
@@ -337,7 +349,8 @@ export async function workOrderInvoices(
   workOrder: { id: string; propertyId: string; contractorId: string | null },
 ): Promise<WorkOrderInvoices | null> {
   const target = property(workOrder.propertyId);
-  if (accessBasis(context, "invoice.view", target) !== "staff") return null;
+  const basis = accessBasis(context, "invoice.view", target);
+  if (basis !== "staff" && basis !== "owner") return null;
   const result = await tx.execute<{ id: string; reference: string; external_reference: string; invoice_date: string; amount: string; currency: string; status: InvoiceStatus; total: string; outstanding: string }>(sql`
     select i.id, i.reference, i.external_reference, i.invoice_date::text as invoice_date, a.amount::text as amount, i.currency, i.status, i.total::text as total,
       (case when i.status = 'voided' then 0 else i.total - ${paidSql(sql`i.id`)} - ${creditedSql(sql`i.id`)} end)::text as outstanding

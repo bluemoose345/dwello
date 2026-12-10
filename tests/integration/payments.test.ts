@@ -9,7 +9,7 @@ import { propertyOwnerships } from "@/modules/portfolio/schema";
 import { createContractor } from "@/modules/contractors/service";
 import { assignContractor, changeWorkOrderStatus, createWorkOrder, getWorkOrder } from "@/modules/maintenance/work-orders";
 import { authorizeWork, saveLimits } from "@/modules/finance/approvals";
-import { getInvoice, listInvoices, recordInvoice, reviewInvoice, voidInvoice, workOrderInvoices } from "@/modules/finance/invoices";
+import { getInvoice, invoiceTotals, listInvoices, recordInvoice, reviewInvoice, voidInvoice, workOrderInvoices } from "@/modules/finance/invoices";
 import { invoicePayments, recordCredit, recordPayment, reversePayment, voidCredit } from "@/modules/finance/payments";
 import { TEST_DATABASE_URL, addMember, assignRole, createOrganization, createProperty, createTestDatabase, createUser, linkParty, pgErrorCode } from "@/tests/support/db";
 
@@ -222,6 +222,21 @@ describeDb("payments and credits", () => {
     expect(owner.entries.every((entry) => !entry.canCancel)).toBe(true);
     expect(await as(ids.otherLandlord, (tx, context) => invoicePayments(tx, context, { id: invoiceId, propertyId: ids.prop, status: "verified" }))).toBeNull();
     expect(await as(ids.mc, (tx, context) => invoicePayments(tx, context, { id: invoiceId, propertyId: ids.prop, status: "verified" }))).toBeNull();
+  });
+
+  it("totals invoiced and outstanding over the caller's invoices only", async () => {
+    const range = { from: "2026-11-01", to: "2026-11-30" };
+    const before = await as(ids.landlord, (tx, context) => invoiceTotals(tx, context, range));
+    const { invoiceId, workOrderId } = await invoiced();
+    await pay(invoiceId, "50");
+    const after = await as(ids.landlord, (tx, context) => invoiceTotals(tx, context, range));
+    expect(after.invoiced - before.invoiced).toBe(20000);
+    expect(after.outstanding - before.outstanding).toBe(15000);
+    expect(await as(ids.admin, (tx, context) => invoiceTotals(tx, context, range))).toEqual(after);
+    expect(await as(ids.otherLandlord, (tx, context) => invoiceTotals(tx, context, range))).toEqual({ invoiced: 0, outstanding: 0 });
+    // Owners see the invoices on their own work orders, without recording.
+    expect(await as(ids.landlord, (tx, context) => workOrderInvoices(tx, context, { id: workOrderId, propertyId: ids.prop, contractorId: ids.acme }))).toMatchObject({ canRecord: false, invoiced: 20000 });
+    expect(await as(ids.otherLandlord, (tx, context) => workOrderInvoices(tx, context, { id: workOrderId, propertyId: ids.prop, contractorId: ids.acme }))).toBeNull();
   });
 
   it("keeps payments insert-only for the app", async () => {
