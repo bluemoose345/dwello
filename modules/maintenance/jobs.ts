@@ -131,6 +131,7 @@ const START_FROM: readonly WorkOrderStatus[] = ["assigned", "scheduled", "reopen
 const RESPOND_WHILE: readonly WorkOrderStatus[] = ["assigned", "scheduled", "in_progress", "reopened"];
 
 export interface JobDetail extends JobListItem {
+  contractorId: string;
   rowVersion: number;
   canStart: boolean;
   canComplete: boolean;
@@ -163,6 +164,7 @@ export async function getJob(tx: Transaction, context: AccessContext, workOrderI
   const canUpdate = actsForContractor(context, "job.update", row.contractor_id);
   return {
     ...listItem(row),
+    contractorId: row.contractor_id,
     rowVersion: Number(row.row_version),
     canStart: canUpdate && START_FROM.includes(row.status),
     canComplete: canUpdate && row.status === "in_progress",

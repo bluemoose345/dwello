@@ -5,6 +5,7 @@ import { accessBasis, type AccessBasis, type AccessContext } from "@/server/auth
 import type { Transaction } from "@/server/db/scope";
 import { AppError, forbidden } from "@/server/http/errors";
 import { centsToDecimal, decimalToCents, formatMoney } from "@/modules/finance/money";
+import { notifyQuoteContractor } from "@/modules/notifications/service";
 
 /**
  * Delegated authority (spec 6). Each property may carry approval limits; work
@@ -200,6 +201,7 @@ export async function recordWorkAuthorization(
         outcome: "success",
         details: { reason: "another_authorized", selected: values.quote.quoteId },
       });
+      await notifyQuoteContractor(tx, context, { eventType: "quote.declined", quoteId: row.id, title: "Quote Declined" });
     }
   }
   if (values.kind !== "approved") {

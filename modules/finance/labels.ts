@@ -19,6 +19,14 @@ export const QUOTE_STATUS_LABELS: Record<(typeof QUOTE_STATUSES)[number], string
   declined: "Declined",
 };
 
+/** The contractor's own view of its quote. */
+export const CONTRACTOR_QUOTE_LABELS: Record<(typeof QUOTE_STATUSES)[number], string> = {
+  requested: "Requested",
+  received: "Sent",
+  selected: "Selected",
+  declined: "Declined",
+};
+
 export const QUOTE_STATUS_TONES: Record<(typeof QUOTE_STATUSES)[number], BadgeTone> = {
   requested: "info",
   received: "neutral",

@@ -32,8 +32,23 @@ function amounts(lines: Line[]): (number | null)[] {
 }
 
 /** Records a contractor's invoice: number, dates, itemized lines and tax, with a live total. */
-export function InvoiceForm({ orgSlug, workOrderId, today, currency }: { orgSlug: string; workOrderId: string; today: string; currency: string }) {
-  const [state, action, pending] = useActionState<InvoiceActionState, FormData>(recordInvoiceAction, {});
+export function InvoiceForm({
+  orgSlug,
+  workOrderId,
+  today,
+  currency,
+  contractor = false,
+  submit = recordInvoiceAction,
+}: {
+  orgSlug: string;
+  workOrderId: string;
+  today: string;
+  currency: string;
+  /** The contractor's own form: received today, so no Received date. */
+  contractor?: boolean;
+  submit?: (state: InvoiceActionState, formData: FormData) => Promise<InvoiceActionState>;
+}) {
+  const [state, action, pending] = useActionState<InvoiceActionState, FormData>(submit, {});
   const [next, setNext] = useState(2);
   const [lines, setLines] = useState<Line[]>(() =>
     state.lines && state.lines.length > 0 ? state.lines.map((line, index) => ({ key: index, ...line })) : [{ key: 0, kind: "labour", description: "", quantity: "1", unitPrice: "" }, { key: 1, kind: "materials", description: "", quantity: "1", unitPrice: "" }],
@@ -55,7 +70,7 @@ export function InvoiceForm({ orgSlug, workOrderId, today, currency }: { orgSlug
         <Field id="invoice-number" name="externalReference" label="Invoice Number" maxLength={100} defaultValue={values?.externalReference} required />
         <Field id="invoice-date" name="invoiceDate" type="date" label="Invoice Date" defaultValue={values?.invoiceDate ?? today} required />
         <Field id="invoice-due" name="dueOn" type="date" label="Due Date" defaultValue={values?.dueOn} />
-        <Field id="invoice-received" name="receivedOn" type="date" label="Received" defaultValue={values?.receivedOn ?? today} />
+        {contractor ? null : <Field id="invoice-received" name="receivedOn" type="date" label="Received" defaultValue={values?.receivedOn ?? today} />}
       </div>
       <div className="dw-table-wrap">
         <table className="dw-table dw-lines">
@@ -165,7 +180,7 @@ export function InvoiceForm({ orgSlug, workOrderId, today, currency }: { orgSlug
         </div>
       </dl>
       <div className="dw-inline">
-        <Busy pending={pending} label="Record Invoice" busy="Saving…" />
+        <Busy pending={pending} label={contractor ? "Send Invoice" : "Record Invoice"} busy={contractor ? "Sending…" : "Saving…"} />
       </div>
     </form>
   );

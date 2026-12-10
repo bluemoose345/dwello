@@ -7,6 +7,7 @@ import { AppError, forbidden, notFoundError, validationFailed } from "@/server/h
 import { MONEY_FIELDS, QUOTE_STATUSES } from "@/modules/finance/schema";
 import { centsToDecimal, decimalToCents, parseCents } from "@/modules/finance/money";
 import { openApproval } from "@/modules/finance/authority";
+import { notifyQuoteContractor } from "@/modules/notifications/service";
 import { applyWorkOrderStatus, workOrderEvent, type LockedWorkOrder, type WorkOrderStatus } from "@/modules/maintenance/work-orders";
 
 /**
@@ -334,6 +335,7 @@ export async function requestQuote(tx: Transaction, context: AccessContext, raw:
   await workOrderEvent(tx, context, workOrder.id, { eventType: "quote_requested", toValue: found.name });
   await audit(tx, context, "quote.requested", id, { reference, workOrderId: workOrder.id, contractorId: input.contractorId });
   if (workOrder.status === "draft") await applyWorkOrderStatus(tx, context, workOrder, "awaiting_quote");
+  await notifyQuoteContractor(tx, context, { eventType: "quote.requested", quoteId: id, title: "Quote Requested" });
   return { id, reference };
 }
 
@@ -357,8 +359,10 @@ const VERSION_MESSAGES: Record<string, string> = {
   estimatedStart: "Enter a valid date.",
 };
 
-/** Records the figures a contractor sent, as the quote's next version. */
-export async function recordQuoteVersion(tx: Transaction, context: AccessContext, raw: unknown): Promise<{ id: string; version: number }> {
+export type ParsedQuoteVersion = { input: z.infer<typeof versionInput>; cents: Record<MoneyField, number>; total: number };
+
+/** Checks a quote version's fields and amounts (cents). */
+export function parseQuoteVersion(raw: unknown): ParsedQuoteVersion {
   const parsed = versionInput.safeParse(raw);
   if (!parsed.success) {
     const field = String(parsed.error.issues[0]?.path[0] ?? "");
@@ -375,8 +379,17 @@ export async function recordQuoteVersion(tx: Transaction, context: AccessContext
   if (total < 0) throw validationFailed("The discount is more than the quote.", { field: "discount" });
   if (total === 0) throw validationFailed("Enter the quoted amounts.", { field: "labour" });
   if (input.validUntil && input.validUntil < input.receivedOn) throw validationFailed("Valid Until must be on or after the date received.", { field: "validUntil" });
+  return { input, cents, total };
+}
 
-  const { workOrder, quote } = await lockQuote(tx, context, input.quoteId);
+/** Inserts the next version of a locked, open quote (status Received from then on), with history and audit. */
+export async function insertQuoteVersion(
+  tx: Transaction,
+  context: AccessContext,
+  workOrderId: string,
+  quote: { id: string; reference: string; status: QuoteStatus; contractor_name: string },
+  { input, cents, total }: ParsedQuoteVersion,
+): Promise<{ id: string; version: number }> {
   if (quote.status !== "requested" && quote.status !== "received") throw new AppError("conflict", "This quote is closed.");
   const next = await tx.execute<{ version: number }>(sql`
     select coalesce(max(v.version), 0) + 1 as version from finance.quote_versions v where v.quote_id = ${quote.id}::uuid`);
@@ -395,9 +408,16 @@ export async function recordQuoteVersion(tx: Transaction, context: AccessContext
   if (quote.status === "requested") {
     await tx.execute(sql`update finance.quotes set status = 'received', updated_by = ${context.userId}::uuid where id = ${quote.id}::uuid`);
   }
-  await workOrderEvent(tx, context, workOrder.id, { eventType: "quote_received", toValue: `${quote.contractor_name} (${quote.reference} v${version})` });
+  await workOrderEvent(tx, context, workOrderId, { eventType: "quote_received", toValue: `${quote.contractor_name} (${quote.reference} v${version})` });
   await audit(tx, context, "quote.version_recorded", quote.id, { version, total: centsToDecimal(total), currency: context.organization.currency });
   return { id, version };
+}
+
+/** Records the figures a contractor sent, as the quote's next version. */
+export async function recordQuoteVersion(tx: Transaction, context: AccessContext, raw: unknown): Promise<{ id: string; version: number }> {
+  const parsed = parseQuoteVersion(raw);
+  const { workOrder, quote } = await lockQuote(tx, context, parsed.input.quoteId);
+  return insertQuoteVersion(tx, context, workOrder.id, quote, parsed);
 }
 
 const selectInput = z.object({ quoteId: z.uuid(), versionId: z.uuid(), rowVersion: z.number().int().positive(), note: z.string().trim().min(1).max(2000) });
@@ -457,4 +477,5 @@ export async function declineQuote(tx: Transaction, context: AccessContext, raw:
     where id = ${quote.id}::uuid`);
   await workOrderEvent(tx, context, workOrder.id, { eventType: "quote_declined", toValue: `${quote.contractor_name} (${quote.reference})`, body: input.note ?? null });
   await audit(tx, context, "quote.declined", quote.id, { reason: "declined" });
+  await notifyQuoteContractor(tx, context, { eventType: "quote.declined", quoteId: quote.id, title: "Quote Declined" });
 }

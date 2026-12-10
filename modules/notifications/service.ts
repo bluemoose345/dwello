@@ -5,7 +5,7 @@ import type { PermissionCode, Portal } from "@/server/authz/catalog";
 import { accessBasis, actsForContractor, type AccessContext } from "@/server/authz/policy";
 import { loadAccessContext } from "@/server/authz/access-context";
 import { requestBasis } from "@/modules/maintenance/requests";
-import { notifications } from "@/modules/notifications/schema";
+import { NOTIFICATION_RESOURCES, notifications } from "@/modules/notifications/schema";
 
 /**
  * In-app notifications (spec 10). They are written in the same transaction as
@@ -16,7 +16,7 @@ import { notifications } from "@/modules/notifications/schema";
  * than that person may see (no internal notes, costs or other tenants).
  */
 
-export type NotificationResource = "maintenance_request" | "work_order" | "approval_request" | "invoice" | "conversation" | "communication_log" | "service_schedule" | "asset" | "inspection";
+export type NotificationResource = (typeof NOTIFICATION_RESOURCES)[number];
 
 interface RequestFacts {
   id: string;
@@ -272,16 +272,17 @@ async function membersWith(tx: Transaction, context: AccessContext, condition: R
 export async function notifyWorkOrderStaff(
   tx: Transaction,
   context: AccessContext,
-  notice: { eventType: string; workOrderId: string; title: string; extra?: string },
+  notice: { eventType: string; workOrderId: string; title: string; extra?: string; permission?: "work_order.manage" | "quote.manage" | "invoice.manage" },
 ): Promise<number> {
   const workOrder = await workOrderFacts(tx, notice.workOrderId);
   if (!workOrder) return 0;
+  const permission = notice.permission ?? "work_order.manage";
   const property = { kind: "property" as const, propertyId: workOrder.propertyId };
   const detail = [`${workOrder.reference} · ${workOrder.title}`, notice.extra].filter(Boolean).join(" · ").slice(0, MAX_DETAIL);
   const rows: (typeof notifications.$inferInsert)[] = [];
-  for (const userId of await membersWith(tx, context, sql`ro.relationship is null and rp.permission_code = 'work_order.manage'`)) {
+  for (const userId of await membersWith(tx, context, sql`ro.relationship is null and rp.permission_code = ${permission}`)) {
     const recipient = await loadAccessContext(tx, userId, context.organization.id);
-    if (!recipient || accessBasis(recipient, "work_order.manage", property) !== "staff") continue;
+    if (!recipient || accessBasis(recipient, permission, property) !== "staff") continue;
     rows.push({
       organizationId: context.organization.id,
       recipientUserId: userId,
@@ -311,14 +312,9 @@ export async function notifyJobContractor(
   const workOrder = await workOrderFacts(tx, notice.workOrderId);
   // Contractors never see drafts.
   if (!workOrder?.contractorId || workOrder.status === "draft") return 0;
-  const candidates = await tx.execute<{ user_id: string }>(sql`
-    select cu.user_id from contractors.contact_users cu
-    join contractors.contacts k on k.organization_id = cu.organization_id and k.id = cu.contact_id
-    where cu.organization_id = ${context.organization.id}::uuid and k.contractor_id = ${workOrder.contractorId}::uuid and k.active
-      and cu.user_id <> ${context.userId}::uuid`);
   const detail = [`${workOrder.reference} · ${workOrder.title}`, notice.extra].filter(Boolean).join(" · ").slice(0, MAX_DETAIL);
   const rows: (typeof notifications.$inferInsert)[] = [];
-  for (const { user_id: userId } of candidates.rows) {
+  for (const userId of await contractorLogins(tx, context, workOrder.contractorId)) {
     const recipient = await loadAccessContext(tx, userId, context.organization.id);
     if (!recipient || !actsForContractor(recipient, "job.view", workOrder.contractorId)) continue;
     rows.push({
@@ -330,6 +326,43 @@ export async function notifyJobContractor(
       detail,
       resourceType: "work_order",
       resourceId: workOrder.id,
+      actorUserId: context.userId,
+    });
+  }
+  if (rows.length > 0) await tx.insert(notifications).values(rows);
+  return rows.length;
+}
+
+/** Logins linked to the company's active contacts, other than the actor. */
+async function contractorLogins(tx: Transaction, context: AccessContext, contractorId: string): Promise<string[]> {
+  const result = await tx.execute<{ user_id: string }>(sql`
+    select cu.user_id from contractors.contact_users cu
+    join contractors.contacts k on k.organization_id = cu.organization_id and k.id = cu.contact_id
+    where cu.organization_id = ${context.organization.id}::uuid and k.contractor_id = ${contractorId}::uuid and k.active
+      and cu.user_id <> ${context.userId}::uuid`);
+  return result.rows.map((row) => row.user_id);
+}
+
+/** Tells the logins of a quote's contractor company about their quote (contractor portal). */
+export async function notifyQuoteContractor(tx: Transaction, context: AccessContext, notice: { eventType: string; quoteId: string; title: string }): Promise<number> {
+  const found = await tx.execute<{ id: string; reference: string; contractor_id: string; title: string }>(sql`
+    select q.id, q.reference, q.contractor_id, w.title from finance.quotes q join maintenance.work_orders w on w.id = q.work_order_id
+    where q.id = ${notice.quoteId}::uuid`);
+  const quote = found.rows[0];
+  if (!quote) return 0;
+  const rows: (typeof notifications.$inferInsert)[] = [];
+  for (const userId of await contractorLogins(tx, context, quote.contractor_id)) {
+    const recipient = await loadAccessContext(tx, userId, context.organization.id);
+    if (!recipient || !actsForContractor(recipient, "job.quote", quote.contractor_id)) continue;
+    rows.push({
+      organizationId: context.organization.id,
+      recipientUserId: userId,
+      portal: "contractor",
+      eventType: notice.eventType,
+      title: notice.title,
+      detail: `${quote.reference} · ${quote.title}`.slice(0, MAX_DETAIL),
+      resourceType: "quote",
+      resourceId: quote.id,
       actorUserId: context.userId,
     });
   }
@@ -421,6 +454,7 @@ export function notificationPath(slug: string, target: { portal: Portal; resourc
   if (target.resourceType === "work_order") {
     return target.portal === "contractor" ? `/o/${slug}/contractor/jobs/${target.resourceId}` : `/o/${slug}/manager/work-orders/${target.resourceId}`;
   }
+  if (target.resourceType === "quote") return `/o/${slug}/contractor/quotes/${target.resourceId}`;
   if (target.resourceType === "approval_request") return `/o/${slug}/${target.portal}/approvals/${target.resourceId}`;
   if (target.resourceType === "invoice") return `/o/${slug}/${target.portal}/invoices/${target.resourceId}`;
   if (target.resourceType === "conversation") return `/o/${slug}/${target.portal}/messages/${target.resourceId}`;
