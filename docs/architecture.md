@@ -209,6 +209,20 @@ administrator copies the link and sends it themselves.
 - `payment.manage`: administrators, property managers and accounts officers, in scope. Owners see payments on their
   own properties' invoices, read-only.
 
+## Budgets (spec 6)
+
+- `finance.budgets` covers one property for one period (no overlaps per property; creation is serialized per
+  property with an advisory lock). Amounts per maintenance category live in `budget_lines`, grouped by
+  `budget_revisions`. Revisions and lines are insert-only; a change is a new revision with a reason and
+  `budgets.current_revision` (deferred FK) points at the one in force.
+- Spend is computed, never stored (`modules/finance/budgets.ts`). Spent: non-void invoices dated in the period, by
+  the category of the work order each allocation is for. Committed: work orders first authorized in the period, not
+  cancelled or closed, authorized minus everything invoiced on them (floor zero). Invoicing moves an amount from
+  Committed to Spent, so nothing is counted twice. Remaining = budget - spent - committed. Categories with spend but no
+  budget appear as Unbudgeted.
+- `budget.view`: administrators, property managers, accounts officers, auditors and owners. `budget.manage`:
+  administrators, property managers, accounts officers and owners (their own properties).
+
 ## Styles
 
 `styles/styles.css` is the single stylesheet. New shared components (focus ring, skip link, visually-hidden text,

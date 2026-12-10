@@ -884,6 +884,16 @@ svg {
   font-weight: 600;
 }
 
+/* A figure that needs attention, e.g. over budget */
+.dw-kpi--danger .dw-kpi__icon {
+  background: var(--dwello-danger-bg);
+  color: var(--dwello-danger);
+}
+
+.dw-kpi--danger .dw-kpi__value {
+  color: var(--dwello-danger);
+}
+
 /* Tables */
 
 .dw-table-wrap {
@@ -1624,6 +1634,54 @@ svg {
 
 .dw-lines__number {
   width: 120px;
+}
+
+/* Budget use: a thin bar beside the percentage, red once over budget */
+.dw-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.dw-meter__bar {
+  flex: none;
+  width: 72px;
+  height: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--dwello-neutral-bg);
+  overflow: hidden;
+  appearance: none;
+}
+
+.dw-meter__bar::-webkit-progress-bar {
+  background: var(--dwello-neutral-bg);
+  border-radius: 999px;
+}
+
+.dw-meter__bar::-webkit-progress-value {
+  background: var(--dwello-info);
+  border-radius: 999px;
+}
+
+.dw-meter__bar::-moz-progress-bar {
+  background: var(--dwello-info);
+  border-radius: 999px;
+}
+
+.dw-meter--over .dw-meter__bar::-webkit-progress-value {
+  background: var(--dwello-danger);
+}
+
+.dw-meter--over .dw-meter__bar::-moz-progress-bar {
+  background: var(--dwello-danger);
+}
+
+.dw-meter__value {
+  min-width: 40px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Reverse / Void reason inside a payments table row */

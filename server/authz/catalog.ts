@@ -62,6 +62,8 @@ export const PERMISSIONS = {
   "invoice.view": { category: "finance", description: "View contractor invoices" },
   "invoice.manage": { category: "finance", description: "Record and void contractor invoices" },
   "invoice.verify": { category: "finance", description: "Verify or dispute contractor invoices" },
+  "budget.view": { category: "finance", description: "View property budgets and spend" },
+  "budget.manage": { category: "finance", description: "Set and revise property budgets" },
   "payment.manage": { category: "finance", description: "Record and reverse payments and credits" },
 } as const satisfies Record<string, { category: string; description: string; security?: boolean }>;
 
@@ -104,6 +106,7 @@ const CONTRACTORS_ALL: PermissionCode[] = ["contractor.view", "contractor.manage
 const QUOTES_ALL: PermissionCode[] = ["quote.view", "quote.manage"];
 const APPROVALS_STAFF: PermissionCode[] = ["approval.view", "approval.request"];
 const INVOICES_ALL: PermissionCode[] = ["invoice.view", "invoice.manage", "invoice.verify", "payment.manage"];
+const BUDGETS_ALL: PermissionCode[] = ["budget.view", "budget.manage"];
 
 const PORTFOLIO_WRITE: PermissionCode[] = [
   "property.create",
@@ -144,6 +147,7 @@ export const SYSTEM_ROLES = [
       "approval.decide",
       "approval.policy.manage",
       ...INVOICES_ALL,
+      ...BUDGETS_ALL,
     ],
   },
   {
@@ -165,6 +169,7 @@ export const SYSTEM_ROLES = [
       ...APPROVALS_STAFF,
       "work_order.authorize",
       ...INVOICES_ALL,
+      ...BUDGETS_ALL,
     ],
   },
   {
@@ -210,7 +215,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", "property.view", "unit.view", "work_order.view", "contractor.view", "quote.view", "approval.view", ...INVOICES_ALL],
+    permissions: ["portal.manager.access", "organization.view", "property.view", "unit.view", "work_order.view", "contractor.view", "quote.view", "approval.view", ...INVOICES_ALL, ...BUDGETS_ALL],
   },
   {
     key: "auditor",
@@ -219,7 +224,7 @@ export const SYSTEM_ROLES = [
     portal: "manager",
     assignableScopes: ["organization", "property_group", "property"],
     relationship: null,
-    permissions: ["portal.manager.access", "organization.view", "audit.view", ...PORTFOLIO_READ, "request.view", "work_order.view", "contractor.view", "quote.view", "approval.view", "invoice.view"],
+    permissions: ["portal.manager.access", "organization.view", "audit.view", ...PORTFOLIO_READ, "request.view", "work_order.view", "contractor.view", "quote.view", "approval.view", "invoice.view", "budget.view"],
   },
   {
     key: "landlord",
@@ -228,7 +233,7 @@ export const SYSTEM_ROLES = [
     portal: "landlord",
     assignableScopes: ["organization"],
     relationship: "ownership",
-    permissions: ["portal.landlord.access", "property.view", "unit.view", "occupancy.view", "request.view", "quote.view", "approval.view", "approval.decide", "approval.policy.manage", "invoice.view"],
+    permissions: ["portal.landlord.access", "property.view", "unit.view", "occupancy.view", "request.view", "quote.view", "approval.view", "approval.decide", "approval.policy.manage", "invoice.view", ...BUDGETS_ALL],
   },
   {
     key: "tenant",
