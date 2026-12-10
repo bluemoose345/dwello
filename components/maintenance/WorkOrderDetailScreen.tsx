@@ -17,6 +17,8 @@ import { AuthorizationCard } from "@/components/finance/AuthorizationCard";
 import { ChangeOrdersCard } from "@/components/finance/ChangeOrdersCard";
 import { workOrderChanges } from "@/modules/finance/change-orders";
 import { InvoicesCard } from "@/components/finance/InvoicesCard";
+import { DocumentsCard } from "@/components/documents/DocumentsCard";
+import { listDocuments, staffOn } from "@/modules/documents/service";
 import { workOrderInvoices } from "@/modules/finance/invoices";
 import { workOrderAuthorization } from "@/modules/finance/approvals";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
@@ -44,12 +46,13 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
     const authorization = await workOrderAuthorization(tx, context, workOrder);
     const changes = await workOrderChanges(tx, context, workOrder);
     const invoices = await workOrderInvoices(tx, context, workOrder);
+    const documents = await listDocuments(tx, context, { viewer: "staff", target: { kind: "work_order", id: workOrder.id } });
     const quoted = new Set(quotes.map((quote) => quote.contractorId));
     const quoteContractors = canQuote ? (options ?? (await workOrderOptions(tx, context))).contractors.filter((contractor) => !quoted.has(contractor.id)) : null;
-    return { workOrder, options, linkable, visits, photos, quotes, quoteContractors, authorization, changes, invoices };
+    return { workOrder, options, linkable, visits, photos, quotes, quoteContractors, authorization, changes, invoices, documents };
   });
   if (!data) notFound();
-  const { workOrder, options, linkable, visits, photos, quotes, quoteContractors, authorization, changes, invoices } = data;
+  const { workOrder, options, linkable, visits, photos, quotes, quoteContractors, authorization, changes, invoices, documents } = data;
   const timezone = context.organization.timezone;
   const canSchedule = workOrder.canManage && Boolean(workOrder.contractorId) && SCHEDULABLE_STATUSES.includes(workOrder.status);
 
@@ -139,6 +142,14 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
           {invoices && (invoices.items.length > 0 || invoices.canRecord) ? (
             <InvoicesCard basePath={base} workOrderId={workOrder.id} data={invoices} currency={context.organization.currency} />
           ) : null}
+
+          <DocumentsCard
+            orgSlug={slug}
+            items={documents}
+            target={{ kind: "work_order", id: workOrder.id }}
+            canUpload={staffOn(context, "document.manage", workOrder.propertyId)}
+            timezone={timezone}
+          />
 
           {photos.length > 0 ? (
             <Card title={`Photos (${photos.length})`} icon={<Camera size={16} aria-hidden="true" />}>

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ClipboardList, History, ListChecks, Receipt, Scale, Wrench } from "lucide-react";
+import { ClipboardList, Files, History, ListChecks, Receipt, Scale, Wrench } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { portalBase } from "@/components/shell/PortalLayout";
 import { InvoiceReviewForm, VoidInvoiceForm } from "@/components/finance/InvoiceActions";
@@ -11,6 +11,9 @@ import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { DataTable } from "@/components/ui/DataTable";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
+import { DocumentsCard } from "@/components/documents/DocumentsCard";
+import { DocumentTable } from "@/components/documents/DocumentTable";
+import { listDocuments, staffOn } from "@/modules/documents/service";
 import { INVOICE_CHECK_LABELS, INVOICE_LINE_KIND_LABELS, INVOICE_REVIEW_LABELS } from "@/modules/finance/labels";
 import { formatMoney, formatQuantity } from "@/modules/finance/money";
 import { getInvoice, type InvoiceAllocationView, type InvoiceLineView } from "@/modules/finance/invoices";
@@ -22,10 +25,12 @@ export async function InvoiceDetailScreen({ slug, portal, invoiceId }: { slug: s
   const { context } = await requirePortal(slug, portal);
   const found = await inWorkspace(context, async (tx) => {
     const invoice = await getInvoice(tx, context, invoiceId);
-    return invoice ? { invoice, payments: await invoicePayments(tx, context, invoice) } : null;
+    if (!invoice) return null;
+    const documents = await listDocuments(tx, context, { viewer: portal === "manager" ? "staff" : "owners", target: { kind: "invoice", id: invoice.id } });
+    return { invoice, payments: await invoicePayments(tx, context, invoice), documents };
   });
   if (!found) notFound();
-  const { invoice, payments } = found;
+  const { invoice, payments, documents } = found;
   const base = portalBase(slug, portal);
   const staff = portal === "manager" && invoice.staff;
   const money = (cents: number) => formatMoney(cents, invoice.currency);
@@ -142,6 +147,21 @@ export async function InvoiceDetailScreen({ slug, portal, invoiceId }: { slug: s
               ]}
             />
           </Card>
+
+          {staff ? (
+            <DocumentsCard
+              orgSlug={slug}
+              items={documents}
+              target={{ kind: "invoice", id: invoice.id }}
+              canUpload={staffOn(context, "document.manage", invoice.propertyId)}
+              defaultCategory="invoice"
+              timezone={context.organization.timezone}
+            />
+          ) : documents.length > 0 ? (
+            <Card title={`Documents (${documents.length})`} icon={<Files size={16} aria-hidden="true" />}>
+              <DocumentTable orgSlug={slug} items={documents} showProperty={false} timezone={context.organization.timezone} />
+            </Card>
+          ) : null}
 
           {payments && payments.entries.length > 0 ? <PaymentsCard payments={payments} currency={invoice.currency} orgSlug={slug} staff={staff} /> : null}
 

@@ -9,6 +9,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { DataTable } from "@/components/ui/DataTable";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
+import { DocumentsCard } from "@/components/documents/DocumentsCard";
+import { listDocuments, staffOn } from "@/modules/documents/service";
 import { MONEY_FIELD_LABELS } from "@/modules/finance/labels";
 import { formatMoney } from "@/modules/finance/money";
 import { MONEY_FIELDS } from "@/modules/finance/schema";
@@ -34,8 +36,13 @@ export function QuoteAmounts({ version }: { version: QuoteVersionView }) {
 
 export async function QuoteDetailScreen({ slug, workOrderId, quoteId }: { slug: string; workOrderId: string; quoteId: string }) {
   const { context } = await requirePortal(slug, "manager");
-  const quote = await inWorkspace(context, (tx) => getQuote(tx, context, quoteId));
-  if (!quote || quote.workOrder.id !== workOrderId) notFound();
+  const data = await inWorkspace(context, async (tx) => {
+    const quote = await getQuote(tx, context, quoteId);
+    if (!quote) return null;
+    return { quote, documents: await listDocuments(tx, context, { viewer: "staff", target: { kind: "quote", id: quote.id } }) };
+  });
+  if (!data || data.quote.workOrder.id !== workOrderId) notFound();
+  const { quote, documents } = data;
 
   const base = portalBase(slug, "manager");
   const workOrderPath = `${base}/work-orders/${quote.workOrder.id}`;
@@ -119,6 +126,15 @@ export async function QuoteDetailScreen({ slug, workOrderId, quoteId }: { slug: 
               <QuoteVersionForm orgSlug={slug} quoteId={quote.id} latest={null} today={localToday(timezone)} currency={context.organization.currency} />
             </Card>
           ) : null}
+
+          <DocumentsCard
+            orgSlug={slug}
+            items={documents}
+            target={{ kind: "quote", id: quote.id }}
+            canUpload={staffOn(context, "document.manage", quote.workOrder.propertyId)}
+            defaultCategory="quote"
+            timezone={timezone}
+          />
 
           {quote.versions.length > 1 ? (
             <Card title={`Versions (${quote.versions.length})`} icon={<History size={16} aria-hidden="true" />}>

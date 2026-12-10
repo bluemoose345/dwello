@@ -1,13 +1,16 @@
 import { notFound } from "next/navigation";
-import { DoorOpen, Building2 } from "lucide-react";
+import { DoorOpen, Building2, Files } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { portalBase } from "@/components/shell/PortalLayout";
 import { formatAddress } from "@/components/portfolio/PropertyTable";
 import { Badge } from "@/components/ui/Badge";
+import { ButtonLink } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { DataTable } from "@/components/ui/DataTable";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
+import { DocumentTable } from "@/components/documents/DocumentTable";
+import { listDocuments, staffOn } from "@/modules/documents/service";
 import type { Portal } from "@/server/authz/catalog";
 import { getProperty, listUnits, type UnitView } from "@/modules/portfolio/service";
 import { LimitsCard } from "@/components/finance/LimitsCard";
@@ -29,9 +32,11 @@ export async function PropertyDetailScreen({ slug, portal, propertyId }: { slug:
     const property = await getProperty(tx, context, propertyId);
     const units = property ? await listUnits(tx, context, propertyId) : null;
     const limits = property && property.basis !== "occupant" ? await propertyLimits(tx, context, propertyId) : null;
-    return { property, units, limits };
+    const documents =
+      property && property.basis !== "occupant" ? await listDocuments(tx, context, { viewer: portal === "manager" ? "staff" : "owners", propertyId }) : [];
+    return { property, units, limits, documents };
   });
-  const { property, units, limits } = data;
+  const { property, units, limits, documents } = data;
   if (!property || property.basis === "occupant" || !units) notFound();
 
   const base = portalBase(slug, portal);
@@ -113,6 +118,32 @@ export async function PropertyDetailScreen({ slug, portal, propertyId }: { slug:
           />
         )}
       </Card>
+      {documents.length > 0 || (portal === "manager" && staffOn(context, "document.manage", property.id)) ? (
+        <Card
+          title={`Documents (${documents.length})`}
+          icon={<Files size={16} aria-hidden="true" />}
+          padded={documents.length === 0}
+          actions={
+            portal === "manager" && staffOn(context, "document.manage", property.id) ? (
+              <ButtonLink href={`${base}/documents/new?location=p:${property.id}`} variant="secondary" size="small">
+                Upload
+              </ButtonLink>
+            ) : undefined
+          }
+        >
+          {documents.length === 0 ? (
+            <EmptyState title="No Documents" />
+          ) : (
+            <DocumentTable
+              orgSlug={slug}
+              items={documents}
+              detailPath={portal === "manager" ? `${base}/documents` : undefined}
+              showProperty={false}
+              timezone={context.organization.timezone}
+            />
+          )}
+        </Card>
+      ) : null}
       {limits ? <LimitsCard orgSlug={slug} portal={portal === "landlord" ? "landlord" : "manager"} propertyId={property.id} limits={limits} currency={context.organization.currency} /> : null}
     </>
   );

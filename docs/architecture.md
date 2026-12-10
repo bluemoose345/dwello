@@ -126,6 +126,25 @@ administrator copies the link and sends it themselves.
 - Downloads go through `/o/<org>/files/<id>`, which re-checks the caller's access to the request on every call and
   answers 404 for both missing and forbidden. Responses are `private` cache, `nosniff` and sandboxed by CSP.
 
+## Documents (spec 11, 13.1)
+
+- Tables (`documents` schema): `documents` (title, category, optional property and unit, current version, archive),
+  insert-only `document_versions` (each version is its own `files` row), insert-only `document_links` (exactly one of
+  work order, quote, invoice or contractor), and `document_access_grants` (owners, or one tenant household; revoking
+  stamps the row). The current version is held by a deferred foreign key, like budgets.
+- Who sees what: staff with `document.view` on the property; a document with no property is organization-wide and
+  needs an organization-wide grant. Landlords see a document only while it has an active owners grant and isn't
+  archived; tenants only through a grant fixed to their occupancy when it was made, so the next household never
+  inherits a lease. Owners and tenants get the current version only. `documentFileAccess` re-checks this on every
+  download through `/o/<org>/files/<id>`.
+- Filing against a record takes the property (and unit) from the record and needs staff access to it. Contractor
+  documents have no property, so only organization-wide staff file them.
+- Intake (`server/storage/documents.ts`): PDFs and images only, recognised by content; 4 MB, the Vercel request limit.
+  Images are re-encoded as JPEG without metadata; PDFs are stored as sent but refused when they name scripts, launch
+  actions, embedded files, XFA or form submission (hex-escaped names included). This stands in for a malware scanner.
+  PDFs are served without a sandbox CSP (browser viewers refuse one), images with it.
+- Invoice verification checks that a copy is filed: a document linked to the invoice that isn't archived.
+
 ## Notifications (spec 10)
 
 - In-app only for now (`messaging.notifications`). There is no worker on Vercel Hobby, so notifications are written in
@@ -188,9 +207,9 @@ administrator copies the link and sends it themselves.
   changes only its status (Received, Verified, Disputed, Void). A wrong invoice is voided with a reason and recorded
   again; the contractor's invoice number is unique per contractor among invoices that aren't void.
 - Verification checks, recorded with each decision: the work orders are the contractor's, no other live invoice from
-  the contractor has the same number or the same date and total, the work is complete, and invoiced is within
-  authorized. Verifying while a check fails needs a reason. Variance = invoiced - authorized. The attachment check
-  waits for the documents module (Phase 4).
+  the contractor has the same number or the same date and total, the work is complete, invoiced is within
+  authorized, and a copy is filed (see Documents). Verifying while a check fails needs a reason. Variance = invoiced -
+  authorized.
 - `invoice.view`: administrators, property managers, accounts officers, auditors and owners. `invoice.manage`
   (record, void) and `invoice.verify`: administrators, property managers and accounts officers.
 

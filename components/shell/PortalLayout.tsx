@@ -35,6 +35,9 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
     ? [{ href: `${base}/invoices`, label: "Invoices", icon: "invoices", matchPrefix: true, count: counts.invoices, countKey: "invoices", countUnit: "To Verify" }]
     : [];
   const budgets: NavItem[] = holdsAnywhere(context, "budget.view") ? [{ href: `${base}/budgets`, label: "Budgets", icon: "budgets", matchPrefix: true }] : [];
+  const documents: NavItem[] = (portal === "manager" ? holdsAsStaff(context, "document.view") : holdsAnywhere(context, "document.view"))
+    ? [{ href: `${base}/documents`, label: "Documents", icon: "documents", matchPrefix: true }]
+    : [];
   switch (portal) {
     case "manager":
       return [
@@ -49,6 +52,7 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
         ...approvals,
         ...invoices,
         ...budgets,
+        ...documents,
         ...(holdsAsStaff(context, "contractor.view")
           ? [{ href: `${base}/contractors`, label: "Contractors", icon: "contractors" as const, matchPrefix: true }]
           : []),
@@ -64,11 +68,12 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
         ...approvals,
         ...invoices,
         ...budgets,
+        ...documents,
         { href: `${base}/properties`, label: "My Properties", icon: "properties", matchPrefix: true },
         notifications,
       ];
     case "tenant":
-      return [{ href: base, label: "My Home", icon: "home" }, ...requests, notifications];
+      return [{ href: base, label: "My Home", icon: "home" }, ...requests, ...documents, notifications];
   }
 }
 

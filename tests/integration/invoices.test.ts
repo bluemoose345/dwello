@@ -12,6 +12,9 @@ import { authorizeWork, saveLimits } from "@/modules/finance/approvals";
 import { getInvoice, invoicesToVerifyCount, listInvoices, recordInvoice, reviewInvoice, voidInvoice, workOrderInvoices } from "@/modules/finance/invoices";
 import { lineAmount, parseQuantity } from "@/modules/finance/money";
 import { listNotifications } from "@/modules/notifications/service";
+import { createDocument } from "@/modules/documents/service";
+import { setObjectStoreForTests } from "@/server/storage";
+import { MemoryStore, testPdf } from "@/tests/support/storage";
 import { TEST_DATABASE_URL, addMember, assignRole, createOrganization, createProperty, createTestDatabase, createUser, linkParty } from "@/tests/support/db";
 
 const describeDb = TEST_DATABASE_URL ? describe : describe.skip;
@@ -35,6 +38,7 @@ describeDb("invoices", () => {
 
   beforeAll(async () => {
     ({ db, pool } = createTestDatabase());
+    setObjectStoreForTests(new MemoryStore());
     ids.org = (await createOrganization(db, "Invoice Org")).id;
     ids.prop = await createProperty(db, ids.org, "Romeo Road");
     ids.otherProp = await createProperty(db, ids.org, "Sierra Street");
@@ -53,6 +57,7 @@ describeDb("invoices", () => {
   });
 
   afterAll(async () => {
+    setObjectStoreForTests(null);
     await pool?.end();
   });
 
@@ -77,17 +82,29 @@ describeDb("invoices", () => {
     return id;
   };
   let number = 0;
-  const record = (workOrderId: string, values: Record<string, unknown> = {}, userId = ids.accounts) =>
-    as(userId, (tx, context) =>
+  /** Files a copy of the invoice, so the copy check passes. */
+  const attachCopy = async (invoiceId: string) => {
+    const file = await testPdf();
+    await as(ids.admin, (tx, context) =>
+      createDocument(tx, context, { title: "Invoice Copy", category: "invoice", target: { kind: "invoice", id: invoiceId }, shareWithOwners: false, shareWithTenants: false }, file),
+    );
+  };
+  /** Records an invoice and files its copy (unless copy: false). */
+  const record = async (workOrderId: string, values: Record<string, unknown> = {}, userId = ids.accounts) => {
+    const { copy = true, ...rest } = values;
+    const result = await as(userId, (tx, context) =>
       recordInvoice(tx, context, {
         workOrderId,
         externalReference: `R-${++number}`,
         invoiceDate: "2026-11-02",
         dueOn: "2026-12-02",
         lines: [{ kind: "labour", description: "Patch the flashing.", quantity: "2", unitPrice: "100" }],
-        ...values,
+        ...rest,
       }),
     );
+    if (copy) await attachCopy(result.id);
+    return result;
+  };
   const invoice = async (id: string, userId = ids.admin) => (await as(userId, (tx, context) => getInvoice(tx, context, id)))!;
   const review = async (id: string, userId: string, values: Record<string, string>) => {
     const current = await invoice(id);
@@ -139,6 +156,15 @@ describeDb("invoices", () => {
     await review(invoiceId, ids.pm, { outcome: "verified" });
     expect(await invoice(invoiceId)).toMatchObject({ status: "verified", canVerify: false, canDispute: false });
     expect((await invoice(invoiceId)).reviews.map((entry) => [entry.outcome, entry.failed])).toEqual([["verified", []]]);
+  });
+
+  it("checks that a copy of the invoice is filed", async () => {
+    const bare = await record(await job("300"), { copy: false, invoiceDate: "2026-10-07", lines: [{ kind: "labour", description: "Gutter clip.", quantity: "1", unitPrice: "123" }] });
+    expect(failed(await invoice(bare.id))).toEqual(["attachment"]);
+    await expect(review(bare.id, ids.pm, { outcome: "verified" })).rejects.toMatchObject({ message: "Give the reason." });
+    await attachCopy(bare.id);
+    expect(failed(await invoice(bare.id))).toEqual([]);
+    await review(bare.id, ids.pm, { outcome: "verified" });
   });
 
   it("checks the contractor, duplicates, completion and what was authorized", async () => {
