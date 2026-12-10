@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { AppShell } from "@/components/shell/AppShell";
 import type { NavItem } from "@/components/shell/SidebarNav";
 import { navCounts } from "@/components/shell/nav-counts";
-import { requirePortal } from "@/server/auth/workspace";
+import { canSwitchWorkspace, requirePortal } from "@/server/auth/workspace";
 import { PORTALS, type Portal } from "@/server/authz/catalog";
 import { can, holdsAnywhere, holdsAsStaff, type AccessContext } from "@/server/authz/policy";
 import { canUseMessages } from "@/modules/messaging/service";
@@ -111,6 +111,7 @@ export async function PortalLayout({ slug, portal, children }: { slug: string; p
       portalLabel={PORTALS[portal].label}
       nav={await navFor(slug, portal, access.context)}
       countsUrl={`/o/${slug}/nav-counts?portal=${portal}`}
+      canSwitch={await canSwitchWorkspace(access.context)}
     >
       {children}
     </AppShell>

@@ -1,7 +1,5 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowLeftRight, LogOut } from "lucide-react";
-import { signOut } from "@/app/sign-in/actions";
+import { AccountMenu } from "@/components/shell/AccountMenu";
 import { Brand } from "@/components/shell/Brand";
 import { SidebarNav, type NavItem } from "@/components/shell/SidebarNav";
 
@@ -22,14 +20,19 @@ export interface AppShellProps {
   nav: NavItem[];
   /** Where the nav badges are re-read from after navigating. */
   countsUrl?: string;
+  /** Another portal or workspace exists; otherwise Switch Workspace is hidden. */
+  canSwitch?: boolean;
   children: ReactNode;
 }
 
 /**
  * The one application shell for every portal: navy sidebar, sticky topbar and
  * page area, all from styles.css. Portals differ only in the nav items passed in.
+ * The account menu sits top right: in the topbar on wide screens, in the navy
+ * header on phones.
  */
-export function AppShell({ userName, roleLabel, workspaceName, portalLabel, nav, countsUrl, children }: AppShellProps) {
+export function AppShell({ userName, roleLabel, workspaceName, portalLabel, nav, countsUrl, canSwitch = false, children }: AppShellProps) {
+  const account = { name: userName, role: roleLabel, initials: initials(userName), canSwitch };
   return (
     <div className="dw-app">
       <a className="dw-skip-link" href="#main-content">
@@ -37,33 +40,11 @@ export function AppShell({ userName, roleLabel, workspaceName, portalLabel, nav,
       </a>
       <div className="dw-shell">
         <aside className="dw-sidebar">
-          <Brand />
-          <div className="dw-user">
-            <span className="dw-user__avatar" aria-hidden="true">
-              {initials(userName)}
-            </span>
-            <span className="dw-user__meta">
-              <span className="dw-user__name">{userName}</span>
-              <span className="dw-user__role">{roleLabel}</span>
-            </span>
+          <div className="dw-sidebar__top">
+            <Brand />
+            <AccountMenu {...account} className="dw-account dw-account--sidebar" />
           </div>
           <SidebarNav items={nav} label={`${portalLabel} Navigation`} countsUrl={countsUrl} />
-          <div className="dw-sidebar__footer dw-nav">
-            <Link href="/workspaces" className="dw-nav__link">
-              <span className="dw-nav__icon" aria-hidden="true">
-                <ArrowLeftRight size={18} />
-              </span>
-              <span className="dw-nav__label">Switch Workspace</span>
-            </Link>
-            <form action={signOut}>
-              <button type="submit" className="dw-nav__link dw-nav__link--button">
-                <span className="dw-nav__icon" aria-hidden="true">
-                  <LogOut size={18} />
-                </span>
-                <span className="dw-nav__label">Sign Out</span>
-              </button>
-            </form>
-          </div>
         </aside>
         <main className="dw-main" id="main-content" tabIndex={-1}>
           <div className="dw-topbar">
@@ -71,12 +52,7 @@ export function AppShell({ userName, roleLabel, workspaceName, portalLabel, nav,
               <span className="dw-workspace-label__name">{workspaceName}</span>
               <span className="dw-workspace-label__portal">{portalLabel} Portal</span>
             </div>
-            <div className="dw-topbar__actions">
-              <Link href="/workspaces" className="dw-button dw-button--secondary dw-button--small">
-                <ArrowLeftRight size={14} aria-hidden="true" />
-                Switch Workspace
-              </Link>
-            </div>
+            <AccountMenu {...account} className="dw-account dw-account--topbar" />
           </div>
           <div className="dw-page">{children}</div>
         </main>
