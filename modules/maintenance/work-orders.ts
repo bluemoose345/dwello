@@ -403,7 +403,8 @@ const CREATE_MESSAGES: Record<string, string> = {
   contractorContactId: "Select a contact.",
 };
 
-async function event(
+/** Adds an entry to a work order's history. */
+export async function workOrderEvent(
   tx: Transaction,
   context: AccessContext,
   workOrderId: string,
@@ -582,14 +583,14 @@ export async function createWorkOrder(tx: Transaction, context: AccessContext, r
     .returning({ id: workOrders.id });
   if (!created) throw new Error("Work order insert returned no row");
 
-  await event(tx, context, created.id, { eventType: "created", toValue: status });
+  await workOrderEvent(tx, context, created.id, { eventType: "created", toValue: status });
   await audit(tx, context, "work_order.created", created.id, { reference, status, priority: input.priority });
   if (requestId) {
     await tx.insert(workOrderRequests).values({ organizationId: context.organization.id, workOrderId: created.id, requestId, linkedBy: context.userId });
-    await event(tx, context, created.id, { eventType: "request_linked", toValue: requestId });
+    await workOrderEvent(tx, context, created.id, { eventType: "request_linked", toValue: requestId });
   }
   if (contractorName) {
-    await event(tx, context, created.id, { eventType: "assigned", toValue: contractorName });
+    await workOrderEvent(tx, context, created.id, { eventType: "assigned", toValue: contractorName });
     await recordAuthorization(tx, context, created.id);
     await audit(tx, context, "work_order.assigned", created.id, { contractorId: input.contractorId });
     await syncRequests(tx, context, created.id, status, { notify: false });
@@ -650,7 +651,7 @@ export async function applyWorkOrderStatus(tx: Transaction, context: AccessConte
       updated_by = ${context.userId}::uuid
     where id = ${current.id}::uuid`);
   if (to === "authorized" || to === "assigned") await recordAuthorization(tx, context, current.id);
-  await event(tx, context, current.id, { eventType: "status_changed", fromValue: current.status, toValue: to, body: note });
+  await workOrderEvent(tx, context, current.id, { eventType: "status_changed", fromValue: current.status, toValue: to, body: note });
   await audit(tx, context, "work_order.status_changed", current.id, { from: current.status, to });
   await syncRequests(tx, context, current.id, to);
   if (to === "cancelled" || to === "closed") await cancelOpenVisits(tx, context, current.id, null);
@@ -686,11 +687,11 @@ export async function assignContractor(tx: Transaction, context: AccessContext, 
     update maintenance.work_orders set contractor_id = ${input.contractorId}::uuid, contractor_contact_id = ${input.contractorContactId}::uuid,
       status = ${nextStatus}, updated_by = ${context.userId}::uuid
     where id = ${current.id}::uuid`);
-  await event(tx, context, current.id, { eventType: "assigned", toValue: name });
+  await workOrderEvent(tx, context, current.id, { eventType: "assigned", toValue: name });
   await recordAuthorization(tx, context, current.id);
   await audit(tx, context, "work_order.assigned", current.id, { contractorId: input.contractorId, previousContractorId: current.contractorId });
   if (nextStatus !== current.status) {
-    await event(tx, context, current.id, { eventType: "status_changed", fromValue: current.status, toValue: nextStatus });
+    await workOrderEvent(tx, context, current.id, { eventType: "status_changed", fromValue: current.status, toValue: nextStatus });
     await syncRequests(tx, context, current.id, nextStatus, { notify: false });
   }
   if (current.contractorId !== input.contractorId) await notifyContractorAssigned(tx, context, current.id);
@@ -705,7 +706,7 @@ export async function setWorkOrderPriority(tx: Transaction, context: AccessConte
   const current = await lockForManage(tx, context, input.workOrderId, input.rowVersion);
   if (current.priority === input.priority) return;
   await tx.execute(sql`update maintenance.work_orders set priority = ${input.priority}, updated_by = ${context.userId}::uuid where id = ${current.id}::uuid`);
-  await event(tx, context, current.id, { eventType: "priority_changed", fromValue: current.priority, toValue: input.priority });
+  await workOrderEvent(tx, context, current.id, { eventType: "priority_changed", fromValue: current.priority, toValue: input.priority });
   await audit(tx, context, "work_order.priority_changed", current.id, { from: current.priority, to: input.priority });
 }
 
@@ -715,7 +716,7 @@ export async function addWorkOrderNote(tx: Transaction, context: AccessContext, 
   const parsed = noteInput.safeParse(raw);
   if (!parsed.success) throw validationFailed("Enter a note.", { field: "body" });
   const current = await lockForManage(tx, context, parsed.data.workOrderId);
-  await event(tx, context, current.id, { eventType: "note", body: parsed.data.body });
+  await workOrderEvent(tx, context, current.id, { eventType: "note", body: parsed.data.body });
 }
 
 const linkInput = z.object({ workOrderId: z.uuid(), requestId: z.uuid() });
@@ -732,7 +733,7 @@ export async function linkRequest(tx: Transaction, context: AccessContext, raw: 
     values (${context.organization.id}::uuid, ${current.id}::uuid, ${parsed.data.requestId}::uuid, ${context.userId}::uuid)
     on conflict (organization_id, work_order_id, request_id) do nothing returning id`);
   if (inserted.rows.length === 0) return;
-  await event(tx, context, current.id, { eventType: "request_linked", toValue: parsed.data.requestId });
+  await workOrderEvent(tx, context, current.id, { eventType: "request_linked", toValue: parsed.data.requestId });
   await audit(tx, context, "work_order.request_linked", current.id, { requestId: parsed.data.requestId });
   await syncRequests(tx, context, current.id, current.status);
 }

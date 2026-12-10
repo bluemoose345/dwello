@@ -1548,6 +1548,61 @@ svg {
   background: var(--dwello-blue-600);
 }
 
+/* Money breakdown: itemized amounts with the total underneath. */
+.dw-amounts {
+  display: grid;
+  gap: 6px;
+  max-width: 360px;
+  margin: 0;
+}
+
+.dw-amounts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--dwello-space-3);
+  font-size: 14px;
+}
+
+.dw-amounts dt {
+  color: var(--dwello-muted);
+}
+
+.dw-amounts dd {
+  margin: 0;
+  color: var(--dwello-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.dw-amounts__total {
+  max-width: 360px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dwello-border);
+  color: var(--dwello-navy-950);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.dw-amounts__total dt,
+.dw-amounts__total dd {
+  color: var(--dwello-navy-950);
+}
+
+/* Side-by-side comparison: one column per record, one row per term. */
+.dw-table--compare th[scope="col"],
+.dw-table--compare td {
+  min-width: 200px;
+  vertical-align: top;
+}
+
+.dw-table--compare th[scope="row"] {
+  width: 1%;
+}
+
+.dw-table__text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* Tablet */
 
 @media (max-width: 1180px) {

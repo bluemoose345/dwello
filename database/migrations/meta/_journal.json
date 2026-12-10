@@ -120,6 +120,27 @@
       "when": 1796861516632,
       "tag": "0016_notifications_security",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796862840742,
+      "tag": "0017_quotes",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796862847610,
+      "tag": "0018_quotes_security",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796862890462,
+      "tag": "0019_work_order_quote_events",
+      "breakpoints": true
     }
   ]
 }

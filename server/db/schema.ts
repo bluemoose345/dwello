@@ -8,3 +8,4 @@ export * from "@/modules/maintenance/schema";
 export * from "@/modules/contractors/schema";
 export * from "@/modules/documents/schema";
 export * from "@/modules/notifications/schema";
+export * from "@/modules/finance/schema";

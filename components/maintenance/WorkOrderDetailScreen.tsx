@@ -11,12 +11,14 @@ import { AssignForm, LinkRequestForm, WorkOrderControls, WorkOrderNoteForm } fro
 import { formatDay } from "@/components/maintenance/WorkOrderTable";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
+import { QuotesCard } from "@/components/finance/QuotesCard";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { holdsAsStaff } from "@/server/authz/policy";
 import { CATEGORY_LABELS, PRIORITY_LABELS, WORK_ORDER_STATUS_LABELS, label } from "@/modules/maintenance/labels";
 import type { RequestStatus } from "@/modules/maintenance/requests";
 import { SCHEDULABLE_STATUSES, appointmentsForWorkOrder } from "@/modules/maintenance/appointments";
 import { listWorkOrderPhotos } from "@/modules/maintenance/photos";
+import { QUOTABLE_STATUSES, canManageQuotes, quotesForWorkOrder } from "@/modules/finance/quotes";
 import { ASSIGNABLE_STATUSES, OPEN_WORK_ORDER_STATUSES, getWorkOrder, linkableRequests, workOrderOptions, type WorkOrderEventView } from "@/modules/maintenance/work-orders";
 
 function eventTitle(event: WorkOrderEventView): string {
@@ -33,6 +35,14 @@ function eventTitle(event: WorkOrderEventView): string {
       return "Request Linked";
     case "note":
       return "Note";
+    case "quote_requested":
+      return `Quote Requested · ${event.toValue ?? ""}`;
+    case "quote_received":
+      return `Quote Received · ${event.toValue ?? ""}`;
+    case "quote_selected":
+      return `Quote Selected · ${event.toValue ?? ""}`;
+    case "quote_declined":
+      return `Quote Declined · ${event.toValue ?? ""}`;
     default:
       return "Updated";
   }
@@ -48,10 +58,14 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
     const linkable = workOrder.canManage && OPEN_WORK_ORDER_STATUSES.includes(workOrder.status) ? await linkableRequests(tx, context, workOrder.id, workOrder.propertyId) : [];
     const visits = await appointmentsForWorkOrder(tx, context, workOrder);
     const photos = await listWorkOrderPhotos(tx, context, workOrder);
-    return { workOrder, options, linkable, visits, photos };
+    const quotes = await quotesForWorkOrder(tx, context, workOrder);
+    const canQuote = canManageQuotes(context, workOrder.propertyId) && QUOTABLE_STATUSES.includes(workOrder.status);
+    const quoted = new Set(quotes.map((quote) => quote.contractorId));
+    const quoteContractors = canQuote ? (options ?? (await workOrderOptions(tx, context))).contractors.filter((contractor) => !quoted.has(contractor.id)) : null;
+    return { workOrder, options, linkable, visits, photos, quotes, quoteContractors };
   });
   if (!data) notFound();
-  const { workOrder, options, linkable, visits, photos } = data;
+  const { workOrder, options, linkable, visits, photos, quotes, quoteContractors } = data;
   const timezone = context.organization.timezone;
   const canSchedule = workOrder.canManage && Boolean(workOrder.contractorId) && SCHEDULABLE_STATUSES.includes(workOrder.status);
 
@@ -135,6 +149,10 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
               {workOrder.canManage && linkable.length > 0 ? <LinkRequestForm target={target} requests={linkable} /> : null}
             </div>
           </Card>
+
+          {quotes.length > 0 || (quoteContractors && quoteContractors.length > 0) ? (
+            <QuotesCard orgSlug={slug} workOrderPath={`${base}/work-orders/${workOrder.id}`} workOrderId={workOrder.id} quotes={quotes} contractors={quoteContractors} />
+          ) : null}
 
           {photos.length > 0 ? (
             <Card title={`Photos (${photos.length})`} icon={<Camera size={16} aria-hidden="true" />}>
@@ -228,7 +246,15 @@ export async function WorkOrderDetailScreen({ slug, workOrderId }: { slug: strin
                 <Badge tone="warning">Unassigned</Badge>
               )}
               {workOrder.canManage && options && ASSIGNABLE_STATUSES.includes(workOrder.status) ? (
-                <AssignForm key={workOrder.rowVersion} target={target} rowVersion={workOrder.rowVersion} contractors={options.contractors} contractorId={workOrder.contractorId} contactId={workOrder.contactId} />
+                <AssignForm
+                  key={workOrder.rowVersion}
+                  target={target}
+                  rowVersion={workOrder.rowVersion}
+                  contractors={options.contractors}
+                  contractorId={workOrder.contractorId}
+                  contactId={workOrder.contactId}
+                  suggestedId={quotes.find((quote) => quote.status === "selected")?.contractorId}
+                />
               ) : null}
             </div>
           </Card>
