@@ -66,7 +66,7 @@ const textArray = (values: readonly string[]) => `{${values.join(",")}}`;
 const versionConflict = () => new AppError("version_conflict", "This work order changed. Refresh the page.");
 
 /** Timeline entries that carry amounts; shown only to staff who may see approvals. */
-const FINANCIAL_EVENT_TYPES = ["authorized", "approval_requested", "approval_approved", "approval_declined", "approval_info_requested", "approval_withdrawn", "change_order_added"] as const;
+const FINANCIAL_EVENT_TYPES = ["authorized", "approval_requested", "approval_approved", "approval_declined", "approval_info_requested", "approval_withdrawn", "change_order_added", "invoice_recorded"] as const;
 
 function staffBasis(context: AccessContext, permission: PermissionCode, propertyId: string): boolean {
   return accessBasis(context, permission, { kind: "property", propertyId }) === "staff";

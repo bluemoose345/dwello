@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Bell, Building2, CalendarDays, ClipboardCheck, ClipboardList, HardHat, House, LayoutDashboard, Users, Wrench, type LucideIcon } from "lucide-react";
+import { Bell, Building2, CalendarDays, ClipboardCheck, ClipboardList, HardHat, House, LayoutDashboard, Receipt, Users, Wrench, type LucideIcon } from "lucide-react";
 
-export type NavIcon = "dashboard" | "properties" | "home" | "people" | "requests" | "work-orders" | "schedule" | "approvals" | "contractors" | "notifications";
-type CountKey = "requests" | "schedule" | "approvals" | "notifications";
+export type NavIcon = "dashboard" | "properties" | "home" | "people" | "requests" | "work-orders" | "schedule" | "approvals" | "invoices" | "contractors" | "notifications";
+type CountKey = "requests" | "schedule" | "approvals" | "invoices" | "notifications";
 
 const ICONS: Record<NavIcon, LucideIcon> = {
   dashboard: LayoutDashboard,
@@ -17,6 +17,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   "work-orders": ClipboardList,
   schedule: CalendarDays,
   approvals: ClipboardCheck,
+  invoices: Receipt,
   contractors: HardHat,
   notifications: Bell,
 };

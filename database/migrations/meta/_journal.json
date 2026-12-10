@@ -169,6 +169,20 @@
       "when": 1796865915545,
       "tag": "0023_change_orders_security",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796867086996,
+      "tag": "0024_invoices",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796867094652,
+      "tag": "0025_invoices_security",
+      "breakpoints": true
     }
   ]
 }

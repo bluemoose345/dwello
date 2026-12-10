@@ -178,6 +178,22 @@ administrator copies the link and sends it themselves.
 - The Approvals page lists requests for decision makers in the manager and landlord portals; the nav badge counts
   open requests.
 
+## Invoices (spec 6)
+
+- `finance.invoices` (INV reference) holds the contractor's charge: invoice number, dates, subtotal, tax and total.
+  `invoice_line_items` itemize it (quantity x unit price, rounded like Postgres `round(numeric, 2)`), and
+  `invoice_allocations` spread it over work orders. In this version an invoice is recorded from one work order and
+  allocated to it in full; every invoice belongs to one property, so owners see only their own.
+- Posted invoices are never edited: lines, allocations and `invoice_verifications` are insert-only and the invoice
+  changes only its status (Received, Verified, Disputed, Void). A wrong invoice is voided with a reason and recorded
+  again; the contractor's invoice number is unique per contractor among invoices that aren't void.
+- Verification checks, recorded with each decision: the work orders are the contractor's, no other live invoice from
+  the contractor has the same number or the same date and total, the work is complete, and invoiced is within
+  authorized. Verifying while a check fails needs a reason. Variance = invoiced - authorized. The attachment check
+  waits for the documents module (Phase 4).
+- `invoice.view`: administrators, property managers, accounts officers, auditors and owners. `invoice.manage`
+  (record, void) and `invoice.verify`: administrators, property managers and accounts officers.
+
 ## Styles
 
 `styles/styles.css` is the single stylesheet. New shared components (focus ring, skip link, visually-hidden text,

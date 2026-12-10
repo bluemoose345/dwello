@@ -1,5 +1,14 @@
 import type { BadgeTone } from "@/components/ui/Badge";
-import type { APPROVAL_ACTIONS, APPROVAL_STATUSES, AUTHORIZATION_KINDS, MONEY_FIELDS, QUOTE_STATUSES } from "@/modules/finance/schema";
+import type {
+  APPROVAL_ACTIONS,
+  APPROVAL_STATUSES,
+  AUTHORIZATION_KINDS,
+  INVOICE_LINE_KINDS,
+  INVOICE_REVIEW_OUTCOMES,
+  INVOICE_STATUSES,
+  MONEY_FIELDS,
+  QUOTE_STATUSES,
+} from "@/modules/finance/schema";
 
 /** Title Case names for finance values, shared by every portal. */
 export const QUOTE_STATUS_LABELS: Record<(typeof QUOTE_STATUSES)[number], string> = {
@@ -55,3 +64,38 @@ export const AUTHORIZATION_KIND_LABELS: Record<(typeof AUTHORIZATION_KINDS)[numb
   approved: "Approved",
   emergency: "Emergency",
 };
+
+export const INVOICE_STATUS_LABELS: Record<(typeof INVOICE_STATUSES)[number], string> = {
+  received: "Received",
+  verified: "Verified",
+  disputed: "Disputed",
+  voided: "Void",
+};
+
+export const INVOICE_STATUS_TONES: Record<(typeof INVOICE_STATUSES)[number], BadgeTone> = {
+  received: "warning",
+  verified: "success",
+  disputed: "danger",
+  voided: "outline",
+};
+
+export const INVOICE_LINE_KIND_LABELS: Record<(typeof INVOICE_LINE_KINDS)[number], string> = {
+  labour: "Labor",
+  materials: "Materials",
+  equipment: "Equipment",
+  travel: "Travel",
+  other: "Other",
+};
+
+export const INVOICE_REVIEW_LABELS: Record<(typeof INVOICE_REVIEW_OUTCOMES)[number], string> = {
+  verified: "Verified",
+  disputed: "Disputed",
+  voided: "Voided",
+};
+
+export const INVOICE_CHECK_LABELS = {
+  contractor: "Contractor Matches",
+  duplicate: "No Duplicate",
+  completion: "Work Complete",
+  authorization: "Within Authorized",
+} as const;

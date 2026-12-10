@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui/Badge";
-import { APPROVAL_STATUS_LABELS, APPROVAL_STATUS_TONES, QUOTE_STATUS_LABELS, QUOTE_STATUS_TONES } from "@/modules/finance/labels";
+import { APPROVAL_STATUS_LABELS, APPROVAL_STATUS_TONES, INVOICE_STATUS_LABELS, INVOICE_STATUS_TONES, QUOTE_STATUS_LABELS, QUOTE_STATUS_TONES } from "@/modules/finance/labels";
 import type { ApprovalStatus } from "@/modules/finance/approvals";
+import type { InvoiceStatus } from "@/modules/finance/invoices";
 import type { QuoteStatus } from "@/modules/finance/quotes";
 
 export function QuoteStatusBadge({ status }: { status: QuoteStatus }) {
@@ -19,4 +20,8 @@ export function QuoteBadges({ status, expired }: { status: QuoteStatus; expired?
 
 export function ApprovalStatusBadge({ status }: { status: ApprovalStatus }) {
   return <Badge tone={APPROVAL_STATUS_TONES[status]}>{APPROVAL_STATUS_LABELS[status]}</Badge>;
+}
+
+export function InvoiceStatusBadge({ status }: { status: InvoiceStatus }) {
+  return <Badge tone={INVOICE_STATUS_TONES[status]}>{INVOICE_STATUS_LABELS[status]}</Badge>;
 }
