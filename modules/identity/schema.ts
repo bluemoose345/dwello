@@ -409,6 +409,9 @@ export const googleConnections = identity.table(
     connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
     syncedAt: timestamp("synced_at", { withTimezone: true }),
     syncError: text("sync_error"),
+    /** Daily email of new notifications, from and to the person's own Gmail. Off until they turn it on. */
+    emailDigest: boolean("email_digest").notNull().default(false),
+    digestSentAt: timestamp("digest_sent_at", { withTimezone: true }),
     ...timestamps(),
   },
   (t) => [

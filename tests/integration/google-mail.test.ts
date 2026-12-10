@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
 import type { Pool } from "pg";
 import type { Database } from "@/server/db/client";
 import { withScope, type Transaction } from "@/server/db/scope";
@@ -13,6 +14,8 @@ import { canSendGmail, sendAsUser } from "@/modules/google/mail";
 import { connectGoogle, googleConnection, type GoogleDeps } from "@/modules/google/service";
 import { logWorkOrderEmail, workOrderEmailDraft } from "@/modules/maintenance/work-order-email";
 import { listContactLog } from "@/modules/messaging/contact-log";
+import { sendDigest, sendDigests, setEmailDigest } from "@/modules/google/digest";
+import { withSchedulerScope } from "@/server/db/scope";
 import { TEST_DATABASE_URL, addMember, assignRole, createOrganization, createProperty, createTestDatabase, createUnit, createUser } from "@/tests/support/db";
 
 const describeDb = TEST_DATABASE_URL ? describe : describe.skip;
@@ -38,6 +41,7 @@ describeDb("sending email from a person's own Gmail", () => {
   let db: Database;
   let pool: Pool;
   let savedKey: string | undefined;
+  let savedUrl: string | undefined;
   const sent: { token: string; raw: string }[] = [];
   let refreshError: Error | null = null;
   const deps: GoogleDeps = {
@@ -79,7 +83,9 @@ describeDb("sending email from a person's own Gmail", () => {
 
   beforeAll(async () => {
     savedKey = process.env.GOOGLE_TOKEN_KEY;
+    savedUrl = process.env.NEXT_PUBLIC_APP_URL;
     process.env.GOOGLE_TOKEN_KEY = randomBytes(32).toString("hex");
+    process.env.NEXT_PUBLIC_APP_URL = "https://dwello.example";
     ({ db, pool } = createTestDatabase());
     ids.org = (await createOrganization(db, "Mail Org")).id;
     ids.propA = await createProperty(db, ids.org, "Mail Place");
@@ -102,6 +108,8 @@ describeDb("sending email from a person's own Gmail", () => {
 
   afterAll(async () => {
     process.env.GOOGLE_TOKEN_KEY = savedKey;
+    if (savedUrl === undefined) delete process.env.NEXT_PUBLIC_APP_URL;
+    else process.env.NEXT_PUBLIC_APP_URL = savedUrl;
     await pool?.end();
   });
 
@@ -160,6 +168,44 @@ describeDb("sending email from a person's own Gmail", () => {
     expect(log).toHaveLength(1);
     expect(log[0]).toMatchObject({ contactName: "Mail Plumbing", channel: "email", direction: "outbound" });
     expect(log[0]!.summary).toContain("See you Tuesday.");
+  });
+
+  it("sends the daily email only to the person who turned it on, from and to their own Gmail", async () => {
+    const notify = (userId: string, title: string, ago: string, read = false) =>
+      db.execute(sql`
+        insert into messaging.notifications (organization_id, recipient_user_id, portal, event_type, title, detail, resource_type, resource_id, created_at, read_at)
+        values (${ids.org}::uuid, ${userId}::uuid, 'manager', 'work_order.assigned', ${title}, 'Mail Place', 'work_order', ${ids.workOrder}::uuid,
+          now() - ${ago}::interval, ${read ? sql`now()` : sql`null`})`);
+    expect(await sendDigest(ids.admin, deps, db)).toBe("skipped");
+    expect(await setEmailDigest(ids.admin, true, db)).toBe(true);
+    expect(await setEmailDigest(ids.other, true, db)).toBe(false);
+    expect(await googleConnection(ids.admin, db)).toMatchObject({ emailDigest: true });
+    const users = await withSchedulerScope((tx) => tx.execute<{ user_id: string }>(sql`select user_id from automation.email_digest_users()`), db);
+    expect(users.rows.map((row) => row.user_id)).toEqual([ids.admin]);
+
+    // Turning it on starts the clock: nothing older is sent.
+    await db.execute(sql`update identity.google_connections set digest_sent_at = now() - interval '1 hour' where user_id = ${ids.admin}::uuid`);
+    await notify(ids.admin, "Too Old", "2 hours");
+    await notify(ids.admin, "Already Read", "5 minutes", true);
+    await notify(ids.admin, "Work Order Assigned", "5 minutes");
+    await notify(ids.pm, "Someone Else's", "5 minutes");
+    const before = sent.length;
+    expect(await sendDigests(deps, db)).toEqual({ users: 1, sent: 1, failed: 0 });
+    expect(sent.length).toBe(before + 1);
+    const message = decode(sent.at(-1)!.raw);
+    expect(message.to).toBe(`Mia Müller <sender-${ids.admin.slice(0, 6)}@gmail.example>`);
+    expect(message.subject).toBe("Dwello: 1 New Notification");
+    expect(message.text).toContain("Work Order Assigned");
+    expect(message.text).toContain(`https://dwello.example/o/`);
+    expect(message.text).not.toContain("Too Old");
+    expect(message.text).not.toContain("Already Read");
+    expect(message.text).not.toContain("Someone Else");
+
+    // Nothing new: nothing sent. Off: skipped.
+    expect(await sendDigest(ids.admin, deps, db)).toBe("empty");
+    expect(await setEmailDigest(ids.admin, false, db)).toBe(true);
+    expect(await sendDigest(ids.admin, deps, db)).toBe("skipped");
+    expect(sent.length).toBe(before + 1);
   });
 
   it("marks the connection when Google removed access", async () => {

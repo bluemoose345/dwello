@@ -5,6 +5,8 @@ const runReminders = vi.fn(async () => ({ members: 2, generated: 1, sent: 3, fai
 vi.mock("@/modules/automation/service", () => ({ runReminders }));
 const syncCalendars = vi.fn(async () => ({ users: 1, failed: 0 }));
 vi.mock("@/modules/google/service", () => ({ syncCalendars }));
+const sendDigests = vi.fn(async () => ({ users: 1, sent: 1, failed: 0 }));
+vi.mock("@/modules/google/digest", () => ({ sendDigests }));
 
 const { GET } = await import("@/app/api/cron/daily/route");
 
@@ -17,6 +19,7 @@ describe("daily cron route", () => {
     vi.unstubAllEnvs();
     runReminders.mockClear();
     syncCalendars.mockClear();
+    sendDigests.mockClear();
   });
 
   it("refuses every call when no secret is configured", async () => {
@@ -25,6 +28,7 @@ describe("daily cron route", () => {
     expect((await call()).status).toBe(401);
     expect(runReminders).not.toHaveBeenCalled();
     expect(syncCalendars).not.toHaveBeenCalled();
+    expect(sendDigests).not.toHaveBeenCalled();
   });
 
   it("refuses a short secret, a wrong secret and a missing header", async () => {
@@ -42,8 +46,9 @@ describe("daily cron route", () => {
     const response = await call(`Bearer ${SECRET}`);
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(await response.json()).toEqual({ status: "ok", members: 2, generated: 1, sent: 3, failed: 0, calendars: { users: 1, failed: 0 } });
+    expect(await response.json()).toEqual({ status: "ok", members: 2, generated: 1, sent: 3, failed: 0, calendars: { users: 1, failed: 0 }, emails: { users: 1, sent: 1, failed: 0 } });
     expect(runReminders).toHaveBeenCalledTimes(1);
     expect(syncCalendars).toHaveBeenCalledTimes(1);
+    expect(sendDigests).toHaveBeenCalledTimes(1);
   });
 });
