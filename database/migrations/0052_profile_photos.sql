@@ -1,0 +1,4 @@
+ALTER TABLE "identity"."user_profiles" ADD COLUMN "photo" "bytea";--> statement-breakpoint
+ALTER TABLE "identity"."user_profiles" ADD COLUMN "photo_updated_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "identity"."user_profiles" ADD CONSTRAINT "user_profiles_photo_size" CHECK ("identity"."user_profiles"."photo" is null or octet_length("identity"."user_profiles"."photo") <= 20000);--> statement-breakpoint
+ALTER TABLE "identity"."user_profiles" ADD CONSTRAINT "user_profiles_photo_stamp" CHECK (("identity"."user_profiles"."photo" is null) = ("identity"."user_profiles"."photo_updated_at" is null));

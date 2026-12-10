@@ -106,6 +106,7 @@ export async function PortalLayout({ slug, portal, children }: { slug: string; p
   return (
     <AppShell
       userName={access.displayName}
+      photoUrl={access.photoUrl}
       roleLabel={access.roleLabel}
       workspaceName={access.context.organization.name}
       portalLabel={PORTALS[portal].label}

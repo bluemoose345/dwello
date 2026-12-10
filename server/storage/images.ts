@@ -69,3 +69,28 @@ export async function photosFromForm(formData: FormData, field = "photos"): Prom
   for (const upload of uploads) processed.push(await processPhoto(Buffer.from(await upload.arrayBuffer()), upload.name));
   return processed;
 }
+
+/** Profile photos: a 96 px WebP square (a few KB), enough for the avatar on any screen. */
+export const PROFILE_PHOTO_SIZE = 96;
+
+export async function processProfilePhoto(input: Buffer): Promise<Buffer> {
+  if (input.byteLength === 0) throw new PhotoRejected("A photo is empty.");
+  if (input.byteLength > MAX_PHOTO_BYTES) throw new PhotoRejected("Photos must be under 8 MB.");
+  let format: string | undefined;
+  try {
+    format = (await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS }).metadata()).format;
+  } catch {
+    throw new PhotoRejected("Only photos can be added.");
+  }
+  if (!format || !ACCEPTED_FORMATS.has(format)) throw new PhotoRejected("Only photos can be added.");
+  try {
+    return await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS, failOn: "error" })
+      .rotate()
+      .flatten({ background: "#ffffff" })
+      .resize({ width: PROFILE_PHOTO_SIZE, height: PROFILE_PHOTO_SIZE, fit: "cover", position: sharp.strategy.attention })
+      .webp({ quality: 70, effort: 6 })
+      .toBuffer();
+  } catch {
+    throw new PhotoRejected("A photo couldn't be read.");
+  }
+}
