@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useActionState, useState } from "react";
+import { Fragment, startTransition, useActionState, useState, type FormEvent } from "react";
 import {
   cancelInspectionAction,
   findingRequestAction,
@@ -142,8 +142,15 @@ export function ResultsForm({ orgSlug, inspectionId, rowVersion, lines }: { orgS
     else sections.push({ name: line.section, lines: [line] });
   }
 
+  // Submitting by hand skips React's form reset, which would put controlled selects back to their first option.
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
+    startTransition(() => action(data));
+  };
+
   return (
-    <form action={action} className="dw-stack">
+    <form onSubmit={submit} className="dw-stack">
       <input type="hidden" name="orgSlug" value={orgSlug} />
       <input type="hidden" name="inspectionId" value={inspectionId} />
       <input type="hidden" name="rowVersion" value={rowVersion} />

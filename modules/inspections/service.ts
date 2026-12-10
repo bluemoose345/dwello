@@ -609,12 +609,12 @@ const completeInput = z.object({
 
 /** Completes an inspection once every item is answered; tells the household when there is one. */
 export async function completeInspection(tx: Transaction, context: AccessContext, inspectionId: string, raw: unknown, rowVersion: number): Promise<void> {
-  const parsed = completeInput.safeParse(raw);
-  if (!parsed.success) throw validationFailed("Choose the overall condition.", { field: "overallCondition" });
   const inspection = await lockInspection(tx, context, inspectionId, rowVersion);
   if (inspection.status !== "in_progress" && inspection.status !== "scheduled") throw new AppError("conflict", "This inspection is closed.");
   const pending = await tx.execute<{ count: number }>(sql`select count(*)::int as count from inspections.results where inspection_id = ${inspectionId}::uuid and result = 'pending'`);
   if ((pending.rows[0]?.count ?? 0) > 0) throw validationFailed("Answer every item first.");
+  const parsed = completeInput.safeParse(raw);
+  if (!parsed.success) throw validationFailed("Choose the overall condition.", { field: "overallCondition" });
   await tx.execute(sql`
     update inspections.inspections set status = 'completed', completed_at = now(), started_at = coalesce(started_at, now()),
       inspector_user_id = coalesce(inspector_user_id, ${context.userId}::uuid), overall_condition = ${parsed.data.overallCondition}, summary = ${parsed.data.summary},
