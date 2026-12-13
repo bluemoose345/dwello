@@ -45,10 +45,11 @@ export function DailyEmailButton({ enabled }: { enabled: boolean }) {
   );
 }
 
-export function TestEmailButton() {
-  const [state, action] = useActionState<TestEmailState>(sendTestEmailAction, {});
+export function TestEmailButton({ slug }: { slug: string }) {
+  const [state, action] = useActionState<TestEmailState, FormData>(sendTestEmailAction, {});
   return (
     <form action={action} className="dw-stack">
+      <input type="hidden" name="orgSlug" value={slug} />
       {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
       {state.sent ? <Alert tone="success">Test email sent.</Alert> : null}
       <span>

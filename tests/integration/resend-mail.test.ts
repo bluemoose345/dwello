@@ -107,27 +107,29 @@ describeDb("email through Resend for people without Google", () => {
 
   it("sends a test email only to the person's own address, once every few minutes", async () => {
     const other = await createUser(db, "Other Person");
-    expect(await sendTestEmail(ids.admin, off, db)).toEqual({ ok: false, error: "Email isn't set up." });
+    await assignRole(db, ids.org, await addMember(db, ids.org, other), "org_admin");
+    expect(await sendTestEmail(ids.admin, ids.org, off, db)).toEqual({ ok: false, error: "Email isn't set up." });
 
     // A failed send doesn't use up the person's test.
     status = 500;
-    expect(await sendTestEmail(ids.admin, deps, db)).toEqual({ ok: false, error: "Email not sent. Try again." });
+    expect(await sendTestEmail(ids.admin, ids.org, deps, db)).toEqual({ ok: false, error: "Email not sent. Try again." });
     status = 200;
 
     const before = sent.length;
-    expect(await sendTestEmail(ids.admin, deps, db)).toEqual({ ok: true });
+    expect(await sendTestEmail(ids.admin, ids.org, deps, db)).toEqual({ ok: true });
     expect(sent.length).toBe(before + 1);
     const message = sent.at(-1)!;
     expect(message.body.to).toEqual([`Rae Resend <${message.body.reply_to}>`]);
     expect(message.body.subject).toBe("Dwellorz Test");
 
-    expect(await sendTestEmail(ids.admin, deps, db)).toEqual({ ok: false, error: "Wait a few minutes, then try again." });
+    expect(await sendTestEmail(ids.admin, ids.org, deps, db)).toEqual({ ok: false, error: "Wait a few minutes, then try again." });
     expect(sent.length).toBe(before + 1);
     // Someone else's limit is their own.
-    expect(await sendTestEmail(other, deps, db)).toEqual({ ok: true });
+    expect(await sendTestEmail(other, ids.org, deps, db)).toEqual({ ok: true });
     expect(sent.at(-1)!.body.to[0]).toContain("Other Person");
 
-    await db.execute(sql`update identity.email_settings set test_email_sent_at = now() - interval '6 minutes' where user_id = ${ids.admin}::uuid`);
-    expect(await sendTestEmail(ids.admin, deps, db)).toEqual({ ok: true });
+    const logged = await db.execute<{ outcome: string }>(sql`
+      select outcome from audit.audit_logs where organization_id = ${ids.org}::uuid and actor_user_id = ${ids.admin}::uuid and action = 'email.test_sent' order by occurred_at`);
+    expect(logged.rows.map((row) => row.outcome)).toEqual(["failure", "success"]);
   });
 });

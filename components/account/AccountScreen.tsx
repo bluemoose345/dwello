@@ -99,7 +99,7 @@ export async function AccountScreen({ slug, portal, outcome }: { slug: string; p
                   </dd>
                 </div>
               </dl>
-              <TestEmailButton />
+              <TestEmailButton slug={slug} />
             </div>
           </Card>
         ) : null}

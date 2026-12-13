@@ -512,20 +512,6 @@
       "when": 1796924876640,
       "tag": "0072_work_order_costs",
       "breakpoints": true
-    },
-    {
-      "idx": 73,
-      "version": "7",
-      "when": 1797167631459,
-      "tag": "0073_test_email",
-      "breakpoints": true
-    },
-    {
-      "idx": 74,
-      "version": "7",
-      "when": 1797167633015,
-      "tag": "0074_test_email_security",
-      "breakpoints": true
     }
   ]
 }
