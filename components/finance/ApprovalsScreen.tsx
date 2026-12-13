@@ -55,12 +55,9 @@ export function ApprovalTable({ items, listPath }: { items: ApprovalListItem[]; 
           key: "approval",
           header: "Approval",
           render: (item) => (
-            <>
-              <Link href={`${listPath}/${item.id}`} className="dw-table__primary">
-                {item.workOrderTitle}
-              </Link>
-              <span className="dw-table__secondary">{item.reference}</span>
-            </>
+            <Link href={`${listPath}/${item.id}`} className="dw-table__primary">
+              {item.workOrderTitle}
+            </Link>
           ),
         },
         {

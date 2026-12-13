@@ -530,7 +530,7 @@ export async function createApprovalRequest(
   const id = inserted.rows[0]!.id;
   await entry(tx, context, id, { action: "requested", note: values.note });
   const money = formatMoney(amount, currency);
-  await workOrderEvent(tx, context, workOrder.id, { eventType: "approval_requested", toValue: `${reference} · ${money}`, body: values.note });
+  await workOrderEvent(tx, context, workOrder.id, { eventType: "approval_requested", toValue: money, body: values.note });
   await audit(tx, context, "approval.requested", "approval_request", id, {
     reference,
     workOrderId: workOrder.id,
@@ -545,7 +545,7 @@ export async function createApprovalRequest(
     eventType: "approval.requested",
     approvalId: id,
     propertyId: workOrder.propertyId,
-    detail: `${reference} · ${facts.title} · ${changeOrder ? `Change ${changeOrder.number} · ` : ""}${money}`,
+    detail: `${facts.title} · ${changeOrder ? `Change ${changeOrder.number} · ` : ""}${money}`,
     approvers: { title: workOrder.priority === "emergency" ? "Emergency Approval" : changeOrder ? "Change Approval" : "Approval Needed" },
   });
   return { id, reference };
@@ -614,7 +614,7 @@ export async function decideApproval(tx: Transaction, context: AccessContext, ra
   const { workOrder, title, approval } = await lockApproval(tx, context, input.approvalId, input.rowVersion);
   if (!canDecideApprovals(context, workOrder.propertyId)) throw forbidden();
   const authority = authoritySnapshot(context, "approval.decide", workOrder.propertyId, { amount: centsToDecimal(approval.amount) });
-  const detail = (extra: string) => `${approval.reference} · ${title} · ${extra}`;
+  const detail = (extra: string) => `${title} · ${extra}`;
 
   if (input.decision === "approved") {
     const maximum = input.maximum ? parseCents(input.maximum) : approval.amount;
@@ -640,7 +640,7 @@ export async function decideApproval(tx: Transaction, context: AccessContext, ra
     });
     await closeChangeOrder(tx, context, approval.change_order_id, "approved");
     const money = formatMoney(maximum, approval.currency);
-    await workOrderEvent(tx, context, workOrder.id, { eventType: "approval_approved", toValue: `${approval.reference} · ${money}`, body: input.conditions ?? null });
+    await workOrderEvent(tx, context, workOrder.id, { eventType: "approval_approved", toValue: money, body: input.conditions ?? null });
     await audit(tx, context, "approval.approved", "approval_request", approval.id, { maximum: centsToDecimal(maximum), conditions: input.conditions ?? null, authority });
     if (!approval.change_order_id && AUTHORIZABLE_STATUSES.includes(workOrder.status)) await applyWorkOrderStatus(tx, context, workOrder, "authorized");
     await notifyAboutApproval(tx, context, { eventType: "approval.approved", approvalId: approval.id, propertyId: workOrder.propertyId, detail: detail(money), staff: { title: "Work Approved" } });
@@ -660,7 +660,7 @@ export async function decideApproval(tx: Transaction, context: AccessContext, ra
       await notifyQuoteContractor(tx, context, { eventType: "quote.declined", quoteId: approval.quote_id, title: "Quote Declined" });
     }
     await closeChangeOrder(tx, context, approval.change_order_id, "declined");
-    await workOrderEvent(tx, context, workOrder.id, { eventType: "approval_declined", toValue: approval.reference, body: input.note });
+    await workOrderEvent(tx, context, workOrder.id, { eventType: "approval_declined", body: input.note });
     await audit(tx, context, "approval.declined", "approval_request", approval.id, { reason: input.note, authority });
     if (!approval.change_order_id && workOrder.status === "awaiting_authorization") await applyWorkOrderStatus(tx, context, workOrder, "awaiting_quote");
     await notifyAboutApproval(tx, context, {
@@ -675,7 +675,7 @@ export async function decideApproval(tx: Transaction, context: AccessContext, ra
 
   await entry(tx, context, approval.id, { action: "info_requested", note: input.note, authority });
   await tx.execute(sql`update finance.approval_requests set status = 'info_requested', updated_by = ${context.userId}::uuid where id = ${approval.id}::uuid`);
-  await workOrderEvent(tx, context, workOrder.id, { eventType: "approval_info_requested", toValue: approval.reference, body: input.note });
+  await workOrderEvent(tx, context, workOrder.id, { eventType: "approval_info_requested", body: input.note });
   await audit(tx, context, "approval.info_requested", "approval_request", approval.id, {});
   await notifyAboutApproval(tx, context, {
     eventType: "approval.info_requested",
@@ -704,7 +704,7 @@ export async function respondToApproval(tx: Transaction, context: AccessContext,
     eventType: "approval.responded",
     approvalId: approval.id,
     propertyId: workOrder.propertyId,
-    detail: `${approval.reference} · ${title} · ${formatMoney(approval.amount, approval.currency)}`,
+    detail: `${title} · ${formatMoney(approval.amount, approval.currency)}`,
     approvers: { title: "Question Answered" },
   });
 }
@@ -722,13 +722,13 @@ export async function withdrawApproval(tx: Transaction, context: AccessContext, 
   await tx.execute(sql`
     update finance.approval_requests set status = 'withdrawn', decided_at = now(), updated_by = ${context.userId}::uuid where id = ${approval.id}::uuid`);
   await closeChangeOrder(tx, context, approval.change_order_id, "withdrawn");
-  await workOrderEvent(tx, context, workOrder.id, { eventType: "approval_withdrawn", toValue: approval.reference, body: input.note ?? null });
+  await workOrderEvent(tx, context, workOrder.id, { eventType: "approval_withdrawn", body: input.note ?? null });
   await audit(tx, context, "approval.withdrawn", "approval_request", approval.id, {});
   await notifyAboutApproval(tx, context, {
     eventType: "approval.withdrawn",
     approvalId: approval.id,
     propertyId: workOrder.propertyId,
-    detail: `${approval.reference} · ${title}`,
+    detail: title,
     approvers: { title: "Approval Withdrawn" },
   });
 }

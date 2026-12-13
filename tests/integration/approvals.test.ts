@@ -192,6 +192,13 @@ describeDb("approvals", () => {
       ["approved", 130000],
     ]);
     expect((await notices(ids.mc)).find((notice) => notice.resourceId === approvalId)).toMatchObject({ portal: "manager", title: "Work Approved" });
+    // Approval numbers aren't shown: not on the timeline, not in notifications.
+    const approvalEvents = (await workOrder(id)).events.filter((event) => event.eventType.startsWith("approval_"));
+    expect(approvalEvents.map((event) => [event.eventType, event.toValue])).toEqual([
+      ["approval_requested", "$1,200.00"],
+      ["approval_approved", "$1,300.00"],
+    ]);
+    expect((await notices(ids.landlord)).filter((notice) => notice.resourceId === approvalId).every((notice) => !notice.detail?.includes("APR-"))).toBe(true);
     // Decided requests can't be decided again.
     await expect(decide(approvalId, ids.admin, { decision: "declined", note: "No." })).rejects.toMatchObject({ code: "conflict", message: "This approval is closed." });
   });
