@@ -144,9 +144,20 @@ administrator copies the link and sends it themselves.
   archived; tenants only through a grant fixed to their occupancy when it was made, so the next household never
   inherits a lease. Owners and tenants get the current version only. `documentFileAccess` re-checks this on every
   download through `/o/<org>/files/<id>`.
+- Tenant scope on a shared property (0073): a tenant grant must name the household of the document's own unit (trigger
+  `documents.check_access_grant`), and tenants only see a document whose unit is their own home, so a lease filed on a
+  neighbour's unit never shows. The upload form and the Sharing card name that household ("Share With <names>"), and
+  the tenant choice only appears for a unit with a household.
+- Row level security adds a restrictive SELECT policy on `documents`, `document_versions`, `document_links` and
+  `document_access_grants`: logins without a staff role (landlords, tenants, contractors) read only rows shared with
+  them (`documents.reader_is_staff()`, `documents.shared_with_reader()`), even through a raw query.
+- Move (staff with `document.manage` on both places): files a document under another property or unit. A new unit
+  stops the tenant grant and a new property the owners grant (trigger `documents.check_document_placement` refuses a
+  move under an active grant), so sharing never follows a document by accident. Documents filed against a record stay
+  with it. An inspection report is shared with the household the inspection was for, never the next one.
 - Filing against a record takes the property (and unit) from the record and needs staff access to it. Contractor
   documents have no property, so only organization-wide staff file them. Asset documents default to Manual and
-  inspection documents to Inspection; an inspection report can be shared with the unit's current household.
+  inspection documents to Inspection; an inspection report can be shared with the inspected household.
 - Intake (`server/storage/documents.ts`): PDFs and images only, recognised by content; 4 MB, the Vercel request limit.
   Images are re-encoded as JPEG without metadata; PDFs are stored as sent but refused when they name scripts, launch
   actions, embedded files, XFA or form submission (hex-escaped names included). This stands in for a malware scanner.

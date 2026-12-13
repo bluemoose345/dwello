@@ -4,6 +4,7 @@ import { startTransition, useActionState, useCallback, useState, type FormEvent,
 import {
   addDocumentVersionAction,
   createDocumentAction,
+  moveDocumentAction,
   setDocumentArchivedAction,
   setDocumentSharingAction,
   type DocumentActionState,
@@ -103,6 +104,10 @@ function UploadFields({
   const onFileChange = useCallback((file: File | null) => setChosen(file !== null), []);
   const values = state.values;
   const open = !compact || chosen;
+  const [location, setLocation] = useState(values?.location ?? defaultLocation ?? (organizationWide ? "" : (locations?.[0]?.value ?? "")));
+  // From the documents screen, the tenant choice names the household of the chosen unit, and only exists when there is one.
+  const household = locations ? (locations.find((option) => option.value === location)?.household ?? null) : null;
+  const offerTenants = shareWithTenants && (!locations || household !== null);
   return (
     <form className="dw-stack" onSubmit={onSubmit}>
       <input type="hidden" name="orgSlug" value={orgSlug} />
@@ -126,12 +131,7 @@ function UploadFields({
               ))}
             </SelectField>
             {locations ? (
-              <SelectField
-                id={`${idPrefix}-location`}
-                name="location"
-                label="Property"
-                defaultValue={values?.location ?? defaultLocation ?? (organizationWide ? "" : (locations[0]?.value ?? ""))}
-              >
+              <SelectField id={`${idPrefix}-location`} name="location" label="Property" value={location} onChange={(event) => setLocation(event.target.value)}>
                 {organizationWide ? <option value="">None</option> : null}
                 {locations.map((location) => (
                   <option key={location.value} value={location.value}>
@@ -141,10 +141,18 @@ function UploadFields({
               </SelectField>
             ) : null}
           </div>
-          {shareWithOwners || shareWithTenants ? (
+          {shareWithOwners || offerTenants ? (
             <div className="dw-inline">
               {shareWithOwners ? <CheckField id={`${idPrefix}-owners`} name="shareWithOwners" label="Share With Landlord" defaultChecked={values?.shareWithOwners === "on"} /> : null}
-              {shareWithTenants ? <CheckField id={`${idPrefix}-tenants`} name="shareWithTenants" label="Share With Tenant" defaultChecked={values?.shareWithTenants === "on"} /> : null}
+              {offerTenants ? (
+                <CheckField
+                  key={location}
+                  id={`${idPrefix}-tenants`}
+                  name="shareWithTenants"
+                  label={household ? `Share With ${household}` : "Share With Tenant"}
+                  defaultChecked={values?.shareWithTenants === "on" && values.location === location}
+                />
+              ) : null}
             </div>
           ) : null}
           <div className="dw-inline">
@@ -192,6 +200,48 @@ export function SharingButton({ orgSlug, documentId, audience, shared }: { orgSl
         {shared ? "Stop Sharing" : "Share"}
       </button>
       {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
+    </form>
+  );
+}
+
+/** Files a document under another property or unit. */
+export function MoveDocumentForm({
+  orgSlug,
+  documentId,
+  rowVersion,
+  current,
+  locations,
+  organizationWide,
+}: {
+  orgSlug: string;
+  documentId: string;
+  rowVersion: number;
+  /** The document's place now: "u:<unit id>", "p:<property id>" or "". */
+  current: string;
+  locations: DocumentLocation[];
+  organizationWide: boolean;
+}) {
+  const [state, formAction, pending] = useActionState<DocumentActionState, FormData>(moveDocumentAction, {});
+  const onSubmit = useSubmit(formAction);
+  return (
+    <form className="dw-stack" onSubmit={onSubmit} key={state.done ?? 0}>
+      <input type="hidden" name="orgSlug" value={orgSlug} />
+      <input type="hidden" name="documentId" value={documentId} />
+      <input type="hidden" name="rowVersion" value={rowVersion} />
+      {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
+      <SelectField id="move-location" name="location" label="Property" defaultValue={state.values?.location ?? current}>
+        {organizationWide ? <option value="">None</option> : null}
+        {locations.map((location) => (
+          <option key={location.value} value={location.value}>
+            {location.label}
+          </option>
+        ))}
+      </SelectField>
+      <div className="dw-inline">
+        <Submit pending={pending} pendingLabel="Moving…" secondary>
+          Move
+        </Submit>
+      </div>
     </form>
   );
 }

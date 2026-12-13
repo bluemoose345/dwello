@@ -6,7 +6,7 @@ import { portalBase } from "@/components/shell/PortalLayout";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
 import { AppError } from "@/server/http/errors";
 import { DocumentRejected, documentFromForm } from "@/server/storage/documents";
-import { addDocumentVersion, createDocument, setDocumentArchived, setDocumentSharing, type DocumentTargetKind } from "@/modules/documents/service";
+import { addDocumentVersion, createDocument, moveDocument, setDocumentArchived, setDocumentSharing, type DocumentTargetKind } from "@/modules/documents/service";
 
 /**
  * Document actions (manager portal). requirePortal checks the user may open
@@ -100,6 +100,20 @@ export async function setDocumentSharingAction(_previous: DocumentActionState, f
     );
   } catch (error) {
     return failure(error);
+  }
+  refresh();
+  return { done: Date.now() };
+}
+
+export async function moveDocumentAction(_previous: DocumentActionState, formData: FormData): Promise<DocumentActionState> {
+  const values = { location: text(formData, "location", 80) };
+  try {
+    const { context } = await managerContext(formData);
+    await inWorkspace(context, (tx) =>
+      moveDocument(tx, context, { documentId: text(formData, "documentId", 64), rowVersion: Number(text(formData, "rowVersion", 12)), location: values.location }),
+    );
+  } catch (error) {
+    return failure(error, values);
   }
   refresh();
   return { done: Date.now() };
