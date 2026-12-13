@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
 import { AUTH_COOKIE_OPTIONS, getSupabaseConfig } from "@/server/config/supabase";
 import type { IdentityProvider } from "@/server/auth/provider";
 
@@ -53,3 +54,20 @@ export const supabaseIdentityProvider: IdentityProvider = {
     };
   },
 };
+
+/**
+ * Checks the signed-in person's password without touching their session
+ * cookies (a sensitive change asks for it again). The check makes a session of
+ * its own, which is ended at once.
+ */
+export async function passwordMatches(subject: string, email: string, password: string): Promise<"ok" | "wrong" | "limited"> {
+  const config = getSupabaseConfig();
+  if (!config) return "wrong";
+  const client = createClient(config.url, config.publishableKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  const { data, error } = await client.auth.signInWithPassword({ email, password });
+  if (error || !data.user) return error?.status === 429 ? "limited" : "wrong";
+  await client.auth.signOut({ scope: "local" });
+  return data.user.id === subject ? "ok" : "wrong";
+}

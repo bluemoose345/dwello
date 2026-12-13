@@ -25,7 +25,7 @@ const CATALOGS = new Set(["identity.permissions", "identity.role_permissions", "
 /** A person's own Google connection and calendar links: not workspace data. */
 const PERSONAL = new Set(["identity.google_connections", "identity.google_calendar_events"]);
 /** Columns never exported. */
-const SECRET_COLUMNS = new Set(["identity.invitations.token_hash"]);
+const SECRET_COLUMNS = new Set(["identity.invitations.token_hash", "identity.email_changes.token_hash"]);
 
 export function canExportWorkspace(context: AccessContext): boolean {
   return accessBasis(context, "organization.export", ORGANIZATION_TARGET) === "staff";

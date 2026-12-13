@@ -23,3 +23,18 @@ export function getSupabaseAdmin(): SupabaseClient | null {
 export function canCreateInvitedAccounts(): boolean {
   return isSupabaseAuthConfigured() && !!optionalEnv("SUPABASE_SECRET_KEY");
 }
+
+/**
+ * Changes a login's sign-in address once Dwello has confirmed the new one
+ * (the person used the link sent to it). Supabase applies admin changes
+ * directly and sends no email of its own.
+ */
+export async function updateSupabaseEmail(subject: string, email: string): Promise<"ok" | "in_use" | "failed"> {
+  const admin = getSupabaseAdmin();
+  if (!admin) return "failed";
+  const { error } = await admin.auth.admin.updateUserById(subject, { email, email_confirm: true });
+  if (!error) return "ok";
+  if (error.code === "email_exists" || (error.status === 422 && /already/i.test(error.message))) return "in_use";
+  console.error("auth: sign-in address not changed", { status: error.status, code: error.code });
+  return "failed";
+}

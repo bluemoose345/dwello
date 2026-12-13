@@ -2,7 +2,11 @@ import { KeyRound, UserRound } from "lucide-react";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { portalBase } from "@/components/shell/PortalLayout";
-import { AddAccessForm, MemberPhoneForm, MemberStatusButton, RemoveAccessButton } from "@/components/people/MemberControls";
+import { AddAccessForm, MemberDetailsForm, MemberStatusButton, RemoveAccessButton } from "@/components/people/MemberControls";
+import { CancelEmailChangeButton, ChangeEmailForm } from "@/components/account/EmailChangeForms";
+import { Disclosure } from "@/components/ui/Disclosure";
+import { cancelMemberEmailChangeAction, changeMemberEmailAction } from "@/app/o/[orgSlug]/manager/people/actions";
+import { canSendEmailChangeLinks } from "@/app/account/email-link";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
@@ -19,7 +23,7 @@ const STATUS: Record<string, { label: string; tone: "success" | "warning" | "neu
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** One member: their access, adding and removing roles, and suspending. */
+/** One member: their access, adding and removing roles, their contact details, and suspending. */
 export async function MemberScreen({ slug, membershipId }: { slug: string; membershipId: string }) {
   const { context } = await requirePortal(slug, "manager");
   if (!can(context, "membership.view") || !UUID.test(membershipId)) notFound();
@@ -27,6 +31,7 @@ export async function MemberScreen({ slug, membershipId }: { slug: string; membe
   if (!member) notFound();
 
   const base = portalBase(slug, "manager");
+  const hidden = { orgSlug: slug, membershipId: member.membershipId };
   const timezone = context.organization.timezone;
   const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: timezone });
   const status = member.accountStatus !== "active" ? { label: "Paused", tone: "warning" as const } : (STATUS[member.membershipStatus] ?? { label: member.membershipStatus, tone: "neutral" as const });
@@ -73,7 +78,16 @@ export async function MemberScreen({ slug, membershipId }: { slug: string; membe
                 <dt>Email Address</dt>
                 <dd>{member.email}</dd>
               </div>
-              {member.phone && !member.canEditPhone ? (
+              {member.pendingEmail ? (
+                <div>
+                  <dt>New Email</dt>
+                  <dd className="dw-inline">
+                    {member.pendingEmail.newEmail}
+                    <CancelEmailChangeButton action={cancelMemberEmailChangeAction} hidden={{ ...hidden, changeId: member.pendingEmail.id }} label="Cancel New Email" />
+                  </dd>
+                </div>
+              ) : null}
+              {member.phone ? (
                 <div>
                   <dt>Phone</dt>
                   <dd>{formatPhone(member.phone)}</dd>
@@ -90,7 +104,16 @@ export async function MemberScreen({ slug, membershipId }: { slug: string; membe
                 <dd>{member.lastSignInAt ? dateFormat.format(member.lastSignInAt) : "Never"}</dd>
               </div>
             </dl>
-            {member.canEditPhone ? <MemberPhoneForm orgSlug={slug} membershipId={member.membershipId} phone={member.phone} /> : null}
+            {member.canEditPhone ? (
+              <Disclosure label="Edit">
+                <MemberDetailsForm orgSlug={slug} membershipId={member.membershipId} phone={member.phone} name={member.canEditProfile ? member.displayName : null} />
+              </Disclosure>
+            ) : null}
+            {member.canEditProfile && canSendEmailChangeLinks() ? (
+              <Disclosure label="Change Email">
+                <ChangeEmailForm action={changeMemberEmailAction} hidden={hidden} idPrefix="member" withPassword={false} />
+              </Disclosure>
+            ) : null}
             {member.canSuspend ? <MemberStatusButton orgSlug={slug} membershipId={member.membershipId} status="suspended" /> : null}
             {member.canReactivate ? <MemberStatusButton orgSlug={slug} membershipId={member.membershipId} status="active" /> : null}
           </div>

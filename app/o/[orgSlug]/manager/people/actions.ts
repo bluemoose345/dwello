@@ -8,7 +8,10 @@ import { createInvitation, invitationEmail, recordInvitationEmailed, renewInvita
 import { sendEmail } from "@/modules/email/outgoing";
 import { publicAppUrl } from "@/modules/google/service";
 import { invitationPath } from "@/modules/identity/invitation-tokens";
-import { addMemberAccess, removeMemberAccess, setMemberPhone, setMemberStatus, type MemberChangeResult } from "@/modules/identity/members";
+import { addMemberAccess, removeMemberAccess, setMemberStatus, type MemberChangeResult } from "@/modules/identity/members";
+import { saveMemberDetails } from "@/modules/identity/member-profile";
+import { cancelEmailChange, requestMemberEmailChange } from "@/modules/identity/email-change";
+import { canSendEmailChangeLinks, deliverEmailChangeLink, type EmailChangeState } from "@/app/account/email-link";
 
 export interface InviteFormValues {
   email: string;
@@ -177,6 +180,41 @@ export async function setMemberStatusAction(_previous: MemberChangeState, formDa
   return memberChange(formData, (context, membershipId) => inWorkspace(context, (tx) => setMemberStatus(tx, context, { membershipId, status })));
 }
 
-export async function setMemberPhoneAction(_previous: MemberChangeState, formData: FormData): Promise<MemberChangeState> {
-  return memberChange(formData, (context, membershipId) => inWorkspace(context, (tx) => setMemberPhone(tx, context, { membershipId, phone: text(formData, "phone", 40) })));
+/** Name (when the form has it) and phone. */
+export async function saveMemberDetailsAction(_previous: MemberChangeState, formData: FormData): Promise<MemberChangeState> {
+  const displayName = formData.has("displayName") ? text(formData, "displayName", 200) : undefined;
+  return memberChange(formData, (context, membershipId) =>
+    inWorkspace(context, (tx) => saveMemberDetails(tx, context, { membershipId, phone: text(formData, "phone", 40), displayName })),
+  );
+}
+
+/** Emails a link to the member's new address; their address changes when they use it. */
+export async function changeMemberEmailAction(_previous: EmailChangeState, formData: FormData): Promise<EmailChangeState> {
+  const context = await managerContext(formData);
+  if (!canSendEmailChangeLinks()) return { error: "Email isn't set up." };
+  try {
+    const request = await inWorkspace(context, (tx) =>
+      requestMemberEmailChange(tx, context, { membershipId: text(formData, "membershipId", 64), newEmail: text(formData, "newEmail", 320) }),
+    );
+    if (!request.ok) return { error: request.error.message };
+    const state = await deliverEmailChangeLink(context, request);
+    refresh();
+    return state;
+  } catch (error) {
+    if (error instanceof AppError && error.status < 500) return { error: error.message };
+    throw error;
+  }
+}
+
+export async function cancelMemberEmailChangeAction(_previous: EmailChangeState, formData: FormData): Promise<EmailChangeState> {
+  const context = await managerContext(formData);
+  try {
+    const result = await inWorkspace(context, (tx) => cancelEmailChange(tx, context, text(formData, "changeId", 64)));
+    if (!result.ok) return { error: result.error.message };
+    refresh();
+    return { done: Date.now() };
+  } catch (error) {
+    if (error instanceof AppError && error.status < 500) return { error: error.message };
+    throw error;
+  }
 }
