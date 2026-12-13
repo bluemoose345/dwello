@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { FileText, Paperclip, X } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
 import { shrinkImage } from "@/components/ui/shrink-image";
-import { MAX_DOCUMENT_BYTES, formatBytes } from "@/modules/documents/labels";
+import { MAX_DOCUMENT_BYTES } from "@/modules/documents/labels";
 
 /**
  * Single-file chooser for documents: PDFs as they are, images shrunk in the
@@ -73,7 +73,7 @@ export function DocumentPicker({
             <FileText size={16} aria-hidden="true" />
           </span>
           <span className="dw-document__name">
-            {file.name} <span className="dw-muted">{formatBytes(file.size)}</span>
+            {file.name}
           </span>
           <button type="button" className="dw-button dw-button--quiet dw-button--small" aria-label="Remove File" onClick={() => setFile(null)}>
             <X size={14} aria-hidden="true" />

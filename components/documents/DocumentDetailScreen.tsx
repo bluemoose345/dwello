@@ -1,15 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { FileUp, Files, History, Link2, Share2 } from "lucide-react";
-import { ArchiveDocumentButton, NewVersionForm, SharingButton } from "@/components/documents/DocumentForms";
+import { FileUp, Files, FolderInput, History, Link2, Share2 } from "lucide-react";
+import { ArchiveDocumentButton, MoveDocumentForm, NewVersionForm, SharingButton } from "@/components/documents/DocumentForms";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { portalBase } from "@/components/shell/PortalLayout";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { DataTable } from "@/components/ui/DataTable";
 import { inWorkspace, requirePortal } from "@/server/auth/workspace";
-import { DOCUMENT_CATEGORY_LABELS, filePath, formatBytes } from "@/modules/documents/labels";
-import { getDocument, type DocumentLinkView, type DocumentVersionView } from "@/modules/documents/service";
+import { DOCUMENT_CATEGORY_LABELS, filePath } from "@/modules/documents/labels";
+import { canFileOrganizationWide, documentLocations, getDocument, type DocumentLinkView, type DocumentVersionView } from "@/modules/documents/service";
 
 const LINK_KIND_LABELS: Record<DocumentLinkView["kind"], string> = {
   work_order: "Work Order",
@@ -34,8 +34,12 @@ function linkHref(base: string, link: DocumentLinkView): string {
 /** One document (manager portal): versions, sharing, the records it supports, and archive. */
 export async function DocumentDetailScreen({ slug, documentId }: { slug: string; documentId: string }) {
   const { context } = await requirePortal(slug, "manager");
-  const document = await inWorkspace(context, (tx) => getDocument(tx, context, documentId));
-  if (!document) notFound();
+  const data = await inWorkspace(context, async (tx) => {
+    const document = await getDocument(tx, context, documentId);
+    return document ? { document, locations: document.canMove ? await documentLocations(tx, context) : [] } : null;
+  });
+  if (!data) notFound();
+  const { document, locations } = data;
   const base = portalBase(slug, "manager");
   const dateTime = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: context.organization.timezone });
   const place = document.propertyName ? [document.propertyName, document.unitNumber].filter(Boolean).join(" · ") : null;
@@ -75,7 +79,7 @@ export async function DocumentDetailScreen({ slug, documentId }: { slug: string;
                     </>
                   ),
                 },
-                { key: "file", header: "File", render: (version) => [version.fileName, formatBytes(version.byteSize)].filter(Boolean).join(" · ") },
+                { key: "file", header: "File", render: (version) => version.fileName ?? "–" },
                 { key: "by", header: "Uploaded", render: (version) => [version.uploadedByName, dateTime.format(version.createdAt)].filter(Boolean).join(" · ") },
                 {
                   key: "download",
@@ -125,7 +129,7 @@ export async function DocumentDetailScreen({ slug, documentId }: { slug: string;
                 {document.unitId ? (
                   <li className="dw-between">
                     <span className="dw-inline">
-                      Tenant {document.sharedWithTenants ? <Badge tone="info">Shared</Badge> : null}
+                      {document.household ?? "Tenant"} {document.sharedWithTenants ? <Badge tone="info">Shared</Badge> : null}
                     </span>
                     {document.canManage && document.canShareWithTenants ? (
                       <SharingButton orgSlug={slug} documentId={document.id} audience="tenants" shared={document.sharedWithTenants} />
@@ -133,6 +137,19 @@ export async function DocumentDetailScreen({ slug, documentId }: { slug: string;
                   </li>
                 ) : null}
               </ul>
+            </Card>
+          ) : null}
+          {document.canMove ? (
+            <Card title="Move" icon={<FolderInput size={16} aria-hidden="true" />}>
+              <MoveDocumentForm
+                key={document.rowVersion}
+                orgSlug={slug}
+                documentId={document.id}
+                rowVersion={document.rowVersion}
+                current={document.unitId ? `u:${document.unitId}` : document.propertyId ? `p:${document.propertyId}` : ""}
+                locations={locations}
+                organizationWide={canFileOrganizationWide(context)}
+              />
             </Card>
           ) : null}
           {document.links.length > 0 ? (
