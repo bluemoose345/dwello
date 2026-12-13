@@ -1,7 +1,7 @@
 import { CalendarDays, Mail, UserRound } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { portalBase } from "@/components/shell/PortalLayout";
-import { DailyEmailButton, DisconnectGoogleButton, SyncNowButton } from "@/components/account/GoogleButtons";
+import { DailyEmailButton, DisconnectGoogleButton, SyncNowButton, TestEmailButton } from "@/components/account/GoogleButtons";
 import { NameForm } from "@/components/account/NameForm";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
@@ -85,19 +85,22 @@ export async function AccountScreen({ slug, portal, outcome }: { slug: string; p
         </Card>
         {route ? (
           <Card title="Email" icon={<Mail size={16} aria-hidden="true" />}>
-            <dl className="dw-details">
-              <div>
-                <dt>Sends From</dt>
-                <dd>{route === "gmail" ? "Gmail" : APP_NAME}</dd>
-              </div>
-              <div>
-                <dt>Daily Email</dt>
-                <dd className="dw-inline">
-                  <OnOff on={dailyEmail} />
-                  <DailyEmailButton enabled={dailyEmail} />
-                </dd>
-              </div>
-            </dl>
+            <div className="dw-stack">
+              <dl className="dw-details">
+                <div>
+                  <dt>Sends From</dt>
+                  <dd>{route === "gmail" ? "Gmail" : APP_NAME}</dd>
+                </div>
+                <div>
+                  <dt>Daily Email</dt>
+                  <dd className="dw-inline">
+                    <OnOff on={dailyEmail} />
+                    <DailyEmailButton enabled={dailyEmail} />
+                  </dd>
+                </div>
+              </dl>
+              <TestEmailButton slug={slug} />
+            </div>
           </Card>
         ) : null}
       </div>

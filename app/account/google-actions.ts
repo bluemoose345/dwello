@@ -2,6 +2,8 @@
 
 import { refresh } from "next/cache";
 import { getCurrentUser } from "@/server/auth/current-user";
+import { getWorkspaceAccess } from "@/server/auth/workspace";
+import { sendTestEmail } from "@/modules/email/outgoing";
 import { setEmailDigest } from "@/modules/google/digest";
 import { disconnectGoogle, googleDeps, syncCalendar } from "@/modules/google/service";
 
@@ -31,4 +33,18 @@ export async function setDailyEmailAction(formData: FormData): Promise<void> {
   if (!user) return;
   await setEmailDigest(user.id, formData.get("enabled") === "on");
   refresh();
+}
+
+export interface TestEmailState {
+  sent?: number;
+  error?: string;
+}
+
+/** Emails the signed-in person at their own sign-in address only, from a workspace they belong to. */
+export async function sendTestEmailAction(_previous: TestEmailState, formData: FormData): Promise<TestEmailState> {
+  const slug = formData.get("orgSlug");
+  if (typeof slug !== "string" || !slug || slug.length > 63) return { error: "Email not sent. Try again." };
+  const { context } = await getWorkspaceAccess(slug);
+  const outcome = await sendTestEmail(context.userId, context.organization.id);
+  return outcome.ok ? { sent: Date.now() } : { error: outcome.error };
 }

@@ -4,7 +4,7 @@ import type { Pool } from "pg";
 import type { Database } from "@/server/db/client";
 import { withSchedulerScope } from "@/server/db/scope";
 import { resendConfig } from "@/server/email/resend";
-import { canSendEmail, emailRoute, sendEmail, type EmailDeps } from "@/modules/email/outgoing";
+import { canSendEmail, emailRoute, sendEmail, sendTestEmail, type EmailDeps } from "@/modules/email/outgoing";
 import { dailyEmailEnabled, sendDigest, setEmailDigest } from "@/modules/google/digest";
 import { TEST_DATABASE_URL, addMember, assignRole, createOrganization, createTestDatabase, createUser } from "@/tests/support/db";
 
@@ -103,5 +103,33 @@ describeDb("email through Resend for people without Google", () => {
     expect(await sendDigest(ids.admin, off, db)).toBe("skipped");
     expect(await setEmailDigest(ids.admin, false, db, off)).toBe(true);
     expect(await dailyEmailEnabled(ids.admin, db)).toBe(false);
+  });
+
+  it("sends a test email only to the person's own address, once every few minutes", async () => {
+    const other = await createUser(db, "Other Person");
+    await assignRole(db, ids.org, await addMember(db, ids.org, other), "org_admin");
+    expect(await sendTestEmail(ids.admin, ids.org, off, db)).toEqual({ ok: false, error: "Email isn't set up." });
+
+    // A failed send doesn't use up the person's test.
+    status = 500;
+    expect(await sendTestEmail(ids.admin, ids.org, deps, db)).toEqual({ ok: false, error: "Email not sent. Try again." });
+    status = 200;
+
+    const before = sent.length;
+    expect(await sendTestEmail(ids.admin, ids.org, deps, db)).toEqual({ ok: true });
+    expect(sent.length).toBe(before + 1);
+    const message = sent.at(-1)!;
+    expect(message.body.to).toEqual([`Rae Resend <${message.body.reply_to}>`]);
+    expect(message.body.subject).toBe("Dwellorz Test");
+
+    expect(await sendTestEmail(ids.admin, ids.org, deps, db)).toEqual({ ok: false, error: "Wait a few minutes, then try again." });
+    expect(sent.length).toBe(before + 1);
+    // Someone else's limit is their own.
+    expect(await sendTestEmail(other, ids.org, deps, db)).toEqual({ ok: true });
+    expect(sent.at(-1)!.body.to[0]).toContain("Other Person");
+
+    const logged = await db.execute<{ outcome: string }>(sql`
+      select outcome from audit.audit_logs where organization_id = ${ids.org}::uuid and actor_user_id = ${ids.admin}::uuid and action = 'email.test_sent' order by occurred_at`);
+    expect(logged.rows.map((row) => row.outcome)).toEqual(["failure", "success"]);
   });
 });

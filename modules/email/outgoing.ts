@@ -2,10 +2,12 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/server/db/client";
 import { withScope } from "@/server/db/scope";
+import { recordAudit } from "@/server/audit/record";
 import { ResendError, resendConfig, sendWithResend, type ResendConfig } from "@/server/email/resend";
 import { headerText } from "@/server/google/mime";
 import { canSendGmail, sendAsUser, type OutgoingEmail, type SendOutcome } from "@/modules/google/mail";
 import { googleDeps, type GoogleDeps } from "@/modules/google/service";
+import { APP_NAME } from "@/server/config/brand";
 
 /**
  * Every email a person sends from Dwello (spec 10), only on their own click or
@@ -74,4 +76,38 @@ export async function sendEmail(userId: string, email: OutgoingEmail, deps: Emai
     console.error("email: not sent through Resend", { status: error instanceof ResendError ? error.status : null });
     return { ok: false, error: "Email not sent. Try again." };
   }
+}
+
+/** One test email per person every few minutes, so the shared daily sending limit can't be used up. */
+export const TEST_EMAIL_MINUTES = 5;
+const TEST_EMAIL_ACTION = "email.test_sent";
+
+/**
+ * Send Test on the Account page: a short email to the person's own sign-in
+ * address, by the same route as their other emails. Nobody else is emailed.
+ * Each send is in the workspace's audit log, which also sets the limit.
+ */
+export async function sendTestEmail(userId: string, organizationId: string, deps: EmailDeps = emailDeps(), database?: Database): Promise<SendOutcome> {
+  if (!(await emailRoute(userId, deps, database))) return { ok: false, error: "Email isn't set up." };
+  const own = await ownAddress(userId, database);
+  if (!own) return { ok: false, error: "Email not sent. Try again." };
+  const recent = await withScope(
+    { userId, organizationId },
+    (tx) =>
+      tx.execute(sql`
+        select 1 from audit.audit_logs
+        where organization_id = ${organizationId}::uuid and actor_user_id = ${userId}::uuid and action = ${TEST_EMAIL_ACTION} and outcome = 'success'
+          and occurred_at > now() - make_interval(mins => ${TEST_EMAIL_MINUTES})
+        limit 1`),
+    database,
+  );
+  if (recent.rows.length > 0) return { ok: false, error: "Wait a few minutes, then try again." };
+  const sent = await sendEmail(userId, { to: own.email, toName: own.name, subject: `${APP_NAME} Test`, text: `Email from ${APP_NAME} is working.` }, deps, database);
+  // Only a sent test counts against the limit.
+  await withScope(
+    { userId, organizationId },
+    (tx) => recordAudit(tx, { organizationId, actorUserId: userId, action: TEST_EMAIL_ACTION, resourceType: "user", resourceId: userId, outcome: sent.ok ? "success" : "failure" }),
+    database,
+  );
+  return sent;
 }
