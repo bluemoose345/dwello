@@ -36,7 +36,7 @@ export function ChangeOrdersCard({
               {
                 key: "approval",
                 header: "Approval",
-                render: (change) => (change.approvalId ? <Link href={`${basePath}/approvals/${change.approvalId}`}>{change.approvalReference}</Link> : "–"),
+                render: (change) => (change.approvalId ? <Link href={`${basePath}/approvals/${change.approvalId}`}>View</Link> : "–"),
               },
               { key: "status", header: "Status", render: (change) => <ApprovalStatusBadge status={change.status} /> },
             ]}

@@ -18,6 +18,7 @@ import { ACTIVE_ASSIGNMENT_STATUSES, OPEN_WORK_ORDER_STATUSES } from "@/modules/
 import { staffOnLog } from "@/modules/messaging/contact-log";
 import { generateOccurrences } from "@/modules/preventive/service";
 import { formatWindow } from "@/components/maintenance/format";
+import { withoutApprovalNumber } from "@/modules/finance/labels";
 
 /**
  * Basic automation (spec 11): a daily sweep of built-in reminder rules. The
@@ -189,8 +190,8 @@ async function pendingApprovals(tx: Transaction, { context, days, now }: RuleInp
   const filter = propertyFilter(context, "approval.decide");
   if (!filter.all && filter.propertyIds.size === 0) return [];
   const scope = filter.all ? sql`true` : sql`w.property_id = any(${uuidArray(filter.propertyIds)}::uuid[])`;
-  const result = await tx.execute<{ id: string; reference: string; title: string; property_id: string }>(sql`
-    select a.id, a.reference, w.title, w.property_id from finance.approval_requests a
+  const result = await tx.execute<{ id: string; title: string; property_id: string }>(sql`
+    select a.id, w.title, w.property_id from finance.approval_requests a
     join maintenance.work_orders w on w.id = a.work_order_id
     where a.status = 'pending' and a.requested_at <= ${now.toISOString()}::timestamptz - make_interval(days => ${days}::int) and ${scope}
     order by a.requested_at limit ${PER_RULE}`);
@@ -200,10 +201,10 @@ async function pendingApprovals(tx: Transaction, { context, days, now }: RuleInp
       rule: "pending_approvals",
       resourceId: row.id,
       dueKey: "",
-      label: row.reference,
+      label: row.title,
       portal: accessBasis(context, "approval.decide", { kind: "property", propertyId: row.property_id }) === "staff" ? "manager" : "landlord",
       title: "Approval Waiting",
-      detail: `${row.reference} · ${row.title}`,
+      detail: row.title,
       target: { type: "approval_request", id: row.id },
     }));
 }
@@ -494,7 +495,7 @@ export async function reminderHistory(tx: Transaction, context: AccessContext, l
     left join identity.user_profiles up on up.user_id = r.recipient_user_id
     order by r.sent_at desc, r.id
     limit ${Math.min(Math.max(limit, 1), 200)}`);
-  return result.rows.map((row) => ({ id: row.id, sentAt: new Date(row.sent_at), rule: row.rule, label: row.label, recipientName: row.recipient_name }));
+  return result.rows.map((row) => ({ id: row.id, sentAt: new Date(row.sent_at), rule: row.rule, label: withoutApprovalNumber(row.label), recipientName: row.recipient_name }));
 }
 
 /** Records that someone ran the sweep by hand. */

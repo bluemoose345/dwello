@@ -42,7 +42,7 @@ export async function ApprovalDetailScreen({ slug, portal, approvalId }: { slug:
     <>
       <PageHeader
         title={approval.workOrderTitle}
-        breadcrumbs={[{ label: "Dashboard", href: base }, { label: "Approvals", href: `${base}/approvals` }, { label: approval.reference }]}
+        breadcrumbs={[{ label: "Dashboard", href: base }, { label: "Approvals", href: `${base}/approvals` }, { label: approval.workOrderTitle }]}
         actions={<ApprovalStatusBadge status={approval.status} />}
       />
       <div className="dw-grid dw-grid--main-aside">

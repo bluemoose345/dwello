@@ -1,5 +1,12 @@
+import { withoutApprovalNumber } from "@/modules/finance/labels";
 import { PRIORITY_LABELS, WORK_ORDER_STATUS_LABELS, label } from "@/modules/maintenance/labels";
 import type { WorkOrderEventView } from "@/modules/maintenance/work-orders";
+
+/** "Approved · $800.00", or just "Approved" when there is nothing after it (older entries also named the approval number). */
+function approvalTitle(heading: string, value: string | null): string {
+  const rest = withoutApprovalNumber(value ?? "");
+  return rest ? `${heading} · ${rest}` : heading;
+}
 
 /** Title Case heading for one work order timeline entry (manager and landlord portals). */
 export function eventTitle(event: WorkOrderEventView): string {
@@ -27,15 +34,15 @@ export function eventTitle(event: WorkOrderEventView): string {
     case "authorized":
       return event.toValue ? `Authorized · ${event.toValue}` : "Authorized";
     case "approval_requested":
-      return `Approval Requested · ${event.toValue ?? ""}`;
+      return approvalTitle("Approval Requested", event.toValue);
     case "approval_approved":
-      return `Approved · ${event.toValue ?? ""}`;
+      return approvalTitle("Approved", event.toValue);
     case "approval_declined":
-      return `Approval Declined · ${event.toValue ?? ""}`;
+      return approvalTitle("Approval Declined", event.toValue);
     case "approval_info_requested":
-      return `Question · ${event.toValue ?? ""}`;
+      return approvalTitle("Question", event.toValue);
     case "approval_withdrawn":
-      return `Approval Withdrawn · ${event.toValue ?? ""}`;
+      return approvalTitle("Approval Withdrawn", event.toValue);
     case "change_order_added":
       return `Change Added · ${event.toValue ?? ""}`;
     case "invoice_recorded":
