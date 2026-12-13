@@ -20,8 +20,10 @@ import {
   addDocumentVersion,
   createDocument,
   documentFileAccess,
+  documentLocations,
   getDocument,
   listDocuments,
+  moveDocument,
   setDocumentArchived,
   setDocumentSharing,
   type DocumentViewer,
@@ -252,6 +254,108 @@ describeDb("documents", () => {
     expect(await titles(ids.neighbour, "tenants", { target: { kind: "inspection", id: inspection.id } })).toEqual([]);
     expect(await titles(ids.landlord, "owners", { target: { kind: "inspection", id: inspection.id } })).toEqual([]);
     await expect(create({ target: { kind: "inspection", id: inspection.id } }, lease, ids.otherPm)).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("names the household on the upload choices and on the document", async () => {
+    const locations = await as(ids.admin, (tx, context) => documentLocations(tx, context));
+    expect(locations.find((option) => option.value === `u:${ids.unitA1}`)?.household).toBe("Document Tenant");
+    expect(locations.find((option) => option.value === `u:${ids.unitA2}`)?.household).toBe("Document Neighbour");
+    expect(locations.find((option) => option.value === `p:${ids.propA}`)?.household).toBeUndefined();
+
+    const { id } = await create({ title: "Named Lease", category: "lease", location: `u:${ids.unitA1}` });
+    expect((await detail(id))!).toMatchObject({ household: "Document Tenant", canShareWithTenants: true, sharedWithTenants: false, canMove: true });
+    const onProperty = await create({ title: "Named Property Doc", location: `p:${ids.propA}` });
+    expect((await detail(onProperty.id))!).toMatchObject({ household: null, canShareWithTenants: false });
+  });
+
+  it("moves a document without carrying its sharing to the new unit or property", async () => {
+    const { id } = await create({ title: "Misfiled Lease", category: "lease", location: `u:${ids.unitA1}`, shareWithTenants: true, shareWithOwners: true });
+    expect(await titles(ids.tenant, "tenants")).toContain("Misfiled Lease");
+    const move = async (location: string, userId = ids.pm) =>
+      as(userId, async (tx, context) => moveDocument(tx, context, { documentId: id, rowVersion: (await getDocument(tx, context, id))?.rowVersion ?? 1, location }));
+
+    await expect(move(`u:${ids.unitA2}`, ids.otherPm)).rejects.toMatchObject({ code: "not_found" });
+    await expect(move(`u:${ids.unitA2}`, ids.auditor)).rejects.toMatchObject({ code: "forbidden" });
+    await expect(move("p:not-a-uuid")).rejects.toMatchObject({ code: "validation_failed" });
+
+    await move(`u:${ids.unitA2}`);
+    let moved = (await detail(id))!;
+    expect(moved).toMatchObject({ unitId: ids.unitA2, sharedWithTenants: false, sharedWithOwners: true, household: "Document Neighbour" });
+    expect(await titles(ids.tenant, "tenants")).not.toContain("Misfiled Lease");
+    expect(await titles(ids.neighbour, "tenants")).not.toContain("Misfiled Lease");
+    expect(await fileFor(ids.tenant, moved.fileId)).toBeNull();
+    expect(await titles(ids.landlord, "owners")).toContain("Misfiled Lease");
+
+    await as(ids.pm, (tx, context) => setDocumentSharing(tx, context, { documentId: id, audience: "tenants", shared: true }));
+    expect(await titles(ids.neighbour, "tenants")).toContain("Misfiled Lease");
+    expect(await titles(ids.tenant, "tenants")).not.toContain("Misfiled Lease");
+
+    await move(`p:${ids.propB}`, ids.admin);
+    moved = (await detail(id))!;
+    expect(moved).toMatchObject({ propertyId: ids.propB, unitId: null, sharedWithTenants: false, sharedWithOwners: false });
+    expect(await titles(ids.neighbour, "tenants")).not.toContain("Misfiled Lease");
+    expect(await titles(ids.landlord, "owners")).not.toContain("Misfiled Lease");
+    expect(await titles(ids.otherLandlord, "owners")).not.toContain("Misfiled Lease");
+    await expect(move(`u:${ids.unitA1}`)).rejects.toMatchObject({ code: "not_found" });
+
+    const workOrderDoc = (await list(ids.admin, "staff")).find((item) => item.title === "Plumber Report")!;
+    expect((await detail(workOrderDoc.id))!.canMove).toBe(false);
+    await expect(
+      as(ids.admin, (tx, context) => moveDocument(tx, context, { documentId: workOrderDoc.id, rowVersion: 1, location: `u:${ids.unitA2}` })),
+    ).rejects.toMatchObject({ code: expect.stringMatching(/conflict/) });
+  });
+
+  it("refuses a tenant grant for another unit's household and a move under an active grant, even without the app", async () => {
+    const { id } = await create({ title: "Unit 2 Notice", location: `u:${ids.unitA2}` });
+    const [tenantHome] = await db.select({ id: occupancies.id }).from(occupancies).where(eq(occupancies.unitId, ids.unitA1));
+    await expect(
+      db.execute(sql`insert into documents.document_access_grants (organization_id, document_id, audience, occupancy_id) values (${ids.org}::uuid, ${id}::uuid, 'tenants', ${tenantHome!.id}::uuid)`),
+    ).rejects.toMatchObject({ cause: { code: "23514" } });
+
+    await as(ids.pm, (tx, context) => setDocumentSharing(tx, context, { documentId: id, audience: "tenants", shared: true }));
+    await expect(db.execute(sql`update documents.documents set unit_id = ${ids.unitA1}::uuid where id = ${id}::uuid`)).rejects.toMatchObject({ cause: { code: "23514" } });
+  });
+
+  it("lets a landlord or tenant read only document rows shared with them, even with a raw query", async () => {
+    const raw = (userId: string) => as(userId, async (tx) => (await tx.execute<{ title: string }>(sql`select d.title from documents.documents d`)).rows.map((row) => row.title));
+    const rawVersions = (userId: string) => as(userId, async (tx) => (await tx.execute<{ n: number }>(sql`select count(*)::int as n from documents.document_versions`)).rows[0]!.n);
+    const rawGrants = (userId: string) => as(userId, async (tx) => (await tx.execute<{ n: number }>(sql`select count(*)::int as n from documents.document_access_grants`)).rows[0]!.n);
+    const mine = await create({ title: "Tenant Only Lease", category: "lease", location: `u:${ids.unitA1}`, shareWithTenants: true });
+
+    const everything = await raw(ids.admin);
+    expect(everything).toEqual(expect.arrayContaining(["Tenant Only Lease", "Unit 2 Notice", "Company Policy", "Boiler Warranty"]));
+    expect((await raw(ids.pm)).length).toBe(everything.length);
+
+    const tenantRows = await raw(ids.tenant);
+    expect(tenantRows).toContain("Tenant Only Lease");
+    expect(tenantRows).not.toContain("Unit 2 Notice");
+    expect(tenantRows).not.toContain("Boiler Warranty");
+    expect(tenantRows).not.toContain("Company Policy");
+    expect(await raw(ids.neighbour)).not.toContain("Tenant Only Lease");
+    expect(await rawVersions(ids.tenant)).toBe(tenantRows.length);
+    expect(await rawGrants(ids.neighbour)).toBeLessThan(await rawGrants(ids.admin));
+
+    const landlordRows = await raw(ids.landlord);
+    expect(landlordRows).not.toContain("Tenant Only Lease");
+    expect(landlordRows).not.toContain("Company Policy");
+    expect(landlordRows).toContain("Boiler Manual");
+    expect(await raw(ids.otherLandlord)).not.toContain("Boiler Manual");
+
+    expect((await detail(mine.id))!.household).toBe("Document Tenant");
+  });
+
+  it("shares an inspection report with the household it was for, never the next one", async () => {
+    const unit = await createUnit(db, ids.org, ids.propA, "5");
+    const leaving = await tenantOf(unit, "Leaving Tenant");
+    const template = await as(ids.admin, (tx, context) => createTemplate(tx, context, { name: "Move Out", inspectionType: "move_out", checklist: "Kitchen:\nSink" }));
+    const inspection = await as(ids.admin, (tx, context) => scheduleInspection(tx, context, { templateId: template.id, location: `u:${unit}`, scheduledOn: "2026-01-05" }));
+    await db.execute(sql`update portfolio.occupancies set status = 'ended', ends_on = '2024-06-01' where unit_id = ${unit}::uuid`);
+    const arriving = await tenantOf(unit, "Arriving Tenant", "2024-06-01");
+
+    const report = await create({ title: "Move Out Report", category: "inspection", target: { kind: "inspection", id: inspection.id }, shareWithTenants: true }, lease, ids.pm);
+    expect((await detail(report.id))!).toMatchObject({ sharedWithTenants: true, household: "Leaving Tenant" });
+    expect(await titles(arriving, "tenants")).not.toContain("Move Out Report");
+    expect(await titles(leaving, "tenants")).not.toContain("Move Out Report");
   });
 
   it("keeps versions and links insert-only and never lets the app role delete", async () => {

@@ -45,6 +45,9 @@
   --dwello-shadow-lg: 0 12px 34px rgb(12 39 61 / 12%);
 
   --dwello-sidebar-width: 248px;
+  /* The logo row and the first line of every page (breadcrumbs, or the title) share this top and height. */
+  --dwello-shell-top: 22px;
+  --dwello-brand-size: 36px;
   --dwello-space-1: 4px;
   --dwello-space-2: 8px;
   --dwello-space-3: 12px;
@@ -134,7 +137,7 @@ svg {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  padding: 22px 14px 14px;
+  padding: var(--dwello-shell-top) 14px 14px;
   color: #fff;
   background: linear-gradient(180deg, var(--dwello-navy-950), var(--dwello-navy-900));
 }
@@ -153,9 +156,9 @@ svg {
 
 .dw-brand__mark {
   display: grid;
-  width: 36px;
-  height: 36px;
-  flex: 0 0 36px;
+  width: var(--dwello-brand-size);
+  height: var(--dwello-brand-size);
+  flex: 0 0 var(--dwello-brand-size);
   place-items: center;
   border: 2px solid rgb(255 255 255 / 88%);
   border-radius: 10px;
@@ -409,7 +412,7 @@ svg {
 
 .dw-main {
   min-width: 0;
-  padding: 24px 28px 32px;
+  padding: var(--dwello-shell-top) 28px 32px;
 }
 
 .dw-page {
@@ -424,7 +427,7 @@ svg {
   align-items: flex-start;
   justify-content: space-between;
   gap: 18px;
-  padding: 12px 0 2px;
+  padding: 0 0 2px;
 }
 
 .dw-page-header__content {
@@ -433,10 +436,10 @@ svg {
 
 .dw-breadcrumbs {
   display: flex;
+  min-height: var(--dwello-brand-size);
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-bottom: 8px;
   color: var(--dwello-muted);
   font-size: 12px;
 }
@@ -449,6 +452,11 @@ svg {
   font-weight: 800;
   letter-spacing: -0.8px;
   line-height: 1.2;
+}
+
+/* A page with no breadcrumbs: its title's first line sits level with the logo */
+.dw-page-header__content > .dw-page-title:first-child {
+  line-height: var(--dwello-brand-size);
 }
 
 .dw-page-subtitle {
@@ -2045,6 +2053,15 @@ a.dw-notice:hover {
 
   .dw-main {
     padding: 14px 14px 24px;
+  }
+
+  .dw-breadcrumbs {
+    min-height: 0;
+    margin-bottom: 8px;
+  }
+
+  .dw-page-header__content > .dw-page-title:first-child {
+    line-height: 1.2;
   }
 
   .dw-page-header {

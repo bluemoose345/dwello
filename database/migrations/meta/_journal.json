@@ -516,15 +516,22 @@
     {
       "idx": 73,
       "version": "7",
-      "when": 1797170765025,
-      "tag": "0073_email_changes",
+      "when": 1797170888914,
+      "tag": "0073_document_tenant_scope",
       "breakpoints": true
     },
     {
       "idx": 74,
       "version": "7",
-      "when": 1797170766396,
-      "tag": "0074_email_changes_security",
+      "when": 1797171503973,
+      "tag": "0074_email_changes",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1797171505118,
+      "tag": "0075_email_changes_security",
       "breakpoints": true
     }
   ]

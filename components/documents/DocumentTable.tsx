@@ -2,7 +2,7 @@ import Link from "next/link";
 import { formatDay } from "@/components/maintenance/WorkOrderTable";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import { DOCUMENT_CATEGORY_LABELS, filePath, formatBytes } from "@/modules/documents/labels";
+import { DOCUMENT_CATEGORY_LABELS, filePath } from "@/modules/documents/labels";
 import type { DocumentListItem } from "@/modules/documents/service";
 
 /**
@@ -38,11 +38,7 @@ export function DocumentTable({
               {item.title}
             </a>
           )}
-          <span className="dw-table__secondary">
-            {[item.contentType === "application/pdf" ? "PDF" : "Image", formatBytes(item.byteSize), item.currentVersion > 1 ? `Version ${item.currentVersion}` : null]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
+          {item.currentVersion > 1 ? <span className="dw-table__secondary">{`Version ${item.currentVersion}`}</span> : null}
         </>
       ),
     },

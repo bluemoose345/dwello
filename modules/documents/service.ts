@@ -70,14 +70,20 @@ export interface DocumentDetail extends DocumentListItem {
   versions: DocumentVersionView[];
   links: DocumentLinkView[];
   canManage: boolean;
-  /** Whether the unit has a current household to share with. */
+  /** Whether the unit has a household to share with. */
   canShareWithTenants: boolean;
+  /** The household it is shared with, or would be shared with: tenant names. */
+  household: string | null;
+  /** Staff may file it somewhere else (not archived, not filed against a record). */
+  canMove: boolean;
 }
 
 export interface DocumentLocation {
   /** "p:<property id>" or "u:<unit id>". */
   value: string;
   label: string;
+  /** Units: the current household's tenant names, when there is one. */
+  household?: string | null;
 }
 
 const TARGET_COLUMN: Record<DocumentTargetKind, SQL> = {
@@ -126,10 +132,19 @@ function ownerCondition(context: AccessContext): SQL {
   return sql`(d.archived_at is null and d.property_id = any(${uuidArray(filter.propertyIds)}::uuid[]) and ${activeGrant("owners")})`;
 }
 
+/**
+ * Tenants: a grant for one of their own current households, and that
+ * household's unit is the document's unit. A document filed on a neighbour's
+ * unit never shows, even if a grant points the wrong way.
+ */
 function tenantCondition(context: AccessContext): SQL {
   const holds = context.grants.some((grant) => grant.relationship === "occupancy" && grant.permissions.has("document.view"));
   if (!holds || context.occupancies.size === 0) return sql`false`;
-  return sql`(d.archived_at is null and ${activeGrant("tenants", sql`and g.occupancy_id = any(${uuidArray(context.occupancies.keys())}::uuid[])`)})`;
+  const homes = sql.join(
+    [...context.occupancies].map(([occupancyId, unitId]) => sql`(g.occupancy_id = ${occupancyId}::uuid and d.unit_id = ${unitId}::uuid)`),
+    sql` or `,
+  );
+  return sql`(d.archived_at is null and d.unit_id is not null and ${activeGrant("tenants", sql`and (${homes})`)})`;
 }
 
 function viewerCondition(context: AccessContext, viewer: DocumentViewer): SQL {
@@ -232,6 +247,33 @@ async function currentHousehold(tx: Transaction, context: AccessContext, unitId:
   return result.rows[0]?.id ?? null;
 }
 
+/** Tenant names of a household, primary contact first. */
+async function householdNames(tx: Transaction, occupancyId: string): Promise<string | null> {
+  const result = await tx.execute<{ names: string | null }>(sql`
+    select string_agg(pa.display_name, ', ' order by om.is_primary_contact desc, pa.display_name) as names
+    from portfolio.occupancy_members om join identity.parties pa on pa.id = om.party_id
+    where om.occupancy_id = ${occupancyId}::uuid`);
+  return result.rows[0]?.names ?? null;
+}
+
+/**
+ * The household a document is shared with when staff share it with the
+ * tenant: an inspection report goes to the household the inspection was
+ * for; anything else to the unit's current household.
+ */
+async function householdFor(tx: Transaction, context: AccessContext, placement: Placement): Promise<string | null> {
+  if (placement.occupancyId) return placement.occupancyId;
+  if (!placement.unitId) return null;
+  return currentHousehold(tx, context, placement.unitId);
+}
+
+async function linkedInspectionHousehold(tx: Transaction, documentId: string): Promise<string | null> {
+  const result = await tx.execute<{ occupancy_id: string }>(sql`
+    select i.occupancy_id from documents.document_links l join inspections.inspections i on i.id = l.inspection_id
+    where l.document_id = ${documentId}::uuid and i.occupancy_id is not null limit 1`);
+  return result.rows[0]?.occupancy_id ?? null;
+}
+
 /** A document for the manager portal, or null when the caller isn't staff on it. */
 export async function getDocument(tx: Transaction, context: AccessContext, documentId: string): Promise<DocumentDetail | null> {
   if (!isUuid(documentId)) return null;
@@ -300,6 +342,13 @@ export async function getDocument(tx: Transaction, context: AccessContext, docum
     if (link.model_id && holdsAsStaff(context, "asset.view")) linkViews.push({ kind: "model", id: link.model_id, workOrderId: null, label: link.label });
   }
 
+  const placement: Placement = { propertyId: row.property_id, unitId: row.unit_id, occupancyId: await linkedInspectionHousehold(tx, row.id) };
+  const sharedWith = await tx.execute<{ occupancy_id: string }>(sql`
+    select g.occupancy_id from documents.document_access_grants g
+    where g.document_id = ${row.id}::uuid and g.audience = 'tenants' and g.revoked_at is null`);
+  const household = row.unit_id ? (sharedWith.rows[0]?.occupancy_id ?? (await householdFor(tx, context, placement))) : null;
+  const canManage = staffOn(context, "document.manage", row.property_id);
+
   return {
     ...toListItem(row),
     unitId: row.unit_id,
@@ -315,15 +364,24 @@ export async function getDocument(tx: Transaction, context: AccessContext, docum
       createdAt: new Date(version.created_at),
     })),
     links: linkViews,
-    canManage: staffOn(context, "document.manage", row.property_id),
-    canShareWithTenants: row.unit_id !== null && (row.shared_tenants || (await currentHousehold(tx, context, row.unit_id)) !== null),
+    canManage,
+    canShareWithTenants: household !== null,
+    household: household ? await householdNames(tx, household) : null,
+    canMove: canManage && !row.archived && links.rows.length === 0,
   };
 }
 
 /** Properties and units the caller may file documents under, for the upload form. */
 export async function documentLocations(tx: Transaction, context: AccessContext): Promise<DocumentLocation[]> {
-  const result = await tx.execute<{ property_id: string; property_name: string; unit_id: string | null; unit_number: string | null }>(sql`
-    select p.id as property_id, p.name as property_name, u.id as unit_id, u.unit_number
+  const today = sql`(now() at time zone ${context.organization.timezone})::date`;
+  const result = await tx.execute<{ property_id: string; property_name: string; unit_id: string | null; unit_number: string | null; household: string | null }>(sql`
+    select p.id as property_id, p.name as property_name, u.id as unit_id, u.unit_number,
+      (select string_agg(pa.display_name, ', ' order by om.is_primary_contact desc, pa.display_name)
+        from portfolio.occupancy_members om join identity.parties pa on pa.id = om.party_id
+        where om.occupancy_id = (
+          select o.id from portfolio.occupancies o
+          where o.unit_id = u.id and o.status = 'active' and o.starts_on <= ${today} and (o.ends_on is null or o.ends_on > ${today})
+          order by o.starts_on desc limit 1)) as household
     from portfolio.properties p
     left join portfolio.units u on u.property_id = p.id and u.archived_at is null
     where p.archived_at is null
@@ -336,7 +394,7 @@ export async function documentLocations(tx: Transaction, context: AccessContext)
       seen.add(row.property_id);
       locations.push({ value: `p:${row.property_id}`, label: row.property_name });
     }
-    if (row.unit_id) locations.push({ value: `u:${row.unit_id}`, label: `${row.property_name} · ${row.unit_number}` });
+    if (row.unit_id) locations.push({ value: `u:${row.unit_id}`, label: `${row.property_name} · ${row.unit_number}`, household: row.household });
   }
   return locations;
 }
@@ -395,7 +453,8 @@ export async function documentFileAccess(tx: Transaction, context: AccessContext
 // Changes
 // ---------------------------------------------------------------------------
 
-type Placement = { propertyId: string | null; unitId: string | null };
+/** Where a document is filed; occupancyId is the household an inspection was for. */
+type Placement = { propertyId: string | null; unitId: string | null; occupancyId?: string | null };
 
 /** Where a document filed against a record belongs, after checking the caller may see that record as staff. */
 async function resolveTarget(tx: Transaction, context: AccessContext, target: DocumentTarget): Promise<Placement> {
@@ -428,11 +487,11 @@ async function resolveTarget(tx: Transaction, context: AccessContext, target: Do
     return { propertyId: row.property_id, unitId: row.unit_id };
   }
   if (target.kind === "inspection") {
-    const result = await tx.execute<{ property_id: string; unit_id: string | null }>(sql`
-      select i.property_id, i.unit_id from inspections.inspections i where i.id = ${target.id}::uuid`);
+    const result = await tx.execute<{ property_id: string; unit_id: string | null; occupancy_id: string | null }>(sql`
+      select i.property_id, i.unit_id, i.occupancy_id from inspections.inspections i where i.id = ${target.id}::uuid`);
     const row = result.rows[0];
     if (!row || !staffFor("inspection.view", row.property_id)) throw notFoundError();
-    return { propertyId: row.property_id, unitId: row.unit_id };
+    return { propertyId: row.property_id, unitId: row.unit_id, occupancyId: row.occupancy_id };
   }
   if (target.kind === "model") {
     // Models are organization-wide, so their documents are too.
@@ -485,7 +544,7 @@ async function grantAccess(tx: Transaction, context: AccessContext, documentId: 
   if (audience === "owners" && !placement.propertyId) throw validationFailed("Choose a property to share with the landlord.", { field: "location" });
   if (audience === "tenants") {
     if (!placement.unitId) throw validationFailed("Choose a unit to share with the tenant.", { field: "location" });
-    occupancyId = await currentHousehold(tx, context, placement.unitId);
+    occupancyId = await householdFor(tx, context, placement);
     if (!occupancyId) throw validationFailed("This unit has no tenant.", { field: "location" });
   }
   await tx.execute(sql`
@@ -612,7 +671,8 @@ export async function setDocumentSharing(tx: Transaction, context: AccessContext
   const grant = active.rows[0];
   if (input.shared === Boolean(grant)) return;
   if (input.shared) {
-    await grantAccess(tx, context, document.id, input.audience, { propertyId: document.property_id, unitId: document.unit_id });
+    const placement = { propertyId: document.property_id, unitId: document.unit_id, occupancyId: await linkedInspectionHousehold(tx, document.id) };
+    await grantAccess(tx, context, document.id, input.audience, placement);
   } else {
     await tx.execute(sql`
       update documents.document_access_grants set revoked_at = now(), revoked_by = ${context.userId}::uuid where id = ${grant!.id}::uuid`);
@@ -625,6 +685,55 @@ export async function setDocumentSharing(tx: Transaction, context: AccessContext
     resourceId: document.id,
     outcome: "success",
     details: { audience: input.audience },
+  });
+}
+
+const moveInput = z.object({ documentId: z.string().max(64), rowVersion: z.number().int().positive(), location: z.string().max(80) });
+
+/**
+ * Files a document under another property or unit. Sharing never follows it:
+ * a new unit stops the tenant grant (it named the old household) and a new
+ * property stops the owners grant, so staff share again on purpose.
+ * Documents filed against a record stay where the record is.
+ */
+export async function moveDocument(tx: Transaction, context: AccessContext, raw: unknown): Promise<void> {
+  const parsed = moveInput.safeParse(raw);
+  if (!parsed.success) throw validationFailed("Choose a property.", { field: "location" });
+  const input = parsed.data;
+  const document = await lockDocument(tx, context, input.documentId);
+  if (Number(document.row_version) !== input.rowVersion) throw versionConflict();
+  if (document.archived) throw new AppError("conflict", "Restore the document first.");
+  const linked = await tx.execute<{ id: string }>(sql`select l.id from documents.document_links l where l.document_id = ${document.id}::uuid limit 1`);
+  if (linked.rows[0]) throw new AppError("conflict", "This document stays with its record.");
+  const placement = await resolveLocation(tx, input.location);
+  if (!staffOn(context, "document.manage", placement.propertyId)) {
+    if (!staffOn(context, "document.view", placement.propertyId)) throw notFoundError();
+    throw forbidden();
+  }
+  if (placement.propertyId === document.property_id && placement.unitId === document.unit_id) return;
+
+  const stopped: DocumentAudience[] = [];
+  if (placement.unitId !== document.unit_id) stopped.push("tenants");
+  if (placement.propertyId !== document.property_id) stopped.push("owners");
+  const revoked = await tx.execute<{ audience: DocumentAudience }>(sql`
+    update documents.document_access_grants set revoked_at = now(), revoked_by = ${context.userId}::uuid
+    where document_id = ${document.id}::uuid and revoked_at is null and audience = any(${`{${stopped.join(",")}}`}::text[])
+    returning audience`);
+  await tx.execute(sql`
+    update documents.documents set property_id = ${placement.propertyId}::uuid, unit_id = ${placement.unitId}::uuid, updated_by = ${context.userId}::uuid
+    where id = ${document.id}::uuid`);
+  await recordAudit(tx, {
+    organizationId: context.organization.id,
+    actorUserId: context.userId,
+    action: "document.moved",
+    resourceType: "document",
+    resourceId: document.id,
+    outcome: "success",
+    details: {
+      from: { propertyId: document.property_id, unitId: document.unit_id },
+      to: { propertyId: placement.propertyId, unitId: placement.unitId },
+      stoppedSharing: revoked.rows.map((row) => row.audience),
+    },
   });
 }
 
