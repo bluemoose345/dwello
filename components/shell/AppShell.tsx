@@ -29,14 +29,13 @@ export interface AppShellProps {
 }
 
 /**
- * The one application shell for every portal: navy sidebar, sticky topbar and
- * page area, all from styles.css. Portals differ only in the nav items passed in.
- * The account menu sits top right with the signed-in name and role beside the
- * photo: in the topbar on wide screens, in the navy header on phones. The
- * workspace and portal show only to people who can switch between them.
+ * The one application shell for every portal: navy sidebar and page area, all
+ * from styles.css. Portals differ only in the nav items passed in. There is no
+ * top bar: the signed-in photo, name and role sit at the foot of the sidebar
+ * and open the account menu; on phones the photo sits beside the brand. The
+ * workspace and portal show in that menu only to people who can switch.
  */
 export function AppShell({ userName, photoUrl = null, roleLabel, workspaceName, portalLabel, nav, countsUrl, canSwitch = false, accountHref = null, children }: AppShellProps) {
-  const account = { name: userName, role: roleLabel, initials: initials(userName), photoUrl, canSwitch, accountHref };
   return (
     <div className="dw-app">
       <a className="dw-skip-link" href="#main-content">
@@ -44,22 +43,20 @@ export function AppShell({ userName, photoUrl = null, roleLabel, workspaceName, 
       </a>
       <div className="dw-shell">
         <aside className="dw-sidebar">
-          <div className="dw-sidebar__top">
-            <Brand />
-            <AccountMenu {...account} className="dw-account dw-account--sidebar" />
-          </div>
+          <Brand />
           <SidebarNav items={nav} label={`${portalLabel} Navigation`} countsUrl={countsUrl} />
+          <AccountMenu
+            name={userName}
+            role={roleLabel}
+            initials={initials(userName)}
+            photoUrl={photoUrl}
+            canSwitch={canSwitch}
+            workspaceName={workspaceName}
+            portalLabel={portalLabel}
+            accountHref={accountHref}
+          />
         </aside>
         <div className="dw-main">
-          <header className="dw-topbar">
-            {canSwitch ? (
-              <div className="dw-workspace-label">
-                <span className="dw-workspace-label__name">{workspaceName}</span>
-                <span className="dw-workspace-label__portal">{portalLabel} Portal</span>
-              </div>
-            ) : null}
-            <AccountMenu {...account} className="dw-account dw-account--topbar" />
-          </header>
           <main className="dw-page" id="main-content" tabIndex={-1}>
             {children}
           </main>
