@@ -5,8 +5,9 @@ import { recordAudit } from "@/server/audit/record";
 import { enqueueEvent } from "@/server/outbox/enqueue";
 import type { Transaction } from "@/server/db/scope";
 import { AppError, forbidden, notFoundError, validationFailed } from "@/server/http/errors";
-import { phoneDigits, validPhone } from "@/server/format/phone";
 import { accessScopeLabel } from "@/modules/identity/invitations";
+import { pendingEmailChange, type PendingEmailChange } from "@/modules/identity/email-change";
+import { loadMemberEditRights, saveMemberDetails } from "@/modules/identity/member-profile";
 import { grantRole, revokeRole } from "@/modules/identity/role-assignments";
 import { organizationMemberships, roleAssignments } from "@/modules/identity/schema";
 import { properties } from "@/modules/portfolio/schema";
@@ -39,6 +40,9 @@ export interface MemberDetail {
   linkedRecord: string | null;
   isYou: boolean;
   canEditPhone: boolean;
+  /** Name and email address (memberEditRights). */
+  canEditProfile: boolean;
+  pendingEmail: PendingEmailChange | null;
   grants: MemberGrantView[];
   addable: AddableRole[];
   properties: { id: string; name: string }[];
@@ -135,12 +139,15 @@ export async function getMemberDetail(tx: Transaction, context: AccessContext, m
   }
 
   const manage = !isYou && can(context, "membership.manage");
+  const rights = await loadMemberEditRights(tx, context, { membershipId: row.membership_id, userId: row.user_id, status: row.membership_status });
   return {
     membershipId: row.membership_id,
     displayName: row.display_name ?? row.email,
     email: row.email,
     phone: row.phone,
-    canEditPhone: row.membership_status !== "ended" && (isYou || can(context, "membership.manage")),
+    canEditPhone: rights.phone,
+    canEditProfile: rights.profile,
+    pendingEmail: rights.profile ? await pendingEmailChange(tx, row.user_id) : null,
     membershipStatus: row.membership_status,
     accountStatus: row.account_status,
     lastSignInAt: row.last_sign_in_at ? new Date(row.last_sign_in_at) : null,
@@ -267,29 +274,7 @@ export async function setMemberStatus(
   return { ok: true };
 }
 
-/** Sets a member's phone number (digits only). Their own, or anyone's with membership.manage. */
+/** Sets a member's phone number (digits only). See memberEditRights for who may. */
 export async function setMemberPhone(tx: Transaction, context: AccessContext, input: { membershipId: string; phone: string }): Promise<MemberChangeResult> {
-  if (!/^[0-9a-f-]{36}$/i.test(input.membershipId)) throw notFoundError("Member not found.");
-  const membership = await requireMembership(tx, context, input.membershipId);
-  const self = membership.userId === context.userId;
-  if (!self && !can(context, "membership.manage")) return { ok: false, error: forbidden("You can't change members.") };
-  if (!validPhone(input.phone)) throw validationFailed("Enter a 10-digit phone number.", { field: "phone" });
-  const phone = phoneDigits(input.phone) || null;
-  const updated = await tx
-    .update(organizationMemberships)
-    .set({ phone, updatedBy: context.userId })
-    .where(and(eq(organizationMemberships.id, membership.id), sql`${organizationMemberships.phone} is distinct from ${phone}`))
-    .returning({ id: organizationMemberships.id });
-  if (updated.length === 0) return { ok: true };
-  await recordAudit(tx, {
-    organizationId: context.organization.id,
-    actorUserId: context.userId,
-    action: "membership.phone_changed",
-    resourceType: "organization_membership",
-    resourceId: membership.id,
-    outcome: "success",
-    // The number itself stays out of the audit log.
-    details: { userId: membership.userId, cleared: phone === null },
-  });
-  return { ok: true };
+  return saveMemberDetails(tx, context, input);
 }

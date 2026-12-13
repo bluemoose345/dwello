@@ -67,6 +67,21 @@ administrator copies the link and sends it themselves.
   code sent by email) can be added once Dwello sends email.
 - `/invite/*` responses send `Referrer-Policy: no-referrer`, so the token never leaks to another site.
 
+## Email addresses and member details
+
+- **Changing an email** (`modules/identity/email-change.ts`): a person changes their own on Account (their password
+  is asked again), or a manager changes a member's on the member page. A link (32 random bytes, SHA-256 hash stored in
+  `identity.email_changes`, 24 hours) goes from Dwello's Resend address to the new address only. Opening
+  `/confirm-email/<token>` changes nothing; its Confirm Email button (a POST, so mail scanners can't use it) runs
+  `identity.confirm_email_change`, which switches `identity.users.email` with the change and user rows locked, and the
+  server changes the Supabase sign-in address (admin API, no Supabase email) in the same transaction, so a refusal
+  there rolls everything back. A new link cancels the earlier one; at most 5 links per person per hour.
+- **Who may change a member's name, phone and email** (`memberEditRights`, deny by default): Administrators, anyone;
+  holders of `party.manage` as staff (Property Managers), tenants and landlords only, and only when their grant covers
+  every property the person rents or owns now. Name and email belong to the person across workspaces, so managers
+  change them only for someone in no other workspace (`identity.set_member_display_name` and the confirm step check
+  this again). Everyone changes their own phone on the member page and their own name and email on Account.
+
 ## Authorization model
 
 - Permissions and system roles live in `server/authz/catalog.ts` and are seeded from it (`npm run db:seed`).

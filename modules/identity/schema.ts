@@ -463,3 +463,45 @@ export const googleCalendarEvents = identity.table(
     check("google_calendar_events_source_check", sql`${t.sourceType} in (${inList(CALENDAR_SOURCE_TYPES)})`),
   ],
 );
+
+/** How long an email change link works. */
+export const EMAIL_CHANGE_LIFETIME_HOURS = 24;
+
+/**
+ * Email address changes (spec 3: verified email). The person or a manager
+ * asks for one; a link goes to the new address only, and the address changes
+ * when that link is used. Only the SHA-256 hash of the link's token is kept.
+ * Rows stay as history once confirmed or cancelled.
+ */
+export const emailChanges = identity.table(
+  "email_changes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    newEmail: text("new_email").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    requestedBy: uuid("requested_by")
+      .notNull()
+      .references(() => users.id),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("email_changes_token_hash_key").on(t.tokenHash),
+    unique("email_changes_org_id_key").on(t.organizationId, t.id),
+    index("email_changes_user_idx").on(t.userId),
+    check(
+      "email_changes_new_email_normalized",
+      sql`${t.newEmail} = lower(btrim(${t.newEmail})) and position('@' in ${t.newEmail}) > 1 and char_length(${t.newEmail}) <= 320`,
+    ),
+    check("email_changes_token_hash_format", sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`),
+    check("email_changes_one_outcome", sql`${t.confirmedAt} is null or ${t.cancelledAt} is null`),
+  ],
+);

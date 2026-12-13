@@ -22,8 +22,9 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
-      // Invitation links carry a secret token in the path: never send it to another site.
+      // Invitation and email change links carry a secret token in the path: never send it to another site.
       { source: "/invite/:token*", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
+      { source: "/confirm-email/:token*", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
     ];
   },
 };

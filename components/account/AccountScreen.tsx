@@ -3,6 +3,13 @@ import { PageHeader } from "@/components/shell/PageHeader";
 import { portalBase } from "@/components/shell/PortalLayout";
 import { DailyEmailButton, DisconnectGoogleButton, SyncNowButton, TestEmailButton } from "@/components/account/GoogleButtons";
 import { NameForm } from "@/components/account/NameForm";
+import { CancelEmailChangeButton, ChangeEmailForm } from "@/components/account/EmailChangeForms";
+import { Disclosure } from "@/components/ui/Disclosure";
+import { cancelOwnEmailChangeAction, requestOwnEmailChangeAction } from "@/app/account/actions";
+import { canSendEmailChangeLinks } from "@/app/account/email-link";
+import { getAuthMode } from "@/server/auth/provider";
+import { inWorkspace } from "@/server/auth/workspace";
+import { pendingEmailChange } from "@/modules/identity/email-change";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
@@ -10,7 +17,7 @@ import { requirePortal } from "@/server/auth/workspace";
 import type { Portal } from "@/server/authz/catalog";
 import { googleConnection } from "@/modules/google/service";
 import { dailyEmailEnabled } from "@/modules/google/digest";
-import { emailRoute } from "@/modules/email/outgoing";
+import { emailRoute, ownAddress } from "@/modules/email/outgoing";
 import { APP_NAME } from "@/server/config/brand";
 
 const HOME_LABEL: Record<Portal, string> = { manager: "Dashboard", landlord: "Dashboard", tenant: "My Home", contractor: "Jobs" };
@@ -24,10 +31,17 @@ function OnOff({ on }: { on: boolean }) {
   return <Badge tone={on ? "success" : "neutral"}>{on ? "On" : "Off"}</Badge>;
 }
 
-/** The signed-in person's account: their name and their own Google connection (Gmail sending and the calendar). */
+/** The signed-in person's account: name, email address, and their own Google connection (Gmail sending and the calendar). */
 export async function AccountScreen({ slug, portal, outcome }: { slug: string; portal: Portal; outcome?: string }) {
   const { context, displayName } = await requirePortal(slug, portal);
-  const [google, route, dailyEmail] = await Promise.all([googleConnection(context.userId), emailRoute(context.userId), dailyEmailEnabled(context.userId)]);
+  const [google, route, dailyEmail, own, pending] = await Promise.all([
+    googleConnection(context.userId),
+    emailRoute(context.userId),
+    dailyEmailEnabled(context.userId),
+    ownAddress(context.userId),
+    inWorkspace(context, (tx) => pendingEmailChange(tx, context.userId)),
+  ]);
+  const hidden = { orgSlug: slug };
   const path = `${portalBase(slug, portal)}/account`;
   const connectHref = `/account/google/connect?return=${encodeURIComponent(path)}`;
   const when = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: context.organization.timezone });
@@ -41,7 +55,29 @@ export async function AccountScreen({ slug, portal, outcome }: { slug: string; p
       <div className="dw-stack">
         {message ? <Alert tone="danger">{message}</Alert> : null}
         <Card title="Profile" icon={<UserRound size={16} aria-hidden="true" />}>
-          <NameForm name={displayName} />
+          <div className="dw-stack">
+            <NameForm name={displayName} />
+            <dl className="dw-details">
+              <div>
+                <dt>Email Address</dt>
+                <dd>{own?.email ?? "–"}</dd>
+              </div>
+              {pending ? (
+                <div>
+                  <dt>New Email</dt>
+                  <dd className="dw-inline">
+                    {pending.newEmail}
+                    <CancelEmailChangeButton action={cancelOwnEmailChangeAction} hidden={{ ...hidden, changeId: pending.id }} label="Cancel New Email" />
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
+            {canSendEmailChangeLinks() ? (
+              <Disclosure label="Change Email">
+                <ChangeEmailForm action={requestOwnEmailChangeAction} hidden={hidden} idPrefix="account" withPassword={getAuthMode() === "supabase"} />
+              </Disclosure>
+            ) : null}
+          </div>
         </Card>
         <Card title="Google" icon={<CalendarDays size={16} aria-hidden="true" />}>
           {google ? (
@@ -83,7 +119,7 @@ export async function AccountScreen({ slug, portal, outcome }: { slug: string; p
             </a>
           )}
         </Card>
-        {route ? (
+        {route && portal !== "tenant" ? (
           <Card title="Email" icon={<Mail size={16} aria-hidden="true" />}>
             <div className="dw-stack">
               <dl className="dw-details">

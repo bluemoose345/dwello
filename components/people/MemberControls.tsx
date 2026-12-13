@@ -5,12 +5,14 @@ import { useFormStatus } from "react-dom";
 import {
   addMemberAccessAction,
   removeMemberAccessAction,
-  setMemberPhoneAction,
+  saveMemberDetailsAction,
   setMemberStatusAction,
   type MemberChangeState,
 } from "@/app/o/[orgSlug]/manager/people/actions";
 import { Alert } from "@/components/ui/Alert";
+import { Field } from "@/components/ui/Field";
 import { PhoneField } from "@/components/ui/PhoneField";
+import { MAX_DISPLAY_NAME } from "@/modules/identity/profile-limits";
 import { SelectField } from "@/components/ui/SelectField";
 import type { AddableRole } from "@/modules/identity/members";
 
@@ -41,19 +43,20 @@ export function RemoveAccessButton({ orgSlug, membershipId, assignmentId, label 
   );
 }
 
-/** The member's phone number, digits only. */
-export function MemberPhoneForm({ orgSlug, membershipId, phone }: { orgSlug: string; membershipId: string; phone: string | null }) {
-  const [state, action] = useActionState<MemberChangeState, FormData>(setMemberPhoneAction, {});
+/** The member's name (when the viewer may change it) and phone number, digits only. */
+export function MemberDetailsForm({ orgSlug, membershipId, phone, name }: { orgSlug: string; membershipId: string; phone: string | null; name: string | null }) {
+  const [state, action] = useActionState<MemberChangeState, FormData>(saveMemberDetailsAction, {});
   return (
     <form action={action} className="dw-stack-sm">
       <input type="hidden" name="orgSlug" value={orgSlug} />
       <input type="hidden" name="membershipId" value={membershipId} />
       {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
       {state.done ? <Alert tone="success">Saved</Alert> : null}
+      {name !== null ? <Field key={`n${name}`} id="member-name" name="displayName" label="Name" defaultValue={name} required maxLength={MAX_DISPLAY_NAME} autoComplete="off" /> : null}
       <PhoneField key={phone ?? ""} id="member-phone" name="phone" defaultValue={phone ?? ""} autoComplete="off" />
       <span>
         <SmallSubmit variant="secondary" pendingLabel="Saving…">
-          Save Phone
+          Save
         </SmallSubmit>
       </span>
     </form>
