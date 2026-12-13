@@ -4,7 +4,7 @@ import type { Pool } from "pg";
 import type { Database } from "@/server/db/client";
 import { withSchedulerScope } from "@/server/db/scope";
 import { resendConfig } from "@/server/email/resend";
-import { canSendEmail, emailRoute, sendEmail, type EmailDeps } from "@/modules/email/outgoing";
+import { canSendEmail, emailRoute, sendEmail, sendTestEmail, type EmailDeps } from "@/modules/email/outgoing";
 import { dailyEmailEnabled, sendDigest, setEmailDigest } from "@/modules/google/digest";
 import { TEST_DATABASE_URL, addMember, assignRole, createOrganization, createTestDatabase, createUser } from "@/tests/support/db";
 
@@ -103,5 +103,31 @@ describeDb("email through Resend for people without Google", () => {
     expect(await sendDigest(ids.admin, off, db)).toBe("skipped");
     expect(await setEmailDigest(ids.admin, false, db, off)).toBe(true);
     expect(await dailyEmailEnabled(ids.admin, db)).toBe(false);
+  });
+
+  it("sends a test email only to the person's own address, once every few minutes", async () => {
+    const other = await createUser(db, "Other Person");
+    expect(await sendTestEmail(ids.admin, off, db)).toEqual({ ok: false, error: "Email isn't set up." });
+
+    // A failed send doesn't use up the person's test.
+    status = 500;
+    expect(await sendTestEmail(ids.admin, deps, db)).toEqual({ ok: false, error: "Email not sent. Try again." });
+    status = 200;
+
+    const before = sent.length;
+    expect(await sendTestEmail(ids.admin, deps, db)).toEqual({ ok: true });
+    expect(sent.length).toBe(before + 1);
+    const message = sent.at(-1)!;
+    expect(message.body.to).toEqual([`Rae Resend <${message.body.reply_to}>`]);
+    expect(message.body.subject).toBe("Dwellorz Test");
+
+    expect(await sendTestEmail(ids.admin, deps, db)).toEqual({ ok: false, error: "Wait a few minutes, then try again." });
+    expect(sent.length).toBe(before + 1);
+    // Someone else's limit is their own.
+    expect(await sendTestEmail(other, deps, db)).toEqual({ ok: true });
+    expect(sent.at(-1)!.body.to[0]).toContain("Other Person");
+
+    await db.execute(sql`update identity.email_settings set test_email_sent_at = now() - interval '6 minutes' where user_id = ${ids.admin}::uuid`);
+    expect(await sendTestEmail(ids.admin, deps, db)).toEqual({ ok: true });
   });
 });

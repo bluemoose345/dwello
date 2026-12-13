@@ -6,6 +6,7 @@ import { ResendError, resendConfig, sendWithResend, type ResendConfig } from "@/
 import { headerText } from "@/server/google/mime";
 import { canSendGmail, sendAsUser, type OutgoingEmail, type SendOutcome } from "@/modules/google/mail";
 import { googleDeps, type GoogleDeps } from "@/modules/google/service";
+import { APP_NAME } from "@/server/config/brand";
 
 /**
  * Every email a person sends from Dwello (spec 10), only on their own click or
@@ -74,4 +75,33 @@ export async function sendEmail(userId: string, email: OutgoingEmail, deps: Emai
     console.error("email: not sent through Resend", { status: error instanceof ResendError ? error.status : null });
     return { ok: false, error: "Email not sent. Try again." };
   }
+}
+
+/** One test email per person every few minutes, so the shared daily sending limit can't be used up. */
+export const TEST_EMAIL_MINUTES = 5;
+
+/**
+ * Send Test on the Account page: a short email to the person's own sign-in
+ * address, by the same route as their other emails. Nobody else is emailed.
+ */
+export async function sendTestEmail(userId: string, deps: EmailDeps = emailDeps(), database?: Database): Promise<SendOutcome> {
+  if (!(await emailRoute(userId, deps, database))) return { ok: false, error: "Email isn't set up." };
+  const own = await ownAddress(userId, database);
+  if (!own) return { ok: false, error: "Email not sent. Try again." };
+  const claimed = await withScope(
+    { userId },
+    (tx) =>
+      tx.execute(sql`
+        insert into identity.email_settings (user_id, test_email_sent_at) values (${userId}::uuid, now())
+        on conflict (user_id) do update set test_email_sent_at = excluded.test_email_sent_at
+        where identity.email_settings.test_email_sent_at is null
+          or identity.email_settings.test_email_sent_at < now() - make_interval(mins => ${TEST_EMAIL_MINUTES})
+        returning user_id`),
+    database,
+  );
+  if (claimed.rows.length === 0) return { ok: false, error: "Wait a few minutes, then try again." };
+  const sent = await sendEmail(userId, { to: own.email, toName: own.name, subject: `${APP_NAME} Test`, text: `Email from ${APP_NAME} is working.` }, deps, database);
+  // A failed send doesn't count against the limit.
+  if (!sent.ok) await withScope({ userId }, (tx) => tx.execute(sql`update identity.email_settings set test_email_sent_at = null where user_id = ${userId}::uuid`), database);
+  return sent;
 }

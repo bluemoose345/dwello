@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { getCurrentUser } from "@/server/auth/current-user";
+import { sendTestEmail } from "@/modules/email/outgoing";
 import { setEmailDigest } from "@/modules/google/digest";
 import { disconnectGoogle, googleDeps, syncCalendar } from "@/modules/google/service";
 
@@ -31,4 +32,17 @@ export async function setDailyEmailAction(formData: FormData): Promise<void> {
   if (!user) return;
   await setEmailDigest(user.id, formData.get("enabled") === "on");
   refresh();
+}
+
+export interface TestEmailState {
+  sent?: number;
+  error?: string;
+}
+
+/** Emails the signed-in person at their own sign-in address only. */
+export async function sendTestEmailAction(): Promise<TestEmailState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Sign in again." };
+  const outcome = await sendTestEmail(user.id);
+  return outcome.ok ? { sent: Date.now() } : { error: outcome.error };
 }

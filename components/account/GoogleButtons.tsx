@@ -1,7 +1,9 @@
 "use client";
 
+import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
-import { disconnectGoogleAction, setDailyEmailAction, syncGoogleCalendarAction } from "@/app/account/google-actions";
+import { disconnectGoogleAction, sendTestEmailAction, setDailyEmailAction, syncGoogleCalendarAction, type TestEmailState } from "@/app/account/google-actions";
+import { Alert } from "@/components/ui/Alert";
 
 function PendingButton({ children, pendingLabel, variant }: { children: string; pendingLabel: string; variant: "secondary" | "quiet" }) {
   const { pending } = useFormStatus();
@@ -39,6 +41,21 @@ export function DailyEmailButton({ enabled }: { enabled: boolean }) {
       <PendingButton variant={enabled ? "quiet" : "secondary"} pendingLabel="Saving…">
         {enabled ? "Turn Off" : "Turn On"}
       </PendingButton>
+    </form>
+  );
+}
+
+export function TestEmailButton() {
+  const [state, action] = useActionState<TestEmailState>(sendTestEmailAction, {});
+  return (
+    <form action={action} className="dw-stack">
+      {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
+      {state.sent ? <Alert tone="success">Test email sent.</Alert> : null}
+      <span>
+        <PendingButton variant="secondary" pendingLabel="Sending…">
+          Send Test
+        </PendingButton>
+      </span>
     </form>
   );
 }

@@ -1,0 +1,1 @@
+ALTER TABLE "identity"."email_settings" ADD COLUMN "test_email_sent_at" timestamp with time zone;

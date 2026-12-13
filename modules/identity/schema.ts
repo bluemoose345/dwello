@@ -411,6 +411,8 @@ export const emailSettings = identity.table("email_settings", {
   /** Daily email of new notifications to the person's own address. Off until they turn it on. */
   dailyEmail: boolean("daily_email").notNull().default(false),
   dailyEmailSentAt: timestamp("daily_email_sent_at", { withTimezone: true }),
+  /** Last Send Test from the Account page; limits test emails to one every few minutes. */
+  testEmailSentAt: timestamp("test_email_sent_at", { withTimezone: true }),
   ...timestamps(),
 });
 
