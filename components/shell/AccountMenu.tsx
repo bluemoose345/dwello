@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { startTransition, useActionState, useEffect, useRef, useState, type ChangeEvent } from "react";
-import { ArrowLeftRight, Camera, LogOut, Trash2, UserCog } from "lucide-react";
+import { ArrowLeftRight, Camera, ChevronsUpDown, LogOut, Trash2, UserCog } from "lucide-react";
 import { removeProfilePhotoAction, saveProfilePhotoAction, type ProfilePhotoState } from "@/app/account/actions";
 import { signOut } from "@/app/sign-in/actions";
 import { shrinkImage } from "@/components/ui/shrink-image";
@@ -17,13 +17,18 @@ export interface AccountMenuProps {
   initials: string;
   photoUrl: string | null;
   canSwitch: boolean;
+  workspaceName: string;
+  portalLabel: string;
   accountHref?: string | null;
-  /** "dw-account dw-account--topbar" (wide screens) or "dw-account dw-account--sidebar" (phones). */
-  className: string;
 }
 
-/** The signed-in person's photo or initials, top right; opens photo changes, Account, Switch Workspace (when there is another) and Sign Out. */
-export function AccountMenu({ name, role, initials, photoUrl, canSwitch, accountHref = null, className }: AccountMenuProps) {
+/**
+ * The signed-in person's photo, name and role at the foot of the sidebar (just the
+ * photo beside the brand on phones); opens photo changes, Account, Switch Workspace
+ * (when there is another) and Sign Out. People who can switch also see the
+ * workspace and portal at the top of the menu.
+ */
+export function AccountMenu({ name, role, initials, photoUrl, canSwitch, workspaceName, portalLabel, accountHref = null }: AccountMenuProps) {
   const ref = useRef<HTMLDetailsElement>(null);
   const pathname = usePathname();
 
@@ -51,21 +56,30 @@ export function AccountMenu({ name, role, initials, photoUrl, canSwitch, account
   }, []);
 
   return (
-    <details ref={ref} className={className}>
+    <details ref={ref} className="dw-account">
       <summary className="dw-account__button" aria-label="Account">
-        <span className="dw-account__label" aria-hidden="true">
-          <span className="dw-account__name">{name}</span>
-          <span className="dw-account__role">{role}</span>
-        </span>
         <span className="dw-avatar" aria-hidden="true">
           {/* eslint-disable-next-line @next/next/no-img-element -- a few-KB WebP served from our own authenticated route */}
           {photoUrl ? <img className="dw-avatar__img" src={photoUrl} alt="" width={38} height={38} /> : initials}
         </span>
-      </summary>
-      <div className="dw-account__menu">
-        <div className="dw-account__who">
+        <span className="dw-account__label" aria-hidden="true">
           <span className="dw-account__name">{name}</span>
           <span className="dw-account__role">{role}</span>
+        </span>
+        <ChevronsUpDown className="dw-account__chevron" size={16} aria-hidden="true" />
+      </summary>
+      <div className="dw-account__menu">
+        <div className={canSwitch ? "dw-account__who dw-account__who--switch" : "dw-account__who"}>
+          <span className="dw-account__me">
+            <span className="dw-account__name">{name}</span>
+            <span className="dw-account__role">{role}</span>
+          </span>
+          {canSwitch ? (
+            <span className="dw-account__where">
+              <span className="dw-account__workspace">{workspaceName}</span>
+              <span className="dw-account__portal">{portalLabel} Portal</span>
+            </span>
+          ) : null}
         </div>
         <ProfilePhotoItems hasPhoto={photoUrl !== null} />
         {accountHref ? (

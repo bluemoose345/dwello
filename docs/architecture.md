@@ -394,6 +394,7 @@ administrator copies the link and sends it themselves.
 ## Styles
 
 `styles/styles.css` is the single stylesheet. New shared components (focus ring, skip link, visually-hidden text,
-auth layout, details list, nav button, topbar workspace label) were added once in its "Additions" section. Inline
+auth layout, details list, nav button) were added once in its "Additions" section. There is no top bar: the
+account menu (photo, name, role) sits at the foot of the sidebar, and beside the brand on phones. Inline
 `style` props are blocked by lint. The original Google Fonts import is unchanged; self-hosting the fonts is an open
 review item from spec 14.
