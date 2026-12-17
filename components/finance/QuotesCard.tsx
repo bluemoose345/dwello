@@ -44,8 +44,7 @@ export function QuotesCard({
             rows={quotes}
             rowKey={(quote) => quote.id}
             columns={[
-              { key: "reference", header: "Quote", render: (quote) => <Link href={`${workOrderPath}/quotes/${quote.id}`}>{quote.reference}</Link> },
-              { key: "contractor", header: "Contractor", render: (quote) => quote.contractorName },
+              { key: "contractor", header: "Contractor", render: (quote) => <Link href={`${workOrderPath}/quotes/${quote.id}`}>{quote.contractorName}</Link> },
               { key: "total", header: "Total", align: "right", render: (quote) => (quote.latest ? formatMoney(quote.latest.total, quote.latest.currency) : "–") },
               { key: "valid", header: "Valid Until", render: (quote) => formatDay(quote.latest?.validUntil ?? null) },
               { key: "status", header: "Status", render: (quote) => <QuoteBadges status={quote.status} expired={quote.latest?.expired} /> },

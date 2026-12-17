@@ -62,7 +62,7 @@ export async function ScheduleDetailScreen({ slug, portal, scheduleId }: { slug:
               <div>
                 <dt>Asset</dt>
                 <dd>
-                  <Link href={`${base}/assets/${schedule.asset.id}`}>{`${schedule.asset.reference} · ${schedule.asset.name}`}</Link>
+                  <Link href={`${base}/assets/${schedule.asset.id}`}>{schedule.asset.name}</Link>
                 </dd>
               </div>
             ) : null}

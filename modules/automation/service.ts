@@ -18,7 +18,7 @@ import { ACTIVE_ASSIGNMENT_STATUSES, OPEN_WORK_ORDER_STATUSES } from "@/modules/
 import { staffOnLog } from "@/modules/messaging/contact-log";
 import { generateOccurrences } from "@/modules/preventive/service";
 import { formatWindow } from "@/components/maintenance/format";
-import { withoutApprovalNumber } from "@/modules/finance/labels";
+import { withoutRecordNumbers } from "@/server/format/record-numbers";
 
 /**
  * Basic automation (spec 11): a daily sweep of built-in reminder rules. The
@@ -178,10 +178,10 @@ async function overdueQuotes(tx: Transaction, { context, days, today }: RuleInpu
     rule: "overdue_quotes",
     resourceId: row.id,
     dueKey: row.due_on ?? "",
-    label: row.reference,
+    label: clip(`${row.contractor_name} · ${row.title}`, 120),
     portal: "manager",
     title: "Quote Overdue",
-    detail: `${row.reference} · ${row.contractor_name} · ${row.title}`,
+    detail: `${row.contractor_name} · ${row.title}`,
     target: { type: "work_order", id: row.work_order_id },
   }));
 }
@@ -224,10 +224,10 @@ async function overdueInvoices(tx: Transaction, { context, days, today }: RuleIn
     rule: "overdue_invoices",
     resourceId: row.id,
     dueKey: row.due_on,
-    label: row.reference,
+    label: row.contractor_name,
     portal: "manager",
     title: "Invoice Overdue",
-    detail: `${row.reference} · ${row.contractor_name}`,
+    detail: row.contractor_name,
     target: { type: "invoice", id: row.id },
   }));
 }
@@ -335,10 +335,10 @@ async function warrantiesExpiring(tx: Transaction, { context, days, today }: Rul
     rule: "warranties_expiring",
     resourceId: row.id,
     dueKey: row.ends_on,
-    label: row.reference,
+    label: clip(row.name, 120),
     portal: "manager",
     title: "Warranty Expiring",
-    detail: clip(`${row.reference} · ${row.name} · ${row.provider}`, MAX_DETAIL),
+    detail: clip(`${row.name} · ${row.provider}`, MAX_DETAIL),
     target: { type: "asset", id: row.asset_id },
   }));
 }
@@ -495,7 +495,7 @@ export async function reminderHistory(tx: Transaction, context: AccessContext, l
     left join identity.user_profiles up on up.user_id = r.recipient_user_id
     order by r.sent_at desc, r.id
     limit ${Math.min(Math.max(limit, 1), 200)}`);
-  return result.rows.map((row) => ({ id: row.id, sentAt: new Date(row.sent_at), rule: row.rule, label: withoutApprovalNumber(row.label), recipientName: row.recipient_name }));
+  return result.rows.map((row) => ({ id: row.id, sentAt: new Date(row.sent_at), rule: row.rule, label: withoutRecordNumbers(row.label), recipientName: row.recipient_name }));
 }
 
 /** Records that someone ran the sweep by hand. */

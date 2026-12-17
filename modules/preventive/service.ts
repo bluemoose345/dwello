@@ -373,12 +373,12 @@ export async function scheduleOptions(tx: Transaction, context: AccessContext): 
   }
   const assets = holdsAssetView(context)
     ? (
-        await tx.execute<{ id: string; reference: string; name: string; property_id: string; unit_id: string | null }>(sql`
-          select a.id, a.reference, a.name, a.property_id, a.unit_id from assets.assets a
+        await tx.execute<{ id: string; name: string; location: string | null; property_id: string; unit_id: string | null }>(sql`
+          select a.id, a.name, a.location, a.property_id, a.unit_id from assets.assets a
           where a.status <> 'retired' and ${within(sql`a.property_id`)} order by a.name limit 500`)
       ).rows
         .filter((row) => accessBasis(context, "asset.view", property(row.property_id)) === "staff")
-        .map((row) => ({ id: row.id, label: `${row.reference} · ${row.name}`, propertyId: row.property_id, unitId: row.unit_id }))
+        .map((row) => ({ id: row.id, label: [row.name, row.location].filter(Boolean).join(" · "), propertyId: row.property_id, unitId: row.unit_id }))
     : [];
   const contractors = context.grants.some((grant) => grant.relationship === null && grant.permissions.has("contractor.view"))
     ? (await tx.execute<{ id: string; name: string }>(sql`select c.id, c.name from contractors.contractors c where c.status = 'active' order by c.name limit 500`)).rows

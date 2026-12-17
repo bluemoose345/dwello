@@ -50,7 +50,7 @@ export async function InvoicesScreen({ slug, portal, view }: { slug: string; por
                     <Link href={`${listPath}/${item.id}`} className="dw-table__primary">
                       {item.contractorName}
                     </Link>
-                    <span className="dw-table__secondary">{`${item.reference} · ${item.externalReference}`}</span>
+                    <span className="dw-table__secondary">{item.externalReference}</span>
                   </>
                 ),
               },

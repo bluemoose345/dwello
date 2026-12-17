@@ -147,7 +147,7 @@ describeDb("invoices", () => {
 
     const card = (await as(ids.admin, (tx, context) => workOrderInvoices(tx, context, { id, propertyId: ids.prop, contractorId: ids.acme })))!;
     expect(card).toMatchObject({ invoiced: 23100, authorized: 30000, variance: -6900, canRecord: true });
-    expect((await workOrder(id)).events.some((event) => event.eventType === "invoice_recorded" && event.toValue === `${reference} · $231.00`)).toBe(true);
+    expect((await workOrder(id)).events.some((event) => event.eventType === "invoice_recorded" && event.toValue === "$231.00")).toBe(true);
     // Verifiers hear about it; the person who recorded it doesn't.
     expect((await as(ids.pm, (tx, context) => listNotifications(tx, context))).find((notice) => notice.resourceId === invoiceId)).toMatchObject({ title: "Invoice to Verify", portal: "manager" });
     expect((await as(ids.accounts, (tx, context) => listNotifications(tx, context))).some((notice) => notice.resourceId === invoiceId)).toBe(false);

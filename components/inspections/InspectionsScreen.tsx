@@ -68,7 +68,7 @@ export async function InspectionsScreen({ slug, portal, tab, propertyId }: { slu
       <Link className="dw-table__primary" href={`${base}/${item.id}`}>
         {item.name}
       </Link>
-      <span className="dw-table__secondary">{portal === "tenant" ? item.reference : `${item.reference} · ${inspectionPlace(item)}`}</span>
+      {portal === "tenant" ? null : <span className="dw-table__secondary">{inspectionPlace(item)}</span>}
     </div>
   );
 

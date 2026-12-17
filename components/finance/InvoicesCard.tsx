@@ -40,8 +40,7 @@ export function InvoicesCard({ basePath, workOrderId, data, currency }: { basePa
             rows={data.items}
             rowKey={(item) => item.id}
             columns={[
-              { key: "invoice", header: "Invoice", render: (item) => <Link href={`${basePath}/invoices/${item.id}`}>{item.reference}</Link> },
-              { key: "number", header: "Invoice Number", render: (item) => item.externalReference },
+              { key: "number", header: "Invoice Number", render: (item) => <Link href={`${basePath}/invoices/${item.id}`}>{item.externalReference}</Link> },
               { key: "date", header: "Date", render: (item) => formatDay(item.invoiceDate) },
               { key: "amount", header: "Amount", align: "right", render: (item) => formatMoney(item.amount, item.currency) },
               { key: "status", header: "Status", render: (item) => <InvoiceStatusBadge status={item.status} total={item.total} outstanding={item.outstanding} /> },

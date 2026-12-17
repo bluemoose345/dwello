@@ -71,7 +71,7 @@ export async function AssetFormScreen({ slug, assetId, modelId }: { slug: string
         breadcrumbs={[
           { label: "Dashboard", href: portalBase(slug, "manager") },
           { label: "Assets", href: base },
-          ...(asset ? [{ label: asset.reference, href: `${base}/${asset.id}` }] : []),
+          ...(asset ? [{ label: asset.name, href: `${base}/${asset.id}` }] : []),
           { label: title },
         ]}
       />

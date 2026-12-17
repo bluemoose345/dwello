@@ -36,7 +36,6 @@ export function PropertyTable({ properties, basePath }: { properties: PropertyVi
             </>
           ),
         },
-        { key: "reference", header: "Reference", render: (property) => <span className="dw-nowrap">{property.reference}</span> },
         { key: "type", header: "Type", render: (property) => property.propertyTypeLabel },
         { key: "units", header: "Units", render: (property) => <span className="dw-number">{property.unitCount}</span> },
         {

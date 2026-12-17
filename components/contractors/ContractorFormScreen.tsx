@@ -23,7 +23,7 @@ export async function ContractorFormScreen({ slug, contractorId }: { slug: strin
         breadcrumbs={[
           { label: "Dashboard", href: portalBase(slug, "manager") },
           { label: "Contractors", href: base },
-          ...(contractor ? [{ label: contractor.reference, href: `${base}/${contractor.id}` }] : []),
+          ...(contractor ? [{ label: contractor.name, href: `${base}/${contractor.id}` }] : []),
           { label: title },
         ]}
       />

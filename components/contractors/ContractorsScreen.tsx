@@ -88,7 +88,6 @@ export async function ContractorsScreen({ slug, filter }: { slug: string; filter
                     <Link className="dw-table__primary" href={`${base}/${item.id}`}>
                       {item.name}
                     </Link>
-                    <span className="dw-table__secondary">{item.reference}</span>
                   </div>
                 ),
               },

@@ -123,11 +123,3 @@ export const PAYMENT_ENTRY_LABELS = {
   reversal: "Reversal",
   credit: "Credit",
 } as const;
-
-/** Approval numbers (APR-000001) are not shown anywhere; older stored text (timeline, notifications, reminders) still carries them. */
-export function withoutApprovalNumber(text: string): string {
-  return text
-    .replace(/\bAPR-\d+(?: · )?/g, "")
-    .replace(/(?: · )+$/, "")
-    .trim();
-}

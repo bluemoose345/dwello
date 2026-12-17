@@ -80,7 +80,7 @@ export function PaymentsCard({ payments, currency, orgSlug, staff }: { payments:
               </>
             ),
           },
-          { key: "reference", header: "Reference", render: (entry) => entry.reference ?? "–" },
+          { key: "reference", header: "Reference", render: (entry) => entry.externalReference ?? "–" },
           { key: "note", header: "Note", render: (entry) => (entry.note ? <span className="dw-table__text">{entry.note}</span> : "–") },
           {
             key: "amount",

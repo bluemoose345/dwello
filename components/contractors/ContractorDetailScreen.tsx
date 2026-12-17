@@ -48,7 +48,7 @@ export async function ContractorDetailScreen({ slug, contractorId, editContactId
         breadcrumbs={[
           { label: "Dashboard", href: portalBase(slug, "manager") },
           { label: "Contractors", href: base },
-          { label: contractor.reference },
+          { label: contractor.name },
         ]}
         actions={
           <span className="dw-inline">
@@ -64,10 +64,6 @@ export async function ContractorDetailScreen({ slug, contractorId, editContactId
       <Card title="Details" icon={<Building size={16} aria-hidden="true" />}>
         <div className="dw-stack">
           <dl className="dw-details">
-            <div>
-              <dt>Reference</dt>
-              <dd>{contractor.reference}</dd>
-            </div>
             <div>
               <dt>Trades</dt>
               <dd>{tradeList(contractor.trades) || "–"}</dd>

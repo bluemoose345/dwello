@@ -49,7 +49,7 @@ export async function InvoiceDetailScreen({ slug, portal, invoiceId }: { slug: s
     <>
       <PageHeader
         title={invoice.contractorName}
-        breadcrumbs={[{ label: "Dashboard", href: base }, { label: "Invoices", href: `${base}/invoices` }, { label: invoice.reference }]}
+        breadcrumbs={[{ label: "Dashboard", href: base }, { label: "Invoices", href: `${base}/invoices` }, { label: invoice.contractorName }]}
         actions={<InvoiceStatusBadge status={invoice.status} total={invoice.total} outstanding={invoice.outstanding} />}
       />
       <div className="dw-grid dw-grid--main-aside">
@@ -59,10 +59,6 @@ export async function InvoiceDetailScreen({ slug, portal, invoiceId }: { slug: s
               <div>
                 <dt>Invoice Number</dt>
                 <dd>{invoice.externalReference}</dd>
-              </div>
-              <div>
-                <dt>Reference</dt>
-                <dd>{invoice.reference}</dd>
               </div>
               <div>
                 <dt>Invoice Date</dt>

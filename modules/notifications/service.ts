@@ -6,7 +6,7 @@ import { accessBasis, actsForContractor, type AccessContext } from "@/server/aut
 import { loadAccessContext } from "@/server/authz/access-context";
 import { requestBasis } from "@/modules/maintenance/requests";
 import { NOTIFICATION_RESOURCES, notifications } from "@/modules/notifications/schema";
-import { withoutApprovalNumber } from "@/modules/finance/labels";
+import { withoutRecordNumbers } from "@/server/format/record-numbers";
 
 /**
  * In-app notifications (spec 10). They are written in the same transaction as
@@ -361,7 +361,7 @@ export async function notifyQuoteContractor(tx: Transaction, context: AccessCont
       portal: "contractor",
       eventType: notice.eventType,
       title: notice.title,
-      detail: `${quote.reference} · ${quote.title}`.slice(0, MAX_DETAIL),
+      detail: quote.title.slice(0, MAX_DETAIL),
       resourceType: "quote",
       resourceId: quote.id,
       actorUserId: context.userId,
@@ -413,7 +413,7 @@ export async function listNotifications(tx: Transaction, context: AccessContext,
     id: row.id,
     portal: row.portal,
     title: row.title,
-    detail: row.detail === null ? null : withoutApprovalNumber(row.detail),
+    detail: row.detail === null ? null : withoutRecordNumbers(row.detail),
     resourceType: row.resource_type,
     resourceId: row.resource_id,
     createdAt: new Date(row.created_at),

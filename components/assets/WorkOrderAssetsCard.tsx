@@ -23,7 +23,7 @@ export function WorkOrderAssetsCard({ orgSlug, basePath, workOrderId, data, open
                   <Link className="dw-table__primary" href={`${basePath}/assets/${asset.id}`}>
                     {asset.name}
                   </Link>
-                  <span className="dw-table__secondary">{[asset.reference, asset.location].filter(Boolean).join(" · ")}</span>
+                  {asset.location ? <span className="dw-table__secondary">{asset.location}</span> : null}
                   {asset.warranty.state === "active" || asset.warranty.state === "expiring" ? (
                     <span className="dw-inline">
                       <Badge tone={WARRANTY_STATE_TONES[asset.warranty.state]}>{WARRANTY_STATE_LABELS[asset.warranty.state]}</Badge>
