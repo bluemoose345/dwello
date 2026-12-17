@@ -83,15 +83,22 @@ function columnIndex(ref: string): number {
   return index - 1;
 }
 
-/** The path of the first sheet in workbook order, from workbook.xml and its relationships. */
-function firstSheetPath(entries: Map<string, () => Buffer>): string {
+/**
+ * The path of a worksheet: the one named `wanted` (any case) when the workbook
+ * has it, otherwise the first sheet in workbook order.
+ */
+function sheetPath(entries: Map<string, () => Buffer>, wanted?: string): string {
   const workbook = entries.get("xl/workbook.xml")?.().toString("utf8") ?? "";
   const rels = entries.get("xl/_rels/workbook.xml.rels")?.().toString("utf8") ?? "";
-  const sheet = /<(?:\w+:)?sheet\b[^>]*\br:id="([^"]+)"/.exec(workbook)?.[1];
-  if (sheet) {
+  const sheets = [...workbook.matchAll(/<(?:\w+:)?sheet\b[^>]*>/g)].map((match) => ({
+    name: decodeXml(/\bname="([^"]*)"/.exec(match[0])?.[1] ?? ""),
+    id: /\br:id="([^"]+)"/.exec(match[0])?.[1],
+  }));
+  const sheet = (wanted ? sheets.find((s) => s.name.toLowerCase() === wanted.toLowerCase()) : undefined) ?? sheets[0];
+  if (sheet?.id) {
     for (const match of rels.matchAll(/<Relationship\b[^>]*>/g)) {
       const tag = match[0];
-      if (/\bId="([^"]+)"/.exec(tag)?.[1] !== sheet) continue;
+      if (/\bId="([^"]+)"/.exec(tag)?.[1] !== sheet.id) continue;
       const target = /\bTarget="([^"]+)"/.exec(tag)?.[1];
       if (target) return target.startsWith("/") ? target.slice(1) : `xl/${target.replace(/^\.\//, "")}`;
     }
@@ -101,14 +108,15 @@ function firstSheetPath(entries: Map<string, () => Buffer>): string {
   return fallback;
 }
 
-export function readFirstSheet(bytes: Uint8Array): string[][] {
+/** The rows of the sheet named `wanted` when there is one, otherwise of the first sheet. */
+export function readFirstSheet(bytes: Uint8Array, wanted?: string): string[][] {
   const buffer = Buffer.from(bytes);
   const entries = readEntries(buffer);
   const shared: string[] = [];
   const sharedXml = entries.get("xl/sharedStrings.xml")?.().toString("utf8");
   if (sharedXml) for (const match of sharedXml.matchAll(/<(?:\w+:)?si>([\s\S]*?)<\/(?:\w+:)?si>/g)) shared.push(textRuns(match[1] ?? ""));
 
-  const sheetEntry = entries.get(firstSheetPath(entries));
+  const sheetEntry = entries.get(sheetPath(entries, wanted));
   if (!sheetEntry) throw new SpreadsheetError("no sheet");
   const xml = sheetEntry().toString("utf8");
   const rows: string[][] = [];

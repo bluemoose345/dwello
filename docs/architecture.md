@@ -417,6 +417,28 @@ administrator copies the link and sends it themselves.
   invoices, received today). The job page lists the company's invoices on that job with status only; verifiers are
   notified, and the contractor hears when an invoice is verified, disputed or voided (never the note).
 
+## Data tables (Administrators)
+
+- The manager portal's Data page lists every table of the workspace (the Backup's tables, minus personal Google
+  connections, secret token hashes and bytea photos) with its row count. Export gives one table, or Export All gives
+  every table, as an Excel workbook: one sheet per table, named after it, with raw column names in a frozen heading
+  row. Cells are text except plain numbers, so Excel keeps ids, dates and leading zeros and never runs a formula.
+  Dates and times are written in the workspace's time zone. `server/backup/tables.ts`, `server/files/xlsx-write.ts`.
+- Import (`server/backup/table-import.ts`) reads an .xlsx (the sheet named after the table, else the first) or .csv
+  laid out like the export. A row whose key (usually `id`) exists updates only the columns whose values differ; a row
+  without a key, or with a new one, is added; nothing is deleted; blank cells are empty values; columns left out are
+  untouched. `organization_id`, created/updated stamps and `row_version` are filled in by the importer, and new rows
+  that need a reference number get one. Each row runs in a savepoint as the runtime role, so RLS, column privileges,
+  constraints and triggers decide what is allowed; refused rows are listed with a short reason. Choosing a file runs a
+  check (the whole import, then rolled back); Import saves only if every row goes in. No one is notified.
+- Export only: identity tables other than parties (sign-ins, memberships, roles, invitations), the audit log,
+  reference counters, queued emails and reminders, notifications, messages and conversations, stored files and
+  document versions, history entries (`*_events`) and sign-offs (approval decisions, work authorizations, invoice
+  verifications). The app's own steps write those.
+- Access: Data needs `organization.export` and imports also `organization.import`, both held organization-wide, so
+  only Administrators see it. Exports and saved imports are audited (`organization.tables_exported`,
+  `organization.table_imported`).
+
 ## Styles
 
 `styles/styles.css` is the single stylesheet. New shared components (focus ring, skip link, visually-hidden text,

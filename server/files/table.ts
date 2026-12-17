@@ -6,14 +6,14 @@ export const MAX_TABLE_BYTES = 1024 * 1024;
 
 export type TableResult = { ok: true; rows: string[][] } | { ok: false; error: string };
 
-/** An uploaded .xlsx (first sheet) or .csv as rows of trimmed cell text. */
-export function readTable(bytes: Uint8Array): TableResult {
+/** An uploaded .xlsx (the sheet named `sheet` if it has one, else the first) or .csv as rows of trimmed cell text. */
+export function readTable(bytes: Uint8Array, sheet?: string, maxBytes = MAX_TABLE_BYTES): TableResult {
   if (bytes.length === 0) return { ok: false, error: "The file is empty." };
-  if (bytes.length > MAX_TABLE_BYTES) return { ok: false, error: "The file is too large." };
+  if (bytes.length > maxBytes) return { ok: false, error: "The file is too large." };
   let rows: string[][];
   if (isZip(bytes)) {
     try {
-      rows = readFirstSheet(bytes);
+      rows = readFirstSheet(bytes, sheet);
     } catch (error) {
       if (error instanceof SpreadsheetError || error instanceof RangeError) return { ok: false, error: "Choose an Excel or CSV file." };
       throw error;
