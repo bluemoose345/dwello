@@ -82,7 +82,12 @@ async function navFor(slug: string, portal: Portal, context: AccessContext): Pro
         ...(can(context, "membership.view") ? [{ href: `${base}/people`, label: "People", icon: "people" as const }] : []),
         ...reports,
         ...(canViewAutomation(context) ? [{ href: `${base}/automation`, label: "Automation", icon: "automation" as const }] : []),
-        ...(canExportWorkspace(context) ? [{ href: `${base}/backup`, label: "Backup", icon: "backup" as const }] : []),
+        ...(canExportWorkspace(context)
+          ? [
+              { href: `${base}/backup`, label: "Backup", icon: "backup" as const },
+              { href: `${base}/data`, label: "Data", icon: "data" as const, matchPrefix: true },
+            ]
+          : []),
         notifications,
       ];
     case "landlord":

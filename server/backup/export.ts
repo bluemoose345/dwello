@@ -21,11 +21,11 @@ import { objectStore } from "@/server/storage";
 export const BACKUP_SCHEMAS = ["identity", "portfolio", "maintenance", "contractors", "documents", "messaging", "finance", "assets", "preventive", "inspections", "audit", "automation", "reference"] as const;
 
 /** Shared catalogs, exported whole. */
-const CATALOGS = new Set(["identity.permissions", "identity.role_permissions", "identity.roles", "portfolio.property_types"]);
+export const CATALOGS = new Set(["identity.permissions", "identity.role_permissions", "identity.roles", "portfolio.property_types"]);
 /** A person's own Google connection and calendar links: not workspace data. */
-const PERSONAL = new Set(["identity.google_connections", "identity.google_calendar_events"]);
+export const PERSONAL = new Set(["identity.google_connections", "identity.google_calendar_events"]);
 /** Columns never exported. */
-const SECRET_COLUMNS = new Set(["identity.invitations.token_hash", "identity.email_changes.token_hash"]);
+export const SECRET_COLUMNS = new Set(["identity.invitations.token_hash", "identity.email_changes.token_hash"]);
 
 export function canExportWorkspace(context: AccessContext): boolean {
   return accessBasis(context, "organization.export", ORGANIZATION_TARGET) === "staff";
@@ -55,7 +55,7 @@ async function readableTables(tx: Transaction): Promise<TableInfo[]> {
 }
 
 /** Which rows of a table belong in this workspace's backup; null skips the table. */
-function rowFilter(info: TableInfo, organizationId: string) {
+export function rowFilter(info: { schema: string; table: string; columns: string[] }, organizationId: string) {
   const name = `${info.schema}.${info.table}`;
   if (CATALOGS.has(name)) return sql`true`;
   if (PERSONAL.has(name)) return null;
