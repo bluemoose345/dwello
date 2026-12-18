@@ -9,19 +9,18 @@ import { publicAppUrl } from "@/modules/google/service";
 import { canViewAssets, getAsset, listAssets, type AssetListItem } from "@/modules/assets/service";
 import { assetPlace } from "@/components/assets/AssetsScreen";
 
-/** One printable label: QR code, name, reference and place. */
+/** One printable label: QR code, name and place. */
 function AssetLabel({ item, url }: { item: AssetListItem; url: string }) {
   const code = encodeQr(url);
   const extent = code.size + 8;
   return (
     <li className="dw-label">
-      <svg className="dw-label__qr" viewBox={`0 0 ${extent} ${extent}`} role="img" aria-label={`QR Code ${item.reference}`} shapeRendering="crispEdges">
+      <svg className="dw-label__qr" viewBox={`0 0 ${extent} ${extent}`} role="img" aria-label={`QR Code ${item.name}`} shapeRendering="crispEdges">
         <rect width={extent} height={extent} fill="#fff" />
         <path d={qrPath(code)} fill="#000" />
       </svg>
       <span className="dw-label__text">
         <strong>{item.name}</strong>
-        <span>{item.reference}</span>
         <span>{assetPlace(item)}</span>
       </span>
     </li>
@@ -45,7 +44,7 @@ export async function AssetLabelsScreen({ slug, assetId, propertyId }: { slug: s
   if (!items) notFound();
   const origin = publicAppUrl() ?? (await appOrigin());
   const base = portalBase(slug, "manager");
-  const back = assetId ? { label: items[0]!.reference, href: `${base}/assets/${assetId}` } : null;
+  const back = assetId ? { label: items[0]!.name, href: `${base}/assets/${assetId}` } : null;
 
   return (
     <>

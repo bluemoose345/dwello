@@ -296,7 +296,8 @@ export async function getRequest(tx: Transaction, context: AccessContext, reques
     ...listItem(row, basis),
     rowVersion: Number(row.row_version),
     basis,
-    description: row.description,
+    // Requests raised from an inspection used to open with its number (INS-000001).
+    description: row.source === "inspection" ? row.description.replace(/^INS-\d+\n\n/, "") : row.description,
     source: row.source,
     entryPermitted: row.entry_permitted,
     petsPresent: row.pets_present,

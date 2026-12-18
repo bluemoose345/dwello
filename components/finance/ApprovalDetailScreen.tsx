@@ -89,15 +89,11 @@ export async function ApprovalDetailScreen({ slug, portal, approvalId }: { slug:
                   <dd>{label(PRIORITY_LABELS, approval.workOrderPriority)}</dd>
                 </div>
                 <WarrantyDetail warranties={warranties} />
-                {approval.quoteReference ? (
+                {staff && approval.quoteId ? (
                   <div>
                     <dt>Quote</dt>
                     <dd>
-                      {staff && approval.quoteId ? (
-                        <Link href={`${workOrderPath}/quotes/${approval.quoteId}`}>{`${approval.quoteReference} v${approval.quoteVersion}`}</Link>
-                      ) : (
-                        `${approval.quoteReference} v${approval.quoteVersion}`
-                      )}
+                      <Link href={`${workOrderPath}/quotes/${approval.quoteId}`}>View Quote</Link>
                     </dd>
                   </div>
                 ) : null}

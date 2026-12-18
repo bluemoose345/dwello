@@ -678,29 +678,29 @@ export async function retireAsset(tx: Transaction, context: AccessContext, raw: 
   const current = await lockAsset(tx, context, input.assetId, input.rowVersion);
   if (current.status === "retired") throw new AppError("conflict", "This asset is already retired.");
   if (input.retiredOn > localToday(context.organization.timezone)) throw validationFailed("The date can't be in the future.", { field: "retiredOn" });
-  let replacement: { reference: string } | null = null;
+  let replacement: { name: string } | null = null;
   if (input.replacedById) {
     if (input.replacedById === input.assetId) throw validationFailed("Choose another asset.", { field: "replacedById" });
-    const found = await tx.execute<{ reference: string; property_id: string; status: string }>(sql`
-      select reference, property_id, status from assets.assets where id = ${input.replacedById}::uuid`);
+    const found = await tx.execute<{ name: string; property_id: string; status: string }>(sql`
+      select name, property_id, status from assets.assets where id = ${input.replacedById}::uuid`);
     const row = found.rows[0];
     if (!row || row.property_id !== current.property_id || row.status === "retired") throw validationFailed("Choose a current asset at this property.", { field: "replacedById" });
-    replacement = { reference: row.reference };
+    replacement = { name: row.name };
   }
   await tx.execute(sql`
     update assets.assets set status = 'retired', retired_on = ${input.retiredOn}::date, replaced_by_id = ${input.replacedById}::uuid, updated_by = ${context.userId}::uuid
     where id = ${input.assetId}::uuid`);
-  await assetEvent(tx, context, input.assetId, { eventType: "retired", fromValue: current.status, toValue: replacement?.reference ?? null, body: input.note });
+  await assetEvent(tx, context, input.assetId, { eventType: "retired", fromValue: current.status, toValue: replacement?.name ?? null, body: input.note });
   await audit(tx, context, "asset.retired", input.assetId, { replacedBy: input.replacedById });
 }
 
 /** Other current assets at the same property, for "Replaced By". */
 export async function replacementOptions(tx: Transaction, context: AccessContext, assetId: string): Promise<{ id: string; label: string }[]> {
   if (!isUuid(assetId)) return [];
-  const result = await tx.execute<{ id: string; reference: string; name: string; property_id: string }>(sql`
-    select o.id, o.reference, o.name, o.property_id from assets.assets a join assets.assets o on o.property_id = a.property_id and o.id <> a.id
+  const result = await tx.execute<{ id: string; name: string; location: string | null; property_id: string }>(sql`
+    select o.id, o.name, o.location, o.property_id from assets.assets a join assets.assets o on o.property_id = a.property_id and o.id <> a.id
     where a.id = ${assetId}::uuid and o.status <> 'retired' order by o.created_at desc limit 100`);
-  return result.rows.filter((row) => canManageAssetsAt(context, row.property_id)).map((row) => ({ id: row.id, label: `${row.reference} · ${row.name}` }));
+  return result.rows.filter((row) => canManageAssetsAt(context, row.property_id)).map((row) => ({ id: row.id, label: [row.name, row.location].filter(Boolean).join(" · ") }));
 }
 
 const planInput = z.object({
@@ -875,13 +875,13 @@ export async function workOrderAssets(tx: Transaction, context: AccessContext, w
   const canManage = canManageAssetsAt(context, workOrder.propertyId);
   const options = canManage
     ? (
-        await tx.execute<{ id: string; reference: string; name: string; unit_number: string | null }>(sql`
-          select a.id, a.reference, a.name, u.unit_number from assets.assets a left join portfolio.units u on u.id = a.unit_id
+        await tx.execute<{ id: string; name: string; unit_number: string | null }>(sql`
+          select a.id, a.name, u.unit_number from assets.assets a left join portfolio.units u on u.id = a.unit_id
           where a.property_id = ${workOrder.propertyId}::uuid and a.status <> 'retired'
             ${workOrder.unitId ? sql`and (a.unit_id is null or a.unit_id = ${workOrder.unitId}::uuid)` : sql``}
             and not exists (select 1 from assets.work_order_assets l where l.work_order_id = ${workOrder.id}::uuid and l.asset_id = a.id and l.removed_at is null)
           order by a.name limit 200`)
-      ).rows.map((row) => ({ id: row.id, label: [row.reference, row.name, row.unit_number].filter(Boolean).join(" · ") }))
+      ).rows.map((row) => ({ id: row.id, label: [row.name, row.unit_number ? `Unit ${row.unit_number}` : null].filter(Boolean).join(" · ") }))
     : [];
   return {
     linked: linked.rows.map((row) => {
@@ -948,15 +948,15 @@ async function linkTarget(tx: Transaction, context: AccessContext, raw: unknown)
   const parsed = linkInput.safeParse(raw);
   if (!parsed.success) throw validationFailed("Choose an asset.", { field: "assetId" });
   const { workOrderId, assetId } = parsed.data;
-  const found = await tx.execute<{ property_id: string; reference: string; asset_property_id: string | null; asset_status: string | null }>(sql`
-    select w.property_id, w.reference, a.property_id as asset_property_id, a.status as asset_status
+  const found = await tx.execute<{ property_id: string; title: string; asset_property_id: string | null; asset_status: string | null }>(sql`
+    select w.property_id, w.title, a.property_id as asset_property_id, a.status as asset_status
     from maintenance.work_orders w left join assets.assets a on a.id = ${assetId}::uuid
     where w.id = ${workOrderId}::uuid`);
   const row = found.rows[0];
   if (!row || accessBasis(context, "work_order.view", property(row.property_id)) !== "staff") throw notFoundError();
   if (!canManageAssetsAt(context, row.property_id)) throw forbidden();
   if (row.asset_property_id !== row.property_id) throw validationFailed("Choose an asset at this property.", { field: "assetId" });
-  return { workOrderId, assetId, reference: row.reference, assetStatus: row.asset_status };
+  return { workOrderId, assetId, title: row.title, assetStatus: row.asset_status };
 }
 
 export async function linkAsset(tx: Transaction, context: AccessContext, raw: unknown): Promise<void> {
@@ -967,7 +967,7 @@ export async function linkAsset(tx: Transaction, context: AccessContext, raw: un
     values (${context.organization.id}::uuid, ${target.workOrderId}::uuid, ${target.assetId}::uuid, ${context.userId}::uuid)
     on conflict do nothing`);
   if ((inserted.rowCount ?? 0) === 0) return;
-  await assetEvent(tx, context, target.assetId, { eventType: "linked", toValue: target.reference });
+  await assetEvent(tx, context, target.assetId, { eventType: "linked", toValue: target.title });
   await audit(tx, context, "asset.linked", target.assetId, { workOrderId: target.workOrderId });
 }
 
@@ -977,7 +977,7 @@ export async function unlinkAsset(tx: Transaction, context: AccessContext, raw: 
     update assets.work_order_assets set removed_at = now(), removed_by = ${context.userId}::uuid
     where work_order_id = ${target.workOrderId}::uuid and asset_id = ${target.assetId}::uuid and removed_at is null`);
   if ((updated.rowCount ?? 0) === 0) return;
-  await assetEvent(tx, context, target.assetId, { eventType: "unlinked", fromValue: target.reference });
+  await assetEvent(tx, context, target.assetId, { eventType: "unlinked", fromValue: target.title });
   await audit(tx, context, "asset.unlinked", target.assetId, { workOrderId: target.workOrderId });
 }
 

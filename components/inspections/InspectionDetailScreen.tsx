@@ -64,7 +64,7 @@ export async function InspectionDetailScreen({ slug, portal, inspectionId }: { s
   const timezone = context.organization.timezone;
   const open = inspection.status === "scheduled" || inspection.status === "in_progress";
   const editing = inspection.canManage && open;
-  const compare = inspection.moveInReference !== null;
+  const compare = inspection.moveInCompletedAt !== null;
   const issues = inspection.results.filter((line) => line.result === "issue");
   const staff = portal === "manager";
   const itemName = (line: ResultView) => (line.section ? `${line.section} · ${line.label}` : line.label);
@@ -75,7 +75,7 @@ export async function InspectionDetailScreen({ slug, portal, inspectionId }: { s
     <>
       <PageHeader
         title={inspection.name}
-        breadcrumbs={[{ label: portal === "tenant" ? "My Home" : "Dashboard", href: base }, { label: "Inspections", href: path }, { label: inspection.reference }]}
+        breadcrumbs={[{ label: portal === "tenant" ? "My Home" : "Dashboard", href: base }, { label: "Inspections", href: path }, { label: inspection.name }]}
         actions={
           <span className="dw-inline">
             <Badge tone={INSPECTION_STATUS_TONES[inspection.status]}>{INSPECTION_STATUS_LABELS[inspection.status]}</Badge>
@@ -85,10 +85,6 @@ export async function InspectionDetailScreen({ slug, portal, inspectionId }: { s
       />
       <Card title="Details" icon={<ClipboardCheck size={16} aria-hidden="true" />}>
         <dl className="dw-details">
-          <div>
-            <dt>Reference</dt>
-            <dd>{inspection.reference}</dd>
-          </div>
           <div>
             <dt>Location</dt>
             <dd>{inspectionPlace(inspection)}</dd>
@@ -122,7 +118,7 @@ export async function InspectionDetailScreen({ slug, portal, inspectionId }: { s
           {compare ? (
             <div>
               <dt>Move-In</dt>
-              <dd>{inspection.moveInReference}</dd>
+              <dd>{dayIn(inspection.moveInCompletedAt, timezone)}</dd>
             </div>
           ) : null}
         </dl>

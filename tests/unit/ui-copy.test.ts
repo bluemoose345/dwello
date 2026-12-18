@@ -164,6 +164,22 @@ describe("on-screen text", () => {
     }
   });
 
+  it("shows no record numbers", () => {
+    // PROP-000001, CTR-000001, WO-000001 ... stay on records but never reach a screen. Numbers
+    // people type in (a contractor's invoice number, a check number) are externalReference.
+    const files = [...sourceFiles(join(ROOT, "app"), [".tsx"]), ...sourceFiles(join(ROOT, "components"), [".tsx"])];
+    const findings = files.flatMap((path) =>
+      readFileSync(path, "utf8")
+        .split("\n")
+        .flatMap((line, index) =>
+          /(\.reference\b|[a-z]Reference\b)/.test(line.replace(/\b(external|transaction)Reference\b/g, "")) && !/\bkey=/.test(line)
+            ? [`${relative(ROOT, path)}:${index + 1} ${line.trim()}`]
+            : [],
+        ),
+    );
+    expect(findings.join("\n")).toBe("");
+  });
+
   it("knows Title Case when it sees it", () => {
     expect(titleCaseProblems("Sign In to Accept")).toEqual([]);
     expect(titleCaseProblems("Last Sign-In")).toEqual([]);

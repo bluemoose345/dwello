@@ -7,7 +7,7 @@ import { activeWorkspaces, publicAppUrl } from "@/modules/google/service";
 import { notificationPath, type NotificationResource } from "@/modules/notifications/service";
 import type { Portal } from "@/server/authz/catalog";
 import { APP_NAME } from "@/server/config/brand";
-import { withoutApprovalNumber } from "@/modules/finance/labels";
+import { withoutRecordNumbers } from "@/server/format/record-numbers";
 
 /**
  * Daily Email (spec 10): once a day, a person who turned it on gets their new
@@ -65,7 +65,7 @@ async function unread(userId: string, since: Date, database?: Database): Promise
     );
     for (const row of rows.rows) {
       const path = notificationPath(row.slug, { portal: row.portal, resourceType: row.resource_type, resourceId: row.resource_id });
-      items.push({ workspace: row.name, title: row.title, detail: row.detail === null ? null : withoutApprovalNumber(row.detail), link: appUrl ? `${appUrl}${path}` : null });
+      items.push({ workspace: row.name, title: row.title, detail: row.detail === null ? null : withoutRecordNumbers(row.detail), link: appUrl ? `${appUrl}${path}` : null });
     }
   }
   return items.slice(0, MAX_ITEMS);

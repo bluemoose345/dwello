@@ -24,7 +24,7 @@ export async function QuoteScreen({ slug, quoteId }: { slug: string; quoteId: st
     <>
       <PageHeader
         title={quote.title}
-        breadcrumbs={[{ label: "Quotes", href: `${base}/quotes` }, { label: quote.reference }]}
+        breadcrumbs={[{ label: "Quotes", href: `${base}/quotes` }, { label: quote.title }]}
         actions={<ContractorQuoteBadge status={quote.status} />}
       />
       <div className="dw-grid dw-grid--main-aside">

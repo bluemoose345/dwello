@@ -109,7 +109,7 @@ export async function ModelDetailScreen({ slug, modelId }: { slug: string; model
                         <Link className="dw-table__primary" href={`${base}/assets/${item.id}`}>
                           {item.name}
                         </Link>
-                        <span className="dw-table__secondary">{[item.reference, assetPlace(item)].join(" · ")}</span>
+                        <span className="dw-table__secondary">{assetPlace(item)}</span>
                       </div>
                     ),
                   },

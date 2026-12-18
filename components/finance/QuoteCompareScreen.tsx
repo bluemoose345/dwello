@@ -65,7 +65,6 @@ export function QuoteCompareTable({ quotes: all, quoteHref }: { quotes: QuoteVie
                 ) : (
                   <span className="dw-table__primary">{quote.contractorName}</span>
                 )}
-                <span className="dw-table__secondary">{quote.reference}</span>
               </th>
             ))}
           </tr>

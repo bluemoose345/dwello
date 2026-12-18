@@ -57,7 +57,7 @@ export async function PropertyDetailScreen({ slug, portal, propertyId }: { slug:
         breadcrumbs={[
           { label: "Dashboard", href: base },
           { label: portal === "landlord" ? "My Properties" : "Properties", href: `${base}/properties` },
-          { label: property.reference },
+          { label: property.name },
         ]}
       />
       <Card title="Details" icon={<Building2 size={16} aria-hidden="true" />}>
@@ -65,10 +65,6 @@ export async function PropertyDetailScreen({ slug, portal, propertyId }: { slug:
           <div>
             <dt>Address</dt>
             <dd>{formatAddress(property)}</dd>
-          </div>
-          <div>
-            <dt>Reference</dt>
-            <dd>{property.reference}</dd>
           </div>
           <div>
             <dt>Type</dt>

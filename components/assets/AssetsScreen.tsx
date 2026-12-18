@@ -234,7 +234,7 @@ export async function AssetsScreen({ slug, portal, tab, filter }: { slug: string
                       <Link className="dw-table__primary" href={`${base}/${item.id}`}>
                         {item.name}
                       </Link>
-                      <span className="dw-table__secondary">{[item.reference, ASSET_CATEGORY_LABELS[item.category]].join(" · ")}</span>
+                      <span className="dw-table__secondary">{ASSET_CATEGORY_LABELS[item.category]}</span>
                     </div>
                   ),
                 },

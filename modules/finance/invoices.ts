@@ -513,7 +513,7 @@ export async function insertInvoice(
     values (${context.organization.id}::uuid, ${id}::uuid, ${workOrder.id}::uuid, ${centsToDecimal(total)}::numeric)`);
 
   const money = formatMoney(total, currency);
-  await workOrderEvent(tx, context, workOrder.id, { eventType: "invoice_recorded", toValue: `${reference} · ${money}` });
+  await workOrderEvent(tx, context, workOrder.id, { eventType: "invoice_recorded", toValue: money });
   await audit(tx, context, "invoice.recorded", id, {
     reference,
     workOrderId: workOrder.id,
@@ -529,7 +529,7 @@ export async function insertInvoice(
     invoiceId: id,
     propertyId: workOrder.property_id,
     title: "Invoice to Verify",
-    detail: `${reference} · ${workOrder.title} · ${money}`,
+    detail: `${workOrder.title} · ${money}`,
   });
   return { id, reference };
 }

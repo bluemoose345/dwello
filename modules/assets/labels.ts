@@ -1,5 +1,6 @@
 import type { BadgeTone } from "@/components/ui/Badge";
 import type { AssetCategory, AssetCondition, AssetEventType, AssetStatus, ClaimStatus, ReplacementConfidence, WarrantyCoverage, WarrantyState } from "@/modules/assets/service";
+import { withoutRecordNumbers } from "@/server/format/record-numbers";
 
 export const ASSET_CATEGORY_LABELS: Record<AssetCategory, string> = {
   hvac: "HVAC",
@@ -56,5 +57,6 @@ export function eventValue(type: AssetEventType, value: string | null): string |
   if (type === "condition_changed") return ASSET_CONDITION_LABELS[value as AssetCondition] ?? value;
   if (type === "status_changed" || (type === "retired" && value in ASSET_STATUS_LABELS)) return ASSET_STATUS_LABELS[value as AssetStatus] ?? value;
   if (type === "claim_updated") return CLAIM_STATUS_LABELS[value as ClaimStatus] ?? value;
-  return value;
+  // Older entries named the linked work order or the replacement by its record number.
+  return withoutRecordNumbers(value) || null;
 }

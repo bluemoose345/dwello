@@ -408,7 +408,7 @@ export async function insertQuoteVersion(
   if (quote.status === "requested") {
     await tx.execute(sql`update finance.quotes set status = 'received', updated_by = ${context.userId}::uuid where id = ${quote.id}::uuid`);
   }
-  await workOrderEvent(tx, context, workOrderId, { eventType: "quote_received", toValue: `${quote.contractor_name} (${quote.reference} v${version})` });
+  await workOrderEvent(tx, context, workOrderId, { eventType: "quote_received", toValue: quote.contractor_name });
   await audit(tx, context, "quote.version_recorded", quote.id, { version, total: centsToDecimal(total), currency: context.organization.currency });
   return { id, version };
 }
@@ -455,7 +455,7 @@ export async function selectQuote(tx: Transaction, context: AccessContext, raw: 
     update finance.quotes set status = 'selected', selected_version_id = ${version.id}::uuid, decision_note = ${input.note},
       decided_at = now(), decided_by = ${context.userId}::uuid, updated_by = ${context.userId}::uuid
     where id = ${quote.id}::uuid`);
-  await workOrderEvent(tx, context, workOrder.id, { eventType: "quote_selected", toValue: `${quote.contractor_name} (${quote.reference} v${version.version})`, body: input.note });
+  await workOrderEvent(tx, context, workOrder.id, { eventType: "quote_selected", toValue: quote.contractor_name, body: input.note });
   await audit(tx, context, "quote.selected", quote.id, { version: Number(version.version), total: version.total, replaced: previous.rows.map((row) => row.id) });
   for (const row of previous.rows) await audit(tx, context, "quote.deselected", row.id, { selected: quote.id });
   if (workOrder.status === "draft" || workOrder.status === "awaiting_quote") await applyWorkOrderStatus(tx, context, workOrder, "awaiting_authorization");
@@ -475,7 +475,7 @@ export async function declineQuote(tx: Transaction, context: AccessContext, raw:
     update finance.quotes set status = 'declined', selected_version_id = null, decision_note = ${input.note ?? null}, decided_at = now(),
       decided_by = ${context.userId}::uuid, updated_by = ${context.userId}::uuid
     where id = ${quote.id}::uuid`);
-  await workOrderEvent(tx, context, workOrder.id, { eventType: "quote_declined", toValue: `${quote.contractor_name} (${quote.reference})`, body: input.note ?? null });
+  await workOrderEvent(tx, context, workOrder.id, { eventType: "quote_declined", toValue: quote.contractor_name, body: input.note ?? null });
   await audit(tx, context, "quote.declined", quote.id, { reason: "declined" });
   await notifyQuoteContractor(tx, context, { eventType: "quote.declined", quoteId: quote.id, title: "Quote Declined" });
 }

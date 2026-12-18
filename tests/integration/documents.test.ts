@@ -249,7 +249,7 @@ describeDb("documents", () => {
     const template = await as(ids.admin, (tx, context) => createTemplate(tx, context, { name: "Move In", inspectionType: "move_in", checklist: "Kitchen:\nSink" }));
     const inspection = await as(ids.admin, (tx, context) => scheduleInspection(tx, context, { templateId: template.id, location: `u:${ids.unitA1}`, scheduledOn: "2026-01-05" }));
     const report = await create({ title: "Signed Report", category: "inspection", target: { kind: "inspection", id: inspection.id }, shareWithTenants: true }, lease, ids.pm);
-    expect((await detail(report.id))!).toMatchObject({ unitId: ids.unitA1, links: [{ kind: "inspection", id: inspection.id, label: inspection.reference }] });
+    expect((await detail(report.id))!).toMatchObject({ unitId: ids.unitA1, links: [{ kind: "inspection", id: inspection.id, label: "Move In" }] });
     expect(await titles(ids.tenant, "tenants", { target: { kind: "inspection", id: inspection.id } })).toEqual(["Signed Report"]);
     expect(await titles(ids.neighbour, "tenants", { target: { kind: "inspection", id: inspection.id } })).toEqual([]);
     expect(await titles(ids.landlord, "owners", { target: { kind: "inspection", id: inspection.id } })).toEqual([]);

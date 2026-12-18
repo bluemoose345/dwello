@@ -25,7 +25,8 @@ export interface InvoiceMoneyEntry {
   type: "payment" | "reversal" | "credit";
   date: string;
   method: PaymentMethod | null;
-  reference: string | null;
+  /** What the payer or contractor wrote: a check or transfer number, or a credit note number. */
+  externalReference: string | null;
   amount: number;
   note: string | null;
   /** A payment that was reversed, or a credit note that was voided. */
@@ -98,7 +99,7 @@ export async function invoicePayments(
       type: row.type,
       date: row.date,
       method: row.method,
-      reference: row.reference,
+      externalReference: row.reference,
       amount: decimalToCents(row.amount),
       note: row.note,
       cancelled: Boolean(row.cancelled),

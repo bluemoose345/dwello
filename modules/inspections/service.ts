@@ -362,7 +362,8 @@ export interface InspectionDetail extends InspectionListItem {
   respondedAt: Date | null;
   inspectorName: string | null;
   templateVersion: number;
-  moveInReference: string | null;
+  /** When the unit's last move-in inspection was completed (move-outs only). */
+  moveInCompletedAt: Date | null;
   results: ResultView[];
   rowVersion: number;
   /** Scheduled for the household living there (only those have a tenant answer). */
@@ -420,17 +421,17 @@ export async function getInspection(tx: Transaction, context: AccessContext, por
     where r.inspection_id = ${inspectionId}::uuid order by r.position`);
 
   // Move-out: line up each item with the unit's last completed move-in.
-  let moveInReference: string | null = null;
+  let moveInCompletedAt: Date | null = null;
   const moveIn = new Map<string, ResultView["moveIn"]>();
   if (row.inspection_type === "move_out" && row.unit_id) {
-    const previous = await tx.execute<{ id: string; reference: string }>(sql`
-      select i.id, i.reference from inspections.inspections i
+    const previous = await tx.execute<{ id: string; completed_at: Date | string }>(sql`
+      select i.id, i.completed_at from inspections.inspections i
       where i.unit_id = ${row.unit_id}::uuid and i.inspection_type = 'move_in' and i.status = 'completed' and i.id <> ${inspectionId}::uuid
         ${portal === "tenant" ? sql`and i.occupancy_id = ${row.occupancy_id}::uuid` : sql``}
       order by i.completed_at desc limit 1`);
     const before = previous.rows[0];
     if (before) {
-      moveInReference = before.reference;
+      moveInCompletedAt = new Date(before.completed_at);
       const lines = await tx.execute<{ id: string; section: string | null; label: string; result: ResultValue; condition: ResultCondition | null; note: string | null }>(sql`
         select id, section, label, result, condition, note from inspections.results where inspection_id = ${before.id}::uuid`);
       const earlier = photosByResult(await linkedPhotos(tx, "inspections.result_files", "result_id", sql`l.result_id in (select id from inspections.results where inspection_id = ${before.id}::uuid)`));
@@ -450,7 +451,7 @@ export async function getInspection(tx: Transaction, context: AccessContext, por
     respondedAt: row.responded_at === null ? null : new Date(row.responded_at),
     inspectorName: row.inspector_name,
     templateVersion: row.version,
-    moveInReference,
+    moveInCompletedAt,
     results: results.rows.map((item) => ({
       id: item.id,
       position: item.position,
@@ -668,7 +669,7 @@ async function notifyHousehold(tx: Transaction, context: AccessContext, inspecti
       portal: "tenant",
       eventType: "inspection.completed",
       title: "Inspection Completed",
-      detail: `${inspection.reference} · ${inspection.name}`,
+      detail: inspection.name,
       resourceType: "inspection",
       resourceId: inspection.id,
       actorUserId: context.userId,
@@ -712,7 +713,7 @@ export async function createFindingRequest(tx: Transaction, context: AccessConte
     unitId: inspection.unit_id ?? undefined,
     category: input.category,
     title: input.title,
-    description: `${inspection.reference}\n\n${description}`.slice(0, 4000),
+    description: `${inspection.name}\n\n${description}`.slice(0, 4000),
     priority: input.priority,
     source: "inspection",
   });
@@ -745,7 +746,7 @@ export async function respondToInspection(tx: Transaction, context: AccessContex
     portal: "manager",
     eventType: `inspection.${parsed.data.response}`,
     title: parsed.data.response === "agreed" ? "Inspection Agreed" : "Inspection Disputed",
-    detail: `${row.reference} · ${row.name}`,
+    detail: row.name,
     resourceType: "inspection",
     resourceId: inspectionId,
     actorUserId: context.userId,

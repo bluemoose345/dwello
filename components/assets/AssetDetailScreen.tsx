@@ -80,13 +80,13 @@ export async function AssetDetailScreen({ slug, portal, assetId }: { slug: strin
   const active = asset.status !== "retired";
   const estimate = asset.plan?.estimate ?? asset.replacementCost;
   const remaining = asset.replacementYear === null ? null : asset.replacementYear - thisYear;
-  const assetLink = (item: { id: string; reference: string; name: string }) => <Link href={`${assetsPath}/${item.id}`}>{`${item.reference} · ${item.name}`}</Link>;
+  const assetLink = (item: { id: string; name: string }) => <Link href={`${assetsPath}/${item.id}`}>{item.name}</Link>;
 
   return (
     <>
       <PageHeader
         title={asset.name}
-        breadcrumbs={[{ label: "Dashboard", href: base }, { label: "Assets", href: assetsPath }, { label: asset.reference }]}
+        breadcrumbs={[{ label: "Dashboard", href: base }, { label: "Assets", href: assetsPath }, { label: asset.name }]}
         actions={
           <span className="dw-inline">
             {active ? <Badge tone={ASSET_CONDITION_TONES[asset.condition]}>{ASSET_CONDITION_LABELS[asset.condition]}</Badge> : null}
@@ -109,10 +109,6 @@ export async function AssetDetailScreen({ slug, portal, assetId }: { slug: strin
           <Card title="Details" icon={<Boxes size={16} aria-hidden="true" />}>
             <div className="dw-stack">
               <dl className="dw-details">
-                <div>
-                  <dt>Reference</dt>
-                  <dd>{asset.reference}</dd>
-                </div>
                 <div>
                   <dt>Category</dt>
                   <dd>{ASSET_CATEGORY_LABELS[asset.category]}</dd>

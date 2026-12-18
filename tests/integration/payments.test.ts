@@ -137,7 +137,7 @@ describeDb("payments and credits", () => {
       ["payment", "check", 10000, false],
       ["payment", "check", 5000, false],
     ]);
-    expect(settled.entries[0]).toMatchObject({ reference: "TX-9", note: "First half.", byName: "Payment Accounts", canCancel: true });
+    expect(settled.entries[0]).toMatchObject({ externalReference: "TX-9", note: "First half.", byName: "Payment Accounts", canCancel: true });
     await expect(pay(invoiceId, "1")).rejects.toMatchObject({ message: "This is more than the balance." });
 
     // Paid invoices leave the open list and are no longer overdue.
@@ -192,7 +192,7 @@ describeDb("payments and credits", () => {
     await as(ids.accounts, (tx, context) => voidCredit(tx, context, { creditId, note: "Wrong invoice." }));
     const after = (await money(invoiceId))!;
     expect(after).toMatchObject({ credited: 0, outstanding: 20000 });
-    expect(after.entries).toEqual([expect.objectContaining({ type: "credit", reference: "CN-500", amount: 2500, cancelled: true, canCancel: false, note: "Wrong invoice." })]);
+    expect(after.entries).toEqual([expect.objectContaining({ type: "credit", externalReference: "CN-500", amount: 2500, cancelled: true, canCancel: false, note: "Wrong invoice." })]);
     await expect(as(ids.accounts, (tx, context) => voidCredit(tx, context, { creditId, note: "Again." }))).rejects.toMatchObject({ message: "This credit is already void." });
     // A void credit number can be used again.
     await credit(invoiceId, "25", { externalReference: "CN-500" });

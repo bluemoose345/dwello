@@ -60,7 +60,7 @@ export async function QuoteDetailScreen({ slug, workOrderId, quoteId }: { slug: 
           { label: "Dashboard", href: base },
           { label: "Work Orders", href: `${base}/work-orders` },
           { label: quote.workOrder.title, href: workOrderPath },
-          { label: quote.reference },
+          { label: quote.contractorName },
         ]}
         actions={<QuoteBadges status={quote.status} expired={latest?.expired} />}
       />

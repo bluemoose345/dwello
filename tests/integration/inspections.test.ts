@@ -257,7 +257,7 @@ describeDb("inspections", () => {
     const moveOutTemplate = await as(ids.admin, (tx, ctx) => createTemplate(tx, ctx, { name: "Move Out", inspectionType: "move_out", checklist }));
     const moveOut = await as(ids.pm, (tx, ctx) => scheduleInspection(tx, ctx, { templateId: moveOutTemplate.id, location: `u:${ids.unitA1}`, scheduledOn: "2026-12-01" }));
     const detail = await answerAll(ids.pm, moveOut.id, "issue");
-    expect(detail.moveInReference).not.toBeNull();
+    expect(detail.moveInCompletedAt).not.toBeNull();
     expect(detail.results.find((line) => line.label === "Cabinets")!.moveIn).toEqual({ result: "issue", condition: "damaged", note: "Door hinge broken.", photos: [] });
     expect(detail.results.find((line) => line.label === "Sink")!.moveIn).toMatchObject({ result: "pass" });
   });
